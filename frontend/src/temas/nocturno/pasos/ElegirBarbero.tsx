@@ -1,7 +1,8 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useState } from "react";
 import { usePrecargarFotos } from "../../../core/barberia/hooks/use-precargar-fotos";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
+import { useMovimientoReducido } from "../../../motion/hooks/use-movimiento-reducido";
 import { mayusculas } from "../../../core/utilidades/texto/texto";
 import { PantallaCompleta } from "../../../motion/efectos/PantallaCompleta";
 import { TextoPorLetras } from "../../../motion/primitivas/TextoPorLetras";
@@ -10,11 +11,34 @@ import { Boton } from "../../../ui/componentes/Boton";
 import { IconoFlecha } from "../../../ui/iconos/iconos";
 import { BarraAccion } from "../../base/componentes/BarraAccion";
 
+/** Curva ease-out suave: arranca con decisión y se posa sin rebote. */
+const EASE_SALIDA = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * Cambio de barbero tipo diapositiva. `d` es la dirección: 1 avanza (el nuevo entra por la derecha),
+ * -1 retrocede (entra por la izquierda). El que sale se desplaza menos y se desvanece debajo,
+ * así el nuevo parece entrar al escenario por encima. Solo transform y opacity.
+ */
+const deslizar: Variants = {
+  entrar: (d: number) => ({ x: `${d * 100}%`, opacity: 0, zIndex: 1 }),
+  centro: { x: "0%", opacity: 1, zIndex: 1, transition: { duration: 0.6, ease: EASE_SALIDA } },
+  salir: (d: number) => ({ x: `${d * -28}%`, opacity: 0, zIndex: 0, transition: { duration: 0.6, ease: EASE_SALIDA } }),
+};
+
+/** Con movimiento reducido: un fundido corto, sin desplazamiento. */
+const fundir: Variants = {
+  entrar: { opacity: 0, zIndex: 1 },
+  centro: { opacity: 1, zIndex: 1, transition: { duration: 0.2 } },
+  salir: { opacity: 0, zIndex: 0, transition: { duration: 0.2 } },
+};
+
 /** Barbero en grande con su nombre en vertical; se cambia con los números de abajo. */
 export function ElegirBarbero() {
   const { barberia, barbero, elegirBarbero, avanzar } = useFlujoReserva();
   const barberos = barberia.barberos;
   const [indice, setIndice] = useState(() => Math.max(0, barberos.findIndex((b) => b.id === barbero?.id)));
+  const [direccion, setDireccion] = useState(1);
+  const reducido = useMovimientoReducido();
   const [celebrando, setCelebrando] = useState(false);
   usePrecargarFotos("cuerpo");
   const actual = barberos[indice];
@@ -28,14 +52,15 @@ export function ElegirBarbero() {
   return (
     <>
       <div className="relative mx-5 mt-2 h-[52vh] min-h-80 overflow-hidden rounded-tema">
-        <AnimatePresence mode="popLayout" initial={false}>
+        <AnimatePresence initial={false} custom={direccion}>
           <motion.div
             key={actual.id}
-            className="absolute inset-0"
-            initial={{ opacity: 0, scale: 1.08 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
+            className="absolute inset-0 will-change-transform"
+            custom={direccion}
+            variants={reducido ? fundir : deslizar}
+            initial="entrar"
+            animate="centro"
+            exit="salir"
           >
             <Avatar
               nombre={actual.nombre}
@@ -46,7 +71,7 @@ export function ElegirBarbero() {
             <div className="absolute inset-0 bg-gradient-to-t from-fondo via-transparent to-transparent" />
             <motion.p
               className="titulo absolute top-4 left-3 text-7xl text-texto [writing-mode:vertical-rl] rotate-180"
-              initial={{ y: 60, opacity: 0 }}
+              initial={reducido ? { opacity: 0 } : { y: 60, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.1, type: "spring", stiffness: 160, damping: 20 }}
             >
@@ -67,7 +92,11 @@ export function ElegirBarbero() {
           return (
             <button
               key={b.id}
-              onClick={() => setIndice(i)}
+              onClick={() => {
+                if (i === indice) return;
+                setDireccion(i > indice ? 1 : -1);
+                setIndice(i);
+              }}
               aria-label={b.nombre}
               aria-pressed={activo}
               className="relative grid h-14 flex-1 place-items-center rounded-tema border border-borde"
