@@ -11,7 +11,8 @@
     "test": "pnpm -r test",
     "dev:admin": "pnpm --filter admin dev",
     "build:frontend": "pnpm --filter frontend build",
-    "build:admin": "pnpm --filter admin build"
+    "build:admin": "pnpm --filter admin build",
+    "start": "pnpm --filter backend start"
   },
   "packageManager": "pnpm@12.29.0"
 }

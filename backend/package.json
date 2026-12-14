@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/arranque/main.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node --env-file=.env dist/arranque/main.js",
+    "start": "prisma migrate deploy && tsx --env-file-if-exists=.env src/arranque/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:migrar": "prisma migrate dev",
@@ -14,7 +14,7 @@
     "db:semilla": "tsx --env-file=.env prisma/semillas/semilla.ts",
     "db:studio": "prisma studio",
     "admin:crear": "tsx --env-file=.env src/modulos/identidad/presentacion/comandos/crear-administrador.ts",
-    "start:railway": "prisma migrate deploy && tsx src/arranque/main.ts"
+    "start:railway": "pnpm start"
   },
   "dependencies": {
     "@bar/shared": "workspace:*",
