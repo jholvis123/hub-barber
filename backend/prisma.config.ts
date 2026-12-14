@@ -10,7 +10,7 @@ export default defineConfig({
     path: "prisma/migraciones",
     seed: "tsx --env-file=.env prisma/semillas/semilla.ts",
   },
-  datasource: {
-    url: env("DATABASE_URL"),
-  },
+  // `prisma generate` no se conecta a la base: al compilar en Railway todavía no hay DATABASE_URL.
+  // Migrar y la semilla sí la necesitan, y Prisma avisa si falta.
+  ...(process.env.DATABASE_URL ? { datasource: { url: env("DATABASE_URL") } } : {}),
 });
