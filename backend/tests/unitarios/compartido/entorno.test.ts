@@ -8,9 +8,10 @@ const base = {
 };
 
 describe("variables de entorno", () => {
-  it("usa PORT (Railway) si no hay PUERTO, y PUERTO manda si existe", () => {
+  it("el puerto que asigna la plataforma (PORT) manda; si no hay, usa PUERTO o 3000", () => {
     expect(cargarEntorno({ ...base, PORT: "8080" }).PUERTO).toBe(8080);
-    expect(cargarEntorno({ ...base, PORT: "8080", PUERTO: "3000" }).PUERTO).toBe(3000);
+    expect(cargarEntorno({ ...base, PORT: "8080", PUERTO: "3000" }).PUERTO).toBe(8080);
+    expect(cargarEntorno({ ...base, PUERTO: "4000" }).PUERTO).toBe(4000);
     expect(cargarEntorno(base).PUERTO).toBe(3000);
   });
 
