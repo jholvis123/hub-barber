@@ -1,0 +1,297 @@
+// Esquema de base de datos — plataforma de reservas para barberías.
+// Convenciones:
+//   - Montos en centavos (BOB) como Int, nunca decimales.
+//   - Fechas guardadas en UTC; la zona horaria de cada barbería se aplica al mostrar.
+//   - Teléfonos en formato E.164 (+591...).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/compartido/infraestructura/base-datos/generado"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Barberías (tenants) ─────────────────────────────────────────────
+
+model Barberia {
+  id                    String   @id @default(uuid()) @db.Uuid
+  slug                  String   @unique
+  nombre                String
+  direccion             String?
+  zonaHoraria           String   @default("America/La_Paz") @map("zona_horaria")
+  moneda                String   @default("BOB")
+  /// Id del tema visual del frontend y de la tarjeta (ej. "editorial", "nocturno").
+  temaId                String   @default("base") @map("tema_id")
+  /// Ajustes de marca sobre el tema: colores, logo, tipografías.
+  marca                 Json     @default("{}")
+  /// Pasos activos del flujo de reserva, en orden (ej. ["barbero","servicio","hora"]).
+  pasosReserva          String[] @default(["barbero", "servicio", "hora"]) @map("pasos_reserva")
+  whatsappPhoneNumberId String?  @unique @map("whatsapp_phone_number_id")
+  whatsappNumero        String?  @map("whatsapp_numero")
+  activa                Boolean  @default(true)
+  creadoEn              DateTime @default(now()) @map("creado_en")
+  actualizadoEn         DateTime @updatedAt @map("actualizado_en")
+
+  barberos        Barbero[]
+  servicios       Servicio[]
+  clientes        Cliente[]
+  reservas        Reserva[]
+  mensajes        MensajeWhatsapp[]
+  administradores Administrador[]
+
+  @@map("barberias")
+}
+
+// ─── Barberos ────────────────────────────────────────────────────────
+
+model Barbero {
+  id            String   @id @default(uuid()) @db.Uuid
+  barberiaId    String   @map("barberia_id") @db.Uuid
+  nombre        String
+  especialidad  String?
+  /// Clave del archivo en el almacén (no la imagen ni la URL): "barberias/<id>/barberos/<id>/retrato-xxxx.webp".
+  fotoRetrato   String?  @map("foto_retrato")
+  /// Foto de cuerpo entero, fondo transparente. Misma convención de clave.
+  fotoCuerpo    String?  @map("foto_cuerpo")
+  orden         Int      @default(0)
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  barberia  Barberia          @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  servicios BarberoServicio[]
+  horarios  HorarioLaboral[]
+  bloqueos  Bloqueo[]
+  reservas  Reserva[]
+
+  @@index([barberiaId, activo, orden])
+  @@map("barberos")
+}
+
+// ─── Servicios ───────────────────────────────────────────────────────
+
+model Servicio {
+  id             String   @id @default(uuid()) @db.Uuid
+  barberiaId     String   @map("barberia_id") @db.Uuid
+  nombre         String
+  descripcion    String?
+  precioCentavos Int      @map("precio_centavos")
+  duracionMin    Int      @map("duracion_min")
+  orden          Int      @default(0)
+  activo         Boolean  @default(true)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  barberia Barberia          @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberos BarberoServicio[]
+  reservas Reserva[]
+
+  @@index([barberiaId, activo, orden])
+  @@map("servicios")
+}
+
+/// Qué servicios ofrece cada barbero.
+model BarberoServicio {
+  barberoId  String @map("barbero_id") @db.Uuid
+  servicioId String @map("servicio_id") @db.Uuid
+
+  barbero  Barbero  @relation(fields: [barberoId], references: [id], onDelete: Cascade)
+  servicio Servicio @relation(fields: [servicioId], references: [id], onDelete: Cascade)
+
+  @@id([barberoId, servicioId])
+  @@map("barberos_servicios")
+}
+
+// ─── Horarios ────────────────────────────────────────────────────────
+
+/// Franja laboral semanal. Varias filas por día permiten descansos (ej. 09:00-13:00 y 15:00-20:00).
+model HorarioLaboral {
+  id        String @id @default(uuid()) @db.Uuid
+  barberoId String @map("barbero_id") @db.Uuid
+  /// 0 = domingo ... 6 = sábado
+  diaSemana Int    @map("dia_semana")
+  /// Minutos desde medianoche en hora local de la barbería (09:00 = 540).
+  inicioMin Int    @map("inicio_min")
+  finMin    Int    @map("fin_min")
+
+  barbero Barbero @relation(fields: [barberoId], references: [id], onDelete: Cascade)
+
+  @@index([barberoId, diaSemana])
+  @@map("horarios_laborales")
+}
+
+/// Tiempo no disponible puntual: vacaciones, almuerzo extendido, día libre.
+model Bloqueo {
+  id        String   @id @default(uuid()) @db.Uuid
+  barberoId String   @map("barbero_id") @db.Uuid
+  inicio    DateTime
+  fin       DateTime
+  motivo    String?
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  barbero Barbero @relation(fields: [barberoId], references: [id], onDelete: Cascade)
+
+  @@index([barberoId, inicio])
+  @@map("bloqueos")
+}
+
+// ─── Clientes ────────────────────────────────────────────────────────
+
+model Cliente {
+  id            String   @id @default(uuid()) @db.Uuid
+  barberiaId    String   @map("barberia_id") @db.Uuid
+  telefono      String
+  nombre        String?
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  barberia Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  reservas Reserva[]
+
+  @@unique([barberiaId, telefono])
+  @@map("clientes")
+}
+
+// ─── Reservas ────────────────────────────────────────────────────────
+
+enum EstadoReserva {
+  PENDIENTE
+  CONFIRMADA
+  CANCELADA
+  COMPLETADA
+  NO_ASISTIO
+
+  @@map("estado_reserva")
+}
+
+model Reserva {
+  id             String        @id @default(uuid()) @db.Uuid
+  barberiaId     String        @map("barberia_id") @db.Uuid
+  barberoId      String        @map("barbero_id") @db.Uuid
+  clienteId      String        @map("cliente_id") @db.Uuid
+  servicioId     String        @map("servicio_id") @db.Uuid
+  inicio         DateTime
+  fin            DateTime
+  /// Precio congelado al momento de reservar.
+  precioCentavos Int           @map("precio_centavos")
+  estado         EstadoReserva @default(PENDIENTE)
+  notas          String?
+  confirmadaEn   DateTime?     @map("confirmada_en")
+  canceladaEn    DateTime?     @map("cancelada_en")
+  creadoEn       DateTime      @default(now()) @map("creado_en")
+  actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barbero  Barbero  @relation(fields: [barberoId], references: [id])
+  cliente  Cliente  @relation(fields: [clienteId], references: [id])
+  servicio Servicio @relation(fields: [servicioId], references: [id])
+
+  @@index([barberoId, inicio])
+  @@index([barberiaId, inicio])
+  @@index([clienteId])
+  @@map("reservas")
+}
+
+// ─── Mensajería WhatsApp ─────────────────────────────────────────────
+
+enum DireccionMensaje {
+  ENTRANTE
+  SALIENTE
+
+  @@map("direccion_mensaje")
+}
+
+/// Registro de mensajes. waMessageId único evita procesar dos veces el mismo webhook.
+model MensajeWhatsapp {
+  id          String           @id @default(uuid()) @db.Uuid
+  barberiaId  String           @map("barberia_id") @db.Uuid
+  direccion   DireccionMensaje
+  waMessageId String?          @unique @map("wa_message_id")
+  telefono    String
+  tipo        String
+  contenido   Json
+  creadoEn    DateTime         @default(now()) @map("creado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@index([barberiaId, telefono, creadoEn])
+  @@map("mensajes_whatsapp")
+}
+
+// ─── Administración (panel interno) ──────────────────────────────────
+
+enum RolAdministrador {
+  /// Equipo de la plataforma: ve y gestiona todas las barberías.
+  SUPERADMIN
+  /// Dueño de una barbería: solo la suya (reservado para más adelante).
+  DUENO
+
+  @@map("rol_administrador")
+}
+
+model Administrador {
+  id              String           @id @default(uuid()) @db.Uuid
+  /// Siempre en minúsculas.
+  correo          String           @unique
+  nombre          String
+  /// Hash con sal (scrypt); nunca la contraseña.
+  hashContrasena  String           @map("hash_contrasena")
+  rol             RolAdministrador @default(SUPERADMIN)
+  /// Solo para rol DUENO.
+  barberiaId      String?          @map("barberia_id") @db.Uuid
+  activo          Boolean          @default(true)
+  ultimoIngresoEn DateTime?        @map("ultimo_ingreso_en")
+  creadoEn        DateTime         @default(now()) @map("creado_en")
+  actualizadoEn   DateTime         @updatedAt @map("actualizado_en")
+
+  barberia  Barberia?             @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  sesiones  SesionAdministrador[]
+  auditoria RegistroAuditoria[]
+
+  @@map("administradores")
+}
+
+/// Sesión del panel. La cookie lleva un token aleatorio; aquí se guarda solo su hash.
+model SesionAdministrador {
+  id              String   @id @default(uuid()) @db.Uuid
+  administradorId String   @map("administrador_id") @db.Uuid
+  hashToken       String   @unique @map("hash_token")
+  expiraEn        DateTime @map("expira_en")
+  /// Tope absoluto: aunque se use, la sesión no pasa de esta fecha.
+  caducaEn        DateTime @map("caduca_en")
+  ultimoUsoEn     DateTime @default(now()) @map("ultimo_uso_en")
+  ip              String?
+  agente          String?
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  administrador Administrador @relation(fields: [administradorId], references: [id], onDelete: Cascade)
+
+  @@index([administradorId])
+  @@map("sesiones_administrador")
+}
+
+/// Quién cambió qué y cuándo en el panel.
+model RegistroAuditoria {
+  id              String   @id @default(uuid()) @db.Uuid
+  administradorId String?  @map("administrador_id") @db.Uuid
+  /// Ej. "barbero.crear", "barberia.actualizar", "sesion.iniciar".
+  accion          String
+  entidad         String
+  entidadId       String?  @map("entidad_id")
+  /// Sin relación: el registro sobrevive aunque se borre la barbería.
+  barberiaId      String?  @map("barberia_id") @db.Uuid
+  detalles        Json     @default("{}")
+  ip              String?
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  administrador Administrador? @relation(fields: [administradorId], references: [id], onDelete: SetNull)
+
+  @@index([barberiaId, creadoEn])
+  @@index([administradorId, creadoEn])
+  @@map("auditoria")
+}

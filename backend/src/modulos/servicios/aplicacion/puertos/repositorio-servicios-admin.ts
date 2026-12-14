@@ -1,0 +1,29 @@
+export interface ServicioAdminLeido {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  precioCentavos: number;
+  duracionMin: number;
+  orden: number;
+  activo: boolean;
+  barberosActivos: number;
+}
+
+export interface FilaServicio {
+  nombre: string;
+  descripcion: string | null;
+  precioCentavos: number;
+  duracionMin: number;
+  activo: boolean;
+}
+
+export interface RepositorioServiciosAdmin {
+  /** null si la barbería no existe. Incluye los inactivos. */
+  datosBarberia(barberiaId: string): Promise<{ moneda: string } | null>;
+  listar(barberiaId: string): Promise<ServicioAdminLeido[]>;
+  obtener(barberiaId: string, servicioId: string): Promise<ServicioAdminLeido | null>;
+  /** Se agrega al final del orden. */
+  crear(barberiaId: string, datos: FilaServicio, asignarATodos: boolean): Promise<string>;
+  actualizar(barberiaId: string, servicioId: string, cambios: Partial<FilaServicio>): Promise<void>;
+  ordenar(barberiaId: string, ids: string[]): Promise<void>;
+}

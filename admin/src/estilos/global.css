@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/* Paleta propia del panel: tinta, papel y un acento cobre. Herramienta de trabajo: sobria y legible. */
+@theme {
+  --color-papel: #f6f5f2;
+  --color-tarjeta: #ffffff;
+  --color-tinta: #1c1d21;
+  --color-tinta-suave: #5c5f68;
+  --color-tinta-tenue: #8d909a;
+  --color-linea: #e4e2dc;
+  --color-lateral: #17181c;
+  --color-acento: #b8572e;
+  --color-acento-oscuro: #94431f;
+  --color-acento-suave: #f7e8e0;
+  --color-exito: #2f7a4f;
+  --color-exito-suave: #e3f1e8;
+  --color-alerta: #9a6a00;
+  --color-alerta-suave: #fbf0d4;
+  --color-peligro: #b3261e;
+  --color-peligro-suave: #fbe5e3;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    background: var(--color-papel);
+    color: var(--color-tinta);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-acento);
+    outline-offset: 2px;
+  }
+  input[type="color"] {
+    padding: 0;
+    border: none;
+    background: none;
+  }
+}

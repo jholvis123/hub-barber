@@ -1,0 +1,15 @@
+/** Mensaje que un cliente envió al número de WhatsApp de una barbería, ya normalizado. */
+export interface MensajeEntrante {
+  waMessageId: string;
+  /** Número de WhatsApp de la barbería que recibió el mensaje (id de Meta). */
+  phoneNumberId: string;
+  /** Teléfono del cliente en E.164: "+59171234567". */
+  telefono: string;
+  /** Nombre de perfil de WhatsApp del cliente, si lo compartió. */
+  nombrePerfil: string | null;
+  tipo: "texto" | "boton" | "otro";
+  texto: string | null;
+  /** Id del botón tocado (ej. "confirmar:<reservaId>"). */
+  botonId: string | null;
+  recibidoEn: Date;
+}

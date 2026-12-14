@@ -1,0 +1,34 @@
+import type { CambiosBarberiaAdmin, DatosBarberiaAdmin } from "@bar/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { barberiasApi } from "../api/endpoints/barberias";
+import { claves } from "./claves";
+
+export const useBarberias = () => useQuery({ queryKey: claves.barberias, queryFn: barberiasApi.listar });
+
+export const useBarberia = (id: string) => useQuery({ queryKey: claves.barberia(id), queryFn: () => barberiasApi.obtener(id) });
+
+export function useCrearBarberia() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: DatosBarberiaAdmin) => barberiasApi.crear(datos),
+    onSuccess: (b) => {
+      cliente.setQueryData(claves.barberia(b.id), b);
+      void cliente.invalidateQueries({ queryKey: claves.barberias, exact: true });
+    },
+  });
+}
+
+export function useActualizarBarberia(id: string) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (cambios: CambiosBarberiaAdmin) => barberiasApi.actualizar(id, cambios),
+    onSuccess: (b) => {
+      cliente.setQueryData(claves.barberia(id), b);
+      void cliente.invalidateQueries({ queryKey: claves.barberias, exact: true });
+      void cliente.invalidateQueries({ queryKey: ["actividad"] });
+    },
+  });
+}
+
+export const useActividad = (barberiaId?: string) =>
+  useQuery({ queryKey: claves.actividad(barberiaId), queryFn: () => barberiasApi.actividad(barberiaId) });

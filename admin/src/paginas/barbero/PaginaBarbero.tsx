@@ -1,0 +1,45 @@
+import { useParams } from "react-router";
+import { useBarbero } from "../../core/consultas/barberos";
+import { Encabezado } from "../../ui/componentes/Encabezado";
+import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
+import { Foto } from "../../ui/componentes/Foto";
+import { Insignia } from "../../ui/componentes/Insignia";
+import { useBarberiaActual } from "../barberia/MarcoBarberia";
+import { EditorHorario } from "./EditorHorario";
+import { SeccionBloqueos } from "./SeccionBloqueos";
+import { SeccionDatos } from "./SeccionDatos";
+import { SeccionFotos } from "./SeccionFotos";
+import { SeccionServicios } from "./SeccionServicios";
+
+/** Todo lo de un barbero en una sola página, por secciones que se guardan por separado. */
+export function PaginaBarbero() {
+  const barberia = useBarberiaActual();
+  const { barberoId = "" } = useParams();
+  const { data: barbero, isPending, error, refetch } = useBarbero(barberia.id, barberoId);
+
+  if (isPending) return <Cargando />;
+  if (error) return <ErrorCarga error={error} alReintentar={() => void refetch()} />;
+
+  return (
+    <>
+      <Encabezado
+        volver={{ a: `/barberias/${barberia.id}/barberos`, texto: "Barberos" }}
+        titulo={
+          <span className="flex items-center gap-3">
+            <Foto url={barbero.fotoUrl} nombre={barbero.nombre} tamano={40} />
+            {barbero.nombre}
+            {!barbero.activo && <Insignia>Desactivado</Insignia>}
+            {barbero.activo && !barbero.tieneHorario && <Insignia tono="alerta">Sin horario: no aparece en la web</Insignia>}
+          </span>
+        }
+      />
+      <div className="flex flex-col gap-5">
+        <SeccionDatos barberiaId={barberia.id} barbero={barbero} />
+        <SeccionFotos barberiaId={barberia.id} barbero={barbero} />
+        <SeccionServicios barberiaId={barberia.id} barbero={barbero} />
+        <EditorHorario barberiaId={barberia.id} barberoId={barbero.id} />
+        <SeccionBloqueos barberiaId={barberia.id} barberoId={barbero.id} zona={barberia.zonaHoraria} />
+      </div>
+    </>
+  );
+}

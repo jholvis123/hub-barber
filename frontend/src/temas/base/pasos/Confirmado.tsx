@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+import { enlaceChat } from "../../../core/utilidades/whatsapp/whatsapp";
+import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
+import { fechaLarga, hora12 } from "../../../core/utilidades/fechas/fechas";
+import { CheckDibujado } from "../../../motion/efectos/CheckDibujado";
+import { Revelar } from "../../../motion/efectos/Revelar";
+import { Avatar } from "../../../ui/componentes/Avatar";
+import { IconoUbicacion, IconoWhatsapp } from "../../../ui/iconos/iconos";
+
+export function Confirmado() {
+  const { reserva, barberia, invitacion } = useFlujoReserva();
+  const chat = barberia.whatsappNumero ? enlaceChat(barberia.whatsappNumero) : null;
+  const vinoDelBot = invitacion?.estado === "valida";
+  // Quien llegó desde el bot vuelve solo al chat, donde ya le espera la confirmación.
+  const [segundos, setSegundos] = useState<number | null>(chat && vinoDelBot ? 6 : null);
+  useEffect(() => {
+    if (segundos === null || !chat) return;
+    if (segundos <= 0) {
+      window.location.href = chat;
+      return;
+    }
+    const t = setTimeout(() => setSegundos(segundos - 1), 1000);
+    return () => clearTimeout(t);
+  }, [segundos, chat]);
+  if (!reserva) return null;
+  const nombre = reserva.cliente.nombre;
+
+  return (
+    <div className="flex flex-1 flex-col items-center px-5 pt-10 pb-10 text-center">
+      <div className="text-acento">
+        <CheckDibujado tamano={88} />
+      </div>
+      <Revelar retraso={0.7}>
+        <h1 className="titulo mt-6 text-4xl text-texto">{nombre ? `¡Listo, ${nombre}!` : "¡Listo!"}</h1>
+        <p className="mt-2 text-suave">Tu hora quedó agendada</p>
+      </Revelar>
+
+      <Revelar retraso={0.9} className="mt-8 w-full">
+        <div className="flex items-center gap-4 rounded-tema border border-borde bg-superficie p-4 text-left">
+          <Avatar nombre={reserva.barbero.nombre} fotoUrl={reserva.barbero.fotoUrl} className="size-16 rounded-tema text-3xl" />
+          <div className="min-w-0">
+            <p className="titulo text-3xl text-texto">{hora12(reserva.hora)}</p>
+            <p className="text-sm text-suave first-letter:uppercase">{fechaLarga(reserva.fecha)}</p>
+            <p className="mt-1 truncate text-sm text-texto">
+              {reserva.servicio.nombre} con {reserva.barbero.nombre} · {reserva.precioTexto}
+            </p>
+          </div>
+        </div>
+        {barberia.direccion && (
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-sm text-suave">
+            <IconoUbicacion width={16} height={16} /> {barberia.direccion}
+          </p>
+        )}
+      </Revelar>
+
+      {/* Solo se promete WhatsApp a quien llegó por el bot: a los demás el sistema no les escribe. */}
+      {(vinoDelBot || chat) && (
+        <Revelar retraso={1.1} className="mt-auto flex w-full flex-col items-center gap-3 pt-10">
+          {vinoDelBot && (
+            <p className="flex items-center justify-center gap-2 text-sm text-suave">
+              <IconoWhatsapp width={18} height={18} /> Te enviamos la confirmación por WhatsApp
+            </p>
+          )}
+          {chat && (
+            <a href={chat} className="flex w-full items-center justify-center gap-2 rounded-tema bg-acento px-5 py-4 font-semibold text-sobre-acento">
+              <IconoWhatsapp width={20} height={20} /> {vinoDelBot ? "Volver a WhatsApp" : "Escríbenos por WhatsApp"}
+            </a>
+          )}
+          {segundos !== null && segundos > 0 && (
+            <button type="button" onClick={() => setSegundos(null)} className="text-xs text-suave underline">
+              Te llevamos al chat en {segundos} s · Quedarme aquí
+            </button>
+          )}
+        </Revelar>
+      )}
+    </div>
+  );
+}
