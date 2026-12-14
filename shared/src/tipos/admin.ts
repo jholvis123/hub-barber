@@ -1,0 +1,175 @@
+// Contrato de la API del panel (/api/admin). Debe coincidir con los DTO del backend.
+
+export type RolAdministrador = "SUPERADMIN" | "DUENO";
+
+export interface AdministradorSesion {
+  id: string;
+  correo: string;
+  nombre: string;
+  rol: RolAdministrador;
+  barberiaId: string | null;
+}
+
+/** Colores y texto de marca que edita el panel. */
+export interface MarcaAdmin {
+  colorPrimario?: string;
+  colorFondo?: string;
+  logoTexto?: string;
+}
+
+export interface BarberiaAdmin {
+  id: string;
+  slug: string;
+  nombre: string;
+  direccion: string | null;
+  zonaHoraria: string;
+  moneda: string;
+  temaId: string;
+  marca: MarcaAdmin;
+  pedirServicio: boolean;
+  whatsappPhoneNumberId: string | null;
+  whatsappNumero: string | null;
+  activa: boolean;
+  urlReserva: string;
+  creadoEn: string;
+  totales: { barberosActivos: number; serviciosActivos: number; reservasProximas: number };
+}
+
+export interface DatosBarberiaAdmin {
+  slug: string;
+  nombre: string;
+  direccion?: string | null;
+  zonaHoraria?: string;
+  temaId?: string;
+  marca?: MarcaAdmin;
+  pedirServicio?: boolean;
+  whatsappPhoneNumberId?: string | null;
+  whatsappNumero?: string | null;
+}
+
+export type CambiosBarberiaAdmin = Partial<DatosBarberiaAdmin> & { activa?: boolean };
+
+export interface ServicioAdmin {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  precioCentavos: number;
+  precioTexto: string;
+  duracionMin: number;
+  orden: number;
+  activo: boolean;
+  barberosActivos: number;
+}
+
+export interface DatosServicioAdmin {
+  nombre: string;
+  descripcion?: string | null;
+  /** En bolivianos. */
+  precio: number;
+  duracionMin: number;
+  asignarATodos?: boolean;
+}
+
+export type CambiosServicioAdmin = Partial<Omit<DatosServicioAdmin, "asignarATodos">> & { activo?: boolean };
+
+export interface BarberoAdmin {
+  id: string;
+  nombre: string;
+  especialidad: string | null;
+  activo: boolean;
+  orden: number;
+  fotoUrl: string | null;
+  fotoCuerpoUrl: string | null;
+  servicioIds: string[];
+  tieneHorario: boolean;
+  reservasProximas: number;
+}
+
+export interface DatosBarberoAdmin {
+  nombre: string;
+  especialidad?: string | null;
+  servicioIds?: string[];
+}
+
+export type CambiosBarberoAdmin = Partial<Omit<DatosBarberoAdmin, "servicioIds">> & { activo?: boolean };
+
+export type TipoFotoBarbero = "retrato" | "cuerpo";
+
+export interface FranjaHorario {
+  /** 0 = domingo ... 6 = sábado */
+  diaSemana: number;
+  /** Minutos desde medianoche, hora local. */
+  inicioMin: number;
+  finMin: number;
+}
+
+export interface BloqueoAdmin {
+  id: string;
+  inicio: string;
+  fin: string;
+  motivo: string | null;
+}
+
+export interface BloqueoCreadoAdmin extends BloqueoAdmin {
+  reservasAfectadas: number;
+}
+
+export interface EntradaAuditoria {
+  id: string;
+  accion: string;
+  entidad: string;
+  entidadId: string | null;
+  barberiaId: string | null;
+  detalles: unknown;
+  ip: string | null;
+  creadoEn: string;
+  administrador: { id: string; nombre: string; correo: string } | null;
+}
+
+// ─── Agenda y clientes ───
+
+export type EstadoCita = "PENDIENTE" | "CONFIRMADA" | "CANCELADA" | "COMPLETADA" | "NO_ASISTIO";
+export type AccionCita = "confirmar" | "cancelar" | "completar" | "no-asistio";
+
+export interface CitaAgenda {
+  id: string;
+  inicio: string;
+  fin: string;
+  estado: EstadoCita;
+  precioCentavos: number;
+  precioTexto: string;
+  notas: string | null;
+  creadoEn: string;
+  barbero: { id: string; nombre: string };
+  servicio: { id: string; nombre: string };
+  cliente: { id: string; nombre: string | null; telefono: string };
+}
+
+export interface AgendaAdmin {
+  desde: string;
+  hasta: string;
+  citas: CitaAgenda[];
+  resumen: {
+    total: number;
+    vigentes: number;
+    completadas: number;
+    noAsistio: number;
+    canceladas: number;
+    ingresoEstimadoCentavos: number;
+    ingresoEstimadoTexto: string;
+  };
+}
+
+export interface ClienteResumen {
+  id: string;
+  nombre: string | null;
+  telefono: string;
+  creadoEn: string;
+  citas: { total: number; completadas: number; noAsistio: number; canceladas: number; proximas: number };
+  ultimaCita: string | null;
+  proximaCita: string | null;
+}
+
+export interface ClienteDetalle extends ClienteResumen {
+  historial: { id: string; inicio: string; estado: EstadoCita; barbero: string; servicio: string; precioTexto: string }[];
+}

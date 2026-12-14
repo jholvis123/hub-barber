@@ -1,0 +1,17 @@
+{
+  "name": "bar",
+  "private": true,
+  "description": "Plataforma de reservas para barberías integrada con WhatsApp, con temas intercambiables",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:backend": "pnpm --filter backend dev",
+    "dev:frontend": "pnpm --filter frontend dev",
+    "test": "pnpm -r test",
+    "dev:admin": "pnpm --filter admin dev",
+    "build:frontend": "pnpm --filter frontend build",
+    "build:admin": "pnpm --filter admin build"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

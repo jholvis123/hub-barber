@@ -1,0 +1,19 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+backend/almacenamiento/**/*
+!backend/almacenamiento/**/.gitkeep
+
+# Cliente Prisma generado
+backend/src/compartido/infraestructura/base-datos/generado/
+
+# Configuración local de herramientas
+.claude/settings.local.json
+.wrangler/
+*.tsbuildinfo

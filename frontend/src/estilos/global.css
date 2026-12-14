@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/*
+ * Los colores y fuentes de Tailwind apuntan a variables CSS que define cada tema (--t-*).
+ * Así "bg-acento" es naranja en un tema y negro en otro, sin cambiar los componentes.
+ */
+@theme inline {
+  --color-fondo: var(--t-fondo);
+  --color-superficie: var(--t-superficie);
+  --color-superficie-alt: var(--t-superficie-alt);
+  --color-texto: var(--t-texto);
+  --color-suave: var(--t-texto-suave);
+  --color-acento: var(--t-acento);
+  --color-sobre-acento: var(--t-sobre-acento);
+  --color-borde: var(--t-borde);
+  --font-titulo: var(--t-fuente-titulo);
+  --font-cuerpo: var(--t-fuente-cuerpo);
+  --radius-tema: var(--t-radio);
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    background: #0e0f13;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  /* Títulos: cada tema decide fuente, mayúsculas, peso y espaciado. */
+  .titulo {
+    font-family: var(--t-fuente-titulo);
+    text-transform: var(--t-transform-titulo);
+    font-weight: var(--t-peso-titulo);
+    letter-spacing: var(--t-espaciado-titulo);
+    line-height: 1;
+  }
+  .ocultar-scroll {
+    scrollbar-width: none;
+  }
+  .ocultar-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
