@@ -50,8 +50,8 @@ const esquemaEntorno = z
 export type Entorno = z.infer<typeof esquemaEntorno>;
 
 export function cargarEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
-  // Railway (y otros) asignan el puerto en PORT; PUERTO manda si está definido.
-  const resultado = esquemaEntorno.safeParse({ ...fuente, PUERTO: fuente.PUERTO ?? fuente.PORT });
+  // Railway (y otros) asignan el puerto en PORT y envían el tráfico ahí: si existe, manda sobre PUERTO.
+  const resultado = esquemaEntorno.safeParse({ ...fuente, PUERTO: fuente.PORT || fuente.PUERTO });
   if (!resultado.success) {
     const detalle = resultado.error.issues
       .map((i) => `  - ${i.path.join(".")}: ${i.message}`)
