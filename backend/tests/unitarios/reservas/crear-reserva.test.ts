@@ -12,6 +12,7 @@ import { CancelarReserva, ConfirmarReserva } from "../../../src/modulos/reservas
 import { CrearReserva } from "../../../src/modulos/reservas/aplicacion/casos-uso/crear-reserva.js";
 import { ObtenerReserva } from "../../../src/modulos/reservas/aplicacion/casos-uso/obtener-reserva.js";
 import type { ConsultasReserva, DetalleReservaLeido } from "../../../src/modulos/reservas/aplicacion/puertos/consultas-reserva.js";
+import type { NotificadorReservas } from "../../../src/modulos/reservas/aplicacion/puertos/notificador-reservas.js";
 import type { SolicitudHorario } from "../../../src/modulos/reservas/aplicacion/puertos/verificador-horario.js";
 import type { Reserva } from "../../../src/modulos/reservas/dominio/entidades/reserva.js";
 import type { RepositorioReservas } from "../../../src/modulos/reservas/dominio/repositorios/repositorio-reservas.js";
@@ -68,10 +69,18 @@ let solicitudes: SolicitudHorario[];
 let servicioExiste: boolean;
 let contador: number;
 let avisos: { barberiaId: string; reservaId: string }[];
+/** Avisos al equipo por cambios del cliente: "confirmada:<id>" / "cancelada:<id>". */
+let avisosCliente: string[];
 
 function armar() {
   const reloj = { ahora: () => AHORA };
   const obtenerReserva = new ObtenerReserva(reservas, archivosFalsos);
+  const notificador: NotificadorReservas = {
+    reservaCreada: async (e) => { avisos.push(e); },
+    reservaConfirmadaPorCliente: async (e) => { avisosCliente.push(`confirmada:${e.reservaId}`); },
+    reservaCanceladaPorCliente: async (e) => { avisosCliente.push(`cancelada:${e.reservaId}`); },
+    reservaCanceladaPorBarberia: async () => {},
+  };
   return {
     crear: new CrearReserva({
       catalogo: {
@@ -82,12 +91,12 @@ function armar() {
       asegurarCliente: new AsegurarCliente(clientes),
       reservas,
       obtenerReserva,
-      notificador: { reservaCreada: async (e) => { avisos.push(e); }, reservaCanceladaPorBarberia: async () => {} },
+      notificador,
       reloj,
       ids: { nuevo: () => `r${++contador}` },
     }),
-    confirmar: new ConfirmarReserva(reservas, obtenerReserva, reloj),
-    cancelar: new CancelarReserva(reservas, obtenerReserva, reloj),
+    confirmar: new ConfirmarReserva(reservas, obtenerReserva, reloj, notificador),
+    cancelar: new CancelarReserva(reservas, obtenerReserva, reloj, notificador),
   };
 }
 
@@ -105,6 +114,7 @@ beforeEach(() => {
   horarioLibre = true;
   servicioExiste = true;
   avisos = [];
+  avisosCliente = [];
   solicitudes = [];
   contador = 0;
 });
@@ -178,6 +188,16 @@ describe("ConfirmarReserva / CancelarReserva", () => {
     const { crear, confirmar } = armar();
     const { id } = await crear.ejecutar(pedido);
     await expect(confirmar.ejecutar("otra-barberia", id)).rejects.toBeInstanceOf(ErrorNoEncontrado);
+  });
+
+  it("avisa al equipo cuando el cliente confirma o cancela, una sola vez aunque toque dos veces", async () => {
+    const { crear, confirmar, cancelar } = armar();
+    const { id } = await crear.ejecutar(pedido);
+    await confirmar.ejecutar("b1", id);
+    await confirmar.ejecutar("b1", id);
+    await cancelar.ejecutar("b1", id);
+    await cancelar.ejecutar("b1", id);
+    expect(avisosCliente).toEqual([`confirmada:${id}`, `cancelada:${id}`]);
   });
 
   it("no confirma una reserva cancelada", async () => {

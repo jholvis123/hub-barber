@@ -6,6 +6,7 @@ function seleccion(desde: Date) {
     id: true,
     nombre: true,
     especialidad: true,
+    whatsapp: true,
     activo: true,
     orden: true,
     fotoRetrato: true,

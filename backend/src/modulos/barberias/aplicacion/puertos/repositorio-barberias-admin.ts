@@ -12,6 +12,7 @@ export interface BarberiaAdminLeida {
   pasosReserva: string[];
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
+  whatsappDueno: string | null;
   activa: boolean;
   creadoEn: Date;
   totales: { barberosActivos: number; serviciosActivos: number; reservasProximas: number };
@@ -28,6 +29,7 @@ export interface FilaBarberia {
   pasosReserva: string[];
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
+  whatsappDueno: string | null;
   activa: boolean;
 }
 

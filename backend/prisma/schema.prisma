@@ -33,6 +33,8 @@ model Barberia {
   pasosReserva          String[] @default(["barbero", "servicio", "hora"]) @map("pasos_reserva")
   whatsappPhoneNumberId String?  @unique @map("whatsapp_phone_number_id")
   whatsappNumero        String?  @map("whatsapp_numero")
+  /// WhatsApp del dueño (E.164): recibe un aviso por cada cita nueva, confirmada o cancelada por el cliente.
+  whatsappDueno         String?  @map("whatsapp_dueno")
   activa                Boolean  @default(true)
   creadoEn              DateTime @default(now()) @map("creado_en")
   actualizadoEn         DateTime @updatedAt @map("actualizado_en")
@@ -58,6 +60,8 @@ model Barbero {
   fotoRetrato   String?  @map("foto_retrato")
   /// Foto de cuerpo entero, fondo transparente. Misma convención de clave.
   fotoCuerpo    String?  @map("foto_cuerpo")
+  /// WhatsApp del barbero (E.164): recibe un aviso por cada cita suya nueva, confirmada o cancelada por el cliente.
+  whatsapp      String?
   orden         Int      @default(0)
   activo        Boolean  @default(true)
   creadoEn      DateTime @default(now()) @map("creado_en")

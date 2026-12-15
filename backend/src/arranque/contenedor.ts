@@ -102,6 +102,7 @@ import { registrarRutasTarjeta } from "../modulos/tarjetas/presentacion/rutas/ta
 
 import { AtenderMensajeEntrante } from "../modulos/mensajeria/aplicacion/casos-uso/atender-mensaje-entrante.js";
 import { AvisarCancelacionBarberia } from "../modulos/mensajeria/aplicacion/casos-uso/avisar-cancelacion-barberia.js";
+import { AvisarEquipo } from "../modulos/mensajeria/aplicacion/casos-uso/avisar-equipo.js";
 import { EnviarRecordatorio } from "../modulos/mensajeria/aplicacion/casos-uso/enviar-recordatorio.js";
 import { NotificarReservaCreada } from "../modulos/mensajeria/aplicacion/casos-uso/notificar-reserva-creada.js";
 import type { ConfigMensajeria } from "../modulos/mensajeria/aplicacion/dto/config-mensajeria.js";
@@ -153,8 +154,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const repositorioReservas = new RepositorioReservasPrisma(db);
   const consultasReserva = new ConsultasReservaPrisma(db);
   const obtenerReserva = new ObtenerReserva(consultasReserva, archivos);
-  const confirmarReserva = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj);
-  const cancelarReserva = new CancelarReserva(repositorioReservas, obtenerReserva, reloj);
+  const confirmarReserva = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
+  const cancelarReserva = new CancelarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
   const reservaControlador = new ReservaControlador({
     resolverBarberia,
     obtener: obtenerReserva,
@@ -192,6 +193,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       confirmacion: entorno.WHATSAPP_PLANTILLA_CONFIRMACION || null,
       recordatorio: entorno.WHATSAPP_PLANTILLA_RECORDATORIO || null,
       cancelacion: entorno.WHATSAPP_PLANTILLA_CANCELACION || null,
+      equipo: entorno.WHATSAPP_PLANTILLA_EQUIPO || null,
     },
   };
   const directorio = new DirectorioBarberiasPrisma(db);
@@ -236,6 +238,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         reloj,
         config: configMensajeria,
       }),
+      avisarEquipo: new AvisarEquipo({ directorio, reservas: reservasCliente, registro: registroMensajes, enviador, reloj, config: configMensajeria }),
     },
     logger,
   );

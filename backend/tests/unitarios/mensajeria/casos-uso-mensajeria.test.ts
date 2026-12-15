@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ErrorReglaNegocio } from "../../../src/compartido/dominio/errores/error-dominio.js";
 import { FirmadorEnlacesJose } from "../../../src/compartido/infraestructura/seguridad/firmador-enlaces-jose.js";
 import { AvisarCancelacionBarberia } from "../../../src/modulos/mensajeria/aplicacion/casos-uso/avisar-cancelacion-barberia.js";
+import { AvisarEquipo } from "../../../src/modulos/mensajeria/aplicacion/casos-uso/avisar-equipo.js";
 import { AtenderMensajeEntrante } from "../../../src/modulos/mensajeria/aplicacion/casos-uso/atender-mensaje-entrante.js";
 import { EnviarRecordatorio } from "../../../src/modulos/mensajeria/aplicacion/casos-uso/enviar-recordatorio.js";
 import { NotificarReservaCreada } from "../../../src/modulos/mensajeria/aplicacion/casos-uso/notificar-reserva-creada.js";
 import type { ConfigMensajeria } from "../../../src/modulos/mensajeria/aplicacion/dto/config-mensajeria.js";
-import type { BarberiaMensajeria } from "../../../src/modulos/mensajeria/aplicacion/puertos/directorio-barberias.js";
+import type { BarberiaMensajeria, ContactoEquipo } from "../../../src/modulos/mensajeria/aplicacion/puertos/directorio-barberias.js";
 import type { RegistroMensajes } from "../../../src/modulos/mensajeria/aplicacion/puertos/registro-mensajes.js";
 import type { ReservaParaAviso, ReservasCliente } from "../../../src/modulos/mensajeria/aplicacion/puertos/reservas-cliente.js";
 import { EnviadorMensajes } from "../../../src/modulos/mensajeria/aplicacion/servicios/enviador-mensajes.js";
@@ -22,9 +23,14 @@ const barberia: BarberiaMensajeria = {
   phoneNumberId: "PNID", temaId: "nocturno", colorPrimario: "#FF6A13",
 };
 
+const TEL_BARBERO = "+59172222222";
+const TEL_DUENO = "+59173333333";
+
 class RegistroFalso implements RegistroMensajes {
   vistos = new Set<string>();
   ultimo: Date | null = null;
+  /** Último mensaje de cada teléfono del equipo (los clientes usan `ultimo`). */
+  ultimoPorTelefono = new Map<string, Date>();
   salientes: { telefono: string; mensaje: MensajeSaliente }[] = [];
   async registrarEntrante(_b: string, m: MensajeEntrante) {
     if (this.vistos.has(m.waMessageId)) return false;
@@ -33,7 +39,7 @@ class RegistroFalso implements RegistroMensajes {
     return true;
   }
   async registrarSaliente(_b: string, telefono: string, _id: string | null, mensaje: MensajeSaliente) { this.salientes.push({ telefono, mensaje }); }
-  async ultimoEntrante() { return this.ultimo; }
+  async ultimoEntrante(_b: string, telefono: string) { return this.ultimoPorTelefono.get(telefono) ?? this.ultimo; }
 }
 
 class ReservasFalsas implements ReservasCliente {
@@ -51,6 +57,7 @@ let enviados: { para: string; mensaje: MensajeSaliente }[];
 let programados: Date[];
 let config: ConfigMensajeria;
 let fallarTarjeta: boolean;
+let equipo: ContactoEquipo[];
 
 function deps() {
   const enviador = new EnviadorMensajes(
@@ -60,6 +67,8 @@ function deps() {
   const directorio = {
     porId: async (id: string) => (id === barberia.id ? barberia : null),
     porPhoneNumberId: async (id: string) => (id === barberia.phoneNumberId ? barberia : null),
+    contactosEquipo: async () => equipo,
+    esDelEquipo: async (_b: string, telefono: string) => equipo.some((c) => c.telefono === telefono),
   };
   return { enviador, directorio, reloj: { ahora: () => AHORA } };
 }
@@ -76,12 +85,13 @@ beforeEach(() => {
   reservas = new ReservasFalsas();
   reservas.reserva = {
     id: RESERVA_ID, estado: "PENDIENTE", inicio: new Date("2026-12-16T14:00:00Z"), telefono: TEL,
-    nombreCliente: "Andrés", servicio: "Corte", barbero: "Mateo", precioTexto: "Bs 45",
+    nombreCliente: "Andrés", servicio: "Corte", barberoId: "m1", barbero: "Mateo", precioTexto: "Bs 45",
   };
   enviados = [];
   programados = [];
   fallarTarjeta = false;
-  config = { urlFrontend: "http://localhost:5173/", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null } };
+  equipo = [];
+  config = { urlFrontend: "http://localhost:5173/", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null } };
 });
 
 describe("bot: atender mensajes", () => {
@@ -130,6 +140,13 @@ describe("bot: atender mensajes", () => {
     const r = await atender().ejecutar(mensaje({ telefono: "+59170000000", tipo: "boton", botonId: `cancelar:${RESERVA_ID}` }));
     expect(r).toBe("reserva-no-encontrada");
     expect(reservas.acciones).toEqual([]);
+  });
+
+  it("al barbero o al dueño no le ofrece reservar: le confirma que recibe los avisos", async () => {
+    equipo = [{ rol: "barbero", nombre: "Mateo", telefono: TEL_BARBERO }];
+    expect(await atender().ejecutar(mensaje({ telefono: TEL_BARBERO }))).toBe("equipo-saludado");
+    expect(enviados[0]).toMatchObject({ para: TEL_BARBERO, mensaje: { tipo: "texto" } });
+    if (enviados[0]!.mensaje.tipo === "texto") expect(enviados[0]!.mensaje.texto).toContain("Barbería Demo");
   });
 
   it("si la reserva ya no se puede cambiar, lo explica", async () => {
@@ -253,5 +270,107 @@ describe("aviso de cancelación hecha por la barbería", () => {
     reservas.reserva = { ...reservas.reserva!, estado: "CANCELADA", inicio: new Date(AHORA.getTime() - 60_000) };
     expect(await avisar().ejecutar(datos)).toEqual({ resultado: "reserva-no-vigente" });
     expect(enviados).toHaveLength(0);
+  });
+});
+
+describe("avisos al equipo (barbero y dueño)", () => {
+  const avisar = () => new AvisarEquipo({ ...deps(), registro, reservas, config });
+  const datos = (evento: "creada" | "confirmada" | "cancelada") => ({ barberiaId: "b1", reservaId: RESERVA_ID, evento });
+  const hace = (horas: number) => new Date(AHORA.getTime() - horas * 3_600_000);
+
+  beforeEach(() => {
+    equipo = [
+      { rol: "barbero", nombre: "Mateo", telefono: TEL_BARBERO },
+      { rol: "dueno", nombre: null, telefono: TEL_DUENO },
+    ];
+    // Los dos escribieron hace poco al número de la barbería: se les puede escribir sin plantilla.
+    registro.ultimoPorTelefono.set(TEL_BARBERO, hace(1));
+    registro.ultimoPorTelefono.set(TEL_DUENO, hace(2));
+  });
+
+  it("avisa de la cita nueva al barbero y al dueño, con el cliente y su teléfono", async () => {
+    const r = await avisar().ejecutar(datos("creada"));
+    expect(r.resultado).toBe("enviado");
+    expect(enviados.map((e) => e.para)).toEqual([TEL_BARBERO, TEL_DUENO]);
+    const m = enviados[0]!.mensaje;
+    expect(m.tipo).toBe("texto");
+    if (m.tipo !== "texto") return;
+    expect(m.texto).toContain("Nueva cita");
+    expect(m.texto).toContain(`Andrés · ${TEL}`);
+    expect(m.texto).toContain("Corte con Mateo");
+  });
+
+  it("cuenta si el cliente confirmó o canceló", async () => {
+    reservas.reserva!.estado = "CONFIRMADA";
+    await avisar().ejecutar(datos("confirmada"));
+    reservas.reserva!.estado = "CANCELADA";
+    await avisar().ejecutar(datos("cancelada"));
+    const textos = enviados.map((e) => (e.mensaje.tipo === "texto" ? e.mensaje.texto : ""));
+    expect(textos[0]).toContain("confirmada por el cliente");
+    expect(textos[2]).toContain("cancelada por el cliente");
+    expect(textos[2]).toContain("quedó libre");
+  });
+
+  it("no avisa algo que ya no es cierto (la tarea llegó tarde y la cita cambió)", async () => {
+    reservas.reserva!.estado = "CANCELADA";
+    expect((await avisar().ejecutar(datos("confirmada"))).resultado).toBe("reserva-no-vigente");
+    expect((await avisar().ejecutar(datos("creada"))).resultado).toBe("reserva-no-vigente");
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("pasadas 24 h sin que escriban, usa la plantilla si está configurada", async () => {
+    registro.ultimoPorTelefono.set(TEL_DUENO, hace(30));
+    config.plantillas.equipo = "aviso_equipo";
+    const r = await avisar().ejecutar(datos("creada"));
+    expect(r.destinatarios).toEqual([
+      { rol: "barbero", resultado: "enviado" },
+      { rol: "dueno", resultado: "plantilla-enviada" },
+    ]);
+    expect(enviados[1]!.mensaje).toEqual({
+      tipo: "plantilla",
+      nombre: "aviso_equipo",
+      idioma: "es",
+      parametros: ["Nueva cita", `Andrés · ${TEL}`, "Corte con Mateo", "miércoles 16 de diciembre, 10:00"],
+    });
+  });
+
+  it("sin plantilla, a quien no escribió en 24 h no se le envía nada", async () => {
+    registro.ultimoPorTelefono.set(TEL_BARBERO, hace(30));
+    registro.ultimoPorTelefono.set(TEL_DUENO, hace(30));
+    const r = await avisar().ejecutar(datos("creada"));
+    expect(r.resultado).toBe("fuera-de-ventana-sin-plantilla");
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("sin teléfonos del equipo cargados, no hace nada", async () => {
+    equipo = [];
+    expect((await avisar().ejecutar(datos("creada"))).resultado).toBe("sin-equipo");
+  });
+
+  it("si falla el envío a uno, el otro igual recibe el suyo y no se reintenta (no habría duplicados)", async () => {
+    const base = deps();
+    const enviador = new EnviadorMensajes(
+      {
+        enviar: async (_p, para, mensaje) => {
+          if (para === TEL_DUENO) throw new Error("Meta caído");
+          enviados.push({ para, mensaje });
+          return { waMessageId: "w" };
+        },
+      },
+      registro,
+    );
+    const r = await new AvisarEquipo({ ...base, enviador, registro, reservas, config }).ejecutar(datos("creada"));
+    expect(r.resultado).toBe("enviado");
+    expect(r.destinatarios).toEqual([
+      { rol: "barbero", resultado: "enviado" },
+      { rol: "dueno", resultado: "error-envio" },
+    ]);
+    expect(enviados.map((e) => e.para)).toEqual([TEL_BARBERO]);
+  });
+
+  it("si fallan todos, lanza para que la cola reintente", async () => {
+    const base = deps();
+    const enviador = new EnviadorMensajes({ enviar: async () => { throw new Error("Meta caído"); } }, registro);
+    await expect(new AvisarEquipo({ ...base, enviador, registro, reservas, config }).ejecutar(datos("creada"))).rejects.toThrow("Meta caído");
   });
 });

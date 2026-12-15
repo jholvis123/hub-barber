@@ -30,6 +30,33 @@ como tarjeta por WhatsApp.
    con los botones **Confirmar** y **Cancelar cita**.
 4. Unas horas antes (`RECORDATORIO_HORAS_ANTES`, 2 por defecto), le llega un **recordatorio**.
 
+### Avisos al barbero y al dueño
+
+Desde el panel se carga el **WhatsApp del dueño** (datos de la barbería) y el **WhatsApp** de cada barbero
+(ficha del barbero). Desde el número de la barbería les llega un aviso cuando:
+
+- se crea una cita (al barbero solo las suyas; al dueño todas),
+- el cliente la confirma,
+- el cliente la cancela (por WhatsApp o desde la web).
+
+Si el barbero o el dueño escriben al número de la barbería, el bot no les ofrece reservar: les confirma que
+están registrados para recibir avisos.
+
+**Regla de WhatsApp (importante):** como a los clientes, a ellos solo se les puede escribir libremente
+hasta 24 h después de su último mensaje al número de la barbería. Para que los avisos lleguen siempre, crea en
+Meta una plantilla de categoría *Utilidad* con 4 variables y pon su nombre en `WHATSAPP_PLANTILLA_EQUIPO`:
+
+```
+{{1}}
+Cliente: {{2}}
+Servicio: {{3}}
+Cuándo: {{4}}
+```
+
+(`{{1}}` es "Nueva cita", "Cita confirmada por el cliente" o "Cita cancelada por el cliente".)
+Sin esa plantilla, el aviso solo llega a quien escribió al número en las últimas 24 h; los demás se registran
+en el log como `fuera-de-ventana-sin-plantilla`.
+
 **Reglas de seguridad:**
 - Solo el dueño de la reserva (el mismo teléfono) puede confirmarla o cancelarla.
 - Nunca se escribe a un número que no haya escrito antes a la barbería, para que nadie use la web para enviar spam.

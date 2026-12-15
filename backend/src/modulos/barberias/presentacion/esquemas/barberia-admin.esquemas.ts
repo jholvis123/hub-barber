@@ -17,6 +17,7 @@ export const esquemaNuevaBarberia = z.object({
   pedirServicio: z.boolean().optional(),
   whatsappPhoneNumberId: textoBorrable(40),
   whatsappNumero: textoBorrable(25),
+  whatsappDueno: textoBorrable(25),
 });
 
 export const esquemaCambiosBarberia = esquemaNuevaBarberia.partial().extend({ activa: z.boolean().optional() });

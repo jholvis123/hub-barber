@@ -98,6 +98,48 @@ export function reservaNoModificable(): MensajeSaliente {
   return { tipo: "texto", texto: "Esa reserva ya no se puede cambiar. Si necesitas ayuda, escríbenos por aquí." };
 }
 
+// ─── Avisos al equipo (barbero y dueño) ───
+
+const TITULOS_EQUIPO = {
+  creada: { icono: "🆕", titulo: "Nueva cita" },
+  confirmada: { icono: "✅", titulo: "Cita confirmada por el cliente" },
+  cancelada: { icono: "❌", titulo: "Cita cancelada por el cliente" },
+} as const;
+
+export type EventoAvisoEquipo = keyof typeof TITULOS_EQUIPO;
+
+function clienteEquipo(a: AvisoReserva, telefono: string): string {
+  return a.nombreCliente ? `${a.nombreCliente} · ${telefono}` : telefono;
+}
+
+/** Lo que recibe el barbero o el dueño cuando una cita se crea, se confirma o se cancela. */
+export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): MensajeSaliente {
+  const { icono, titulo } = TITULOS_EQUIPO[evento];
+  const lineas = [
+    `${icono} *${titulo}*`,
+    "",
+    `👤 ${clienteEquipo(a, telefonoCliente)}`,
+    `✂️ ${a.servicio} con ${a.barbero}`,
+    `📅 ${capitalizar(a.fechaTexto)}`,
+    `🕐 ${a.horaTexto}`,
+  ];
+  if (evento === "cancelada") lineas.push("", "El horario quedó libre en la agenda.");
+  return { tipo: "texto", texto: lineas.join("\n") };
+}
+
+/** Parámetros de la plantilla del equipo: {{1}} qué pasó, {{2}} cliente, {{3}} servicio y barbero, {{4}} fecha y hora. */
+export function parametrosPlantillaEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): string[] {
+  return [TITULOS_EQUIPO[evento].titulo, clienteEquipo(a, telefonoCliente), `${a.servicio} con ${a.barbero}`, `${a.fechaTexto}, ${a.horaTexto}`];
+}
+
+/** Respuesta cuando escribe alguien del equipo: no se le ofrece reservar, se le confirma que recibe avisos. */
+export function bienvenidaEquipo(nombreBarberia: string): MensajeSaliente {
+  return {
+    tipo: "texto",
+    texto: `👋 Este número está registrado en el equipo de *${nombreBarberia}*.\n\nPor aquí te llegarán los avisos de citas nuevas, confirmadas y canceladas.`,
+  };
+}
+
 /** Parámetros de las plantillas de Meta: {{1}} nombre, {{2}} servicio, {{3}} fecha, {{4}} hora. */
 export function parametrosPlantilla(a: AvisoReserva): string[] {
   return [a.nombreCliente ? primerNombre(a.nombreCliente) : "cliente", `${a.servicio} con ${a.barbero}`, a.fechaTexto, a.horaTexto];

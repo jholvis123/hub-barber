@@ -12,6 +12,8 @@ export interface BarberiaAdminDto {
   pedirServicio: boolean;
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
+  /** Recibe por WhatsApp los avisos de citas. */
+  whatsappDueno: string | null;
   activa: boolean;
   /** Enlace público de reserva, para copiar y compartir. */
   urlReserva: string;
@@ -29,6 +31,7 @@ export interface DatosBarberia {
   pedirServicio?: boolean;
   whatsappPhoneNumberId?: string | null;
   whatsappNumero?: string | null;
+  whatsappDueno?: string | null;
 }
 
 export type CambiosBarberia = Partial<DatosBarberia> & { activa?: boolean };

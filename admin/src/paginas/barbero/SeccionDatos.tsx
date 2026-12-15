@@ -11,11 +11,22 @@ export function SeccionDatos({ barberiaId, barbero }: { barberiaId: string; barb
   const actualizar = useActualizarBarbero(barberiaId, barbero.id);
   const [nombre, setNombre] = useState(barbero.nombre);
   const [especialidad, setEspecialidad] = useState(barbero.especialidad ?? "");
-  const cambiado = nombre !== barbero.nombre || especialidad !== (barbero.especialidad ?? "");
+  const [whatsapp, setWhatsapp] = useState(barbero.whatsapp ?? "");
+  const cambiado = nombre !== barbero.nombre || especialidad !== (barbero.especialidad ?? "") || whatsapp !== (barbero.whatsapp ?? "");
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    actualizar.mutate({ nombre: nombre.trim(), especialidad: especialidad.trim() || null }, { onSuccess: () => avisar("Datos guardados"), onError: avisarError });
+    actualizar.mutate(
+      { nombre: nombre.trim(), especialidad: especialidad.trim() || null, whatsapp: whatsapp.trim() || null },
+      {
+        // El backend guarda el teléfono normalizado (+591…): se muestra tal cual quedó.
+        onSuccess: (b) => {
+          setWhatsapp(b.whatsapp ?? "");
+          avisar("Datos guardados");
+        },
+        onError: avisarError,
+      },
+    );
   };
   const cambiarActivo = (activo: boolean) =>
     actualizar.mutateAsync({ activo }).then(() => avisar(activo ? `${barbero.nombre} activado` : `${barbero.nombre} desactivado`), avisarError);
@@ -54,10 +65,19 @@ export function SeccionDatos({ barberiaId, barbero }: { barberiaId: string; barb
         )
       }
     >
-      <form onSubmit={enviar} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
+      <form onSubmit={enviar} className="grid items-start gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <Campo etiqueta="Nombre" required minLength={2} maxLength={40} value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <Campo etiqueta="Especialidad" maxLength={60} value={especialidad} onChange={(e) => setEspecialidad(e.target.value)} placeholder="Opcional" />
-        <Boton type="submit" disabled={!cambiado} cargando={actualizar.isPending}>
+        <Campo
+          etiqueta="WhatsApp"
+          inputMode="tel"
+          maxLength={25}
+          value={whatsapp}
+          onChange={(e) => setWhatsapp(e.target.value)}
+          placeholder="Opcional"
+          ayuda="Recibe los avisos de sus citas."
+        />
+        <Boton type="submit" className="sm:mt-6" disabled={!cambiado} cargando={actualizar.isPending}>
           Guardar
         </Boton>
       </form>

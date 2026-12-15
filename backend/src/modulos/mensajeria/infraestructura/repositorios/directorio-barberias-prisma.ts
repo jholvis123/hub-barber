@@ -1,5 +1,5 @@
 import type { BaseDatos } from "../../../../compartido/infraestructura/base-datos/prisma.js";
-import type { BarberiaMensajeria, DirectorioBarberias } from "../../aplicacion/puertos/directorio-barberias.js";
+import type { BarberiaMensajeria, ContactoEquipo, DirectorioBarberias } from "../../aplicacion/puertos/directorio-barberias.js";
 
 const CAMPOS = {
   id: true,
@@ -34,6 +34,26 @@ export class DirectorioBarberiasPrisma implements DirectorioBarberias {
   async porId(barberiaId: string): Promise<BarberiaMensajeria | null> {
     const fila = await this.db.barberia.findFirst({ where: { id: barberiaId, activa: true }, select: CAMPOS });
     return fila ? aBarberia(fila) : null;
+  }
+
+  async contactosEquipo(barberiaId: string, barberoId: string): Promise<ContactoEquipo[]> {
+    const [barbero, barberia] = await Promise.all([
+      this.db.barbero.findFirst({ where: { id: barberoId, barberiaId }, select: { nombre: true, whatsapp: true } }),
+      this.db.barberia.findUnique({ where: { id: barberiaId }, select: { whatsappDueno: true } }),
+    ]);
+    const contactos: ContactoEquipo[] = [];
+    if (barbero?.whatsapp) contactos.push({ rol: "barbero", nombre: barbero.nombre, telefono: barbero.whatsapp });
+    const dueno = barberia?.whatsappDueno;
+    if (dueno && dueno !== barbero?.whatsapp) contactos.push({ rol: "dueno", nombre: null, telefono: dueno });
+    return contactos;
+  }
+
+  async esDelEquipo(barberiaId: string, telefono: string): Promise<boolean> {
+    const [dueno, barberos] = await Promise.all([
+      this.db.barberia.count({ where: { id: barberiaId, whatsappDueno: telefono } }),
+      this.db.barbero.count({ where: { barberiaId, activo: true, whatsapp: telefono } }),
+    ]);
+    return dueno + barberos > 0;
   }
 }
 
