@@ -2,6 +2,7 @@ export interface BarberoAdminLeido {
   id: string;
   nombre: string;
   especialidad: string | null;
+  whatsapp: string | null;
   activo: boolean;
   orden: number;
   /** Claves del almacén de archivos. */
@@ -15,6 +16,7 @@ export interface BarberoAdminLeido {
 export interface FilaBarbero {
   nombre: string;
   especialidad: string | null;
+  whatsapp: string | null;
   activo: boolean;
 }
 

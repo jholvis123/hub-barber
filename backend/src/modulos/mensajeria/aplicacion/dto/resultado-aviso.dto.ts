@@ -9,7 +9,11 @@ export interface ResultadoAviso {
     | "fuera-de-ventana-sin-plantilla"
     | "reserva-no-vigente"
     | "reserva-reprogramada"
-    | "no-encontrado";
+    | "no-encontrado"
+    | "sin-equipo"
+    | "error-envio";
   /** Error no fatal, por ejemplo si la imagen no se pudo generar. */
   detalle?: unknown;
+  /** Avisos al equipo: qué pasó con cada destinatario (ej. el barbero sí, el dueño fuera de ventana). */
+  destinatarios?: { rol: string; resultado: ResultadoAviso["resultado"] }[];
 }

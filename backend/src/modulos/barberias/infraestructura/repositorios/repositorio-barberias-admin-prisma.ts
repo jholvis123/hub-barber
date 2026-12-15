@@ -69,6 +69,7 @@ function aLeida(f: FilaConTotales): BarberiaAdminLeida {
     pasosReserva: f.pasosReserva,
     whatsappPhoneNumberId: f.whatsappPhoneNumberId,
     whatsappNumero: f.whatsappNumero,
+    whatsappDueno: f.whatsappDueno,
     activa: f.activa,
     creadoEn: f.creadoEn,
     totales: {

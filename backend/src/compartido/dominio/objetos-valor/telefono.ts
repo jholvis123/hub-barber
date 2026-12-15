@@ -52,3 +52,8 @@ export class Telefono {
     return this.valor;
   }
 }
+
+/** Campo de teléfono que se puede dejar vacío: "" o null -> null; si no, E.164 validado. */
+export function telefonoOpcional(valor: string | null | undefined): string | null {
+  return valor?.trim() ? Telefono.crear(valor).valor : null;
+}

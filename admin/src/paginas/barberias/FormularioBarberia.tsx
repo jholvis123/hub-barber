@@ -16,6 +16,7 @@ export interface ValoresBarberia {
   logoTexto: string;
   pedirServicio: boolean;
   whatsappNumero: string;
+  whatsappDueno: string;
   whatsappPhoneNumberId: string;
 }
 
@@ -31,6 +32,7 @@ export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
     logoTexto: b?.marca.logoTexto ?? "",
     pedirServicio: b?.pedirServicio ?? true,
     whatsappNumero: b?.whatsappNumero ?? "",
+    whatsappDueno: b?.whatsappDueno ?? "",
     whatsappPhoneNumberId: b?.whatsappPhoneNumberId ?? "",
   };
 }
@@ -47,6 +49,7 @@ export function aDatos(v: ValoresBarberia): DatosBarberiaAdmin {
     marca: { colorPrimario: v.colorPrimario, colorFondo: v.colorFondo, logoTexto: v.logoTexto.trim() },
     pedirServicio: v.pedirServicio,
     whatsappNumero: opcional(v.whatsappNumero),
+    whatsappDueno: opcional(v.whatsappDueno),
     whatsappPhoneNumberId: opcional(v.whatsappPhoneNumberId),
   };
 }
@@ -167,6 +170,14 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
               onChange={(e) => cambiar("whatsappPhoneNumberId", e.target.value)}
               placeholder="Opcional"
               ayuda="Phone Number ID de WhatsApp Business, para enviar mensajes."
+            />
+            <Campo
+              etiqueta="WhatsApp del dueño"
+              inputMode="tel"
+              value={v.whatsappDueno}
+              onChange={(e) => cambiar("whatsappDueno", e.target.value)}
+              placeholder="Opcional"
+              ayuda="Recibe un aviso por cada cita nueva, confirmada o cancelada."
             />
           </div>
         </div>

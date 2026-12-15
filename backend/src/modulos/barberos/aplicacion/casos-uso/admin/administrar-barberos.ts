@@ -4,6 +4,7 @@ import type { RegistroAuditoria } from "../../../../../compartido/aplicacion/pue
 import type { Reloj } from "../../../../../compartido/aplicacion/puertos/reloj.js";
 import { ErrorNoEncontrado, ErrorValidacion } from "../../../../../compartido/dominio/errores/error-dominio.js";
 import { validarOrden } from "../../../../../compartido/dominio/objetos-valor/orden.js";
+import { telefonoOpcional } from "../../../../../compartido/dominio/objetos-valor/telefono.js";
 import { validarEspecialidad, validarNombreBarbero } from "../../../dominio/objetos-valor/reglas-barbero.js";
 import type { BarberoAdminDto, CambiosBarbero, DatosBarbero } from "../../dto/barbero-admin.dto.js";
 import type { BarberoAdminLeido, FilaBarbero, RepositorioBarberosAdmin } from "../../puertos/repositorio-barberos-admin.js";
@@ -33,6 +34,7 @@ export class AdministrarBarberos {
     const fila: FilaBarbero = {
       nombre: validarNombreBarbero(datos.nombre),
       especialidad: validarEspecialidad(datos.especialidad),
+      whatsapp: telefonoOpcional(datos.whatsapp),
       activo: true,
     };
     const servicioIds = datos.servicioIds
@@ -48,6 +50,7 @@ export class AdministrarBarberos {
     const fila: Partial<FilaBarbero> = {};
     if (cambios.nombre !== undefined) fila.nombre = validarNombreBarbero(cambios.nombre);
     if (cambios.especialidad !== undefined) fila.especialidad = validarEspecialidad(cambios.especialidad);
+    if (cambios.whatsapp !== undefined) fila.whatsapp = telefonoOpcional(cambios.whatsapp);
     if (cambios.activo !== undefined) fila.activo = cambios.activo;
     await this.deps.repositorio.actualizar(barberiaId, barberoId, fila);
     await this.deps.auditoria.registrar(actor, { accion: "barbero.actualizar", entidad: "barbero", entidadId: barberoId, barberiaId, detalles: { cambios: fila } });
