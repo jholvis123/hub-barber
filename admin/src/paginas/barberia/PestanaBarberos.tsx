@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from "react";
+import type { BarberoAdmin } from "@bar/shared";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
+import { rutaAccesoBarbero } from "../../core/api/acceso-barbero";
 import { useBarberos, useCrearBarbero, useOrdenarBarberos } from "../../core/consultas/barberos";
 import { moverEnLista } from "../../core/utilidades/listas";
 import { useRutaBarberia } from "../../core/utilidades/ruta-barberia";
-import { avisar, avisarError } from "../../ui/avisos/avisos";
+import { avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { BotonesOrden } from "../../ui/componentes/BotonesOrden";
 import { Campo } from "../../ui/componentes/Campo";
@@ -11,20 +13,20 @@ import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Foto } from "../../ui/componentes/Foto";
 import { Insignia } from "../../ui/componentes/Insignia";
+import { FormularioAcceso } from "../barbero/SeccionAccesoBarbero";
 import { useBarberiaActual } from "./MarcoBarberia";
 
 export function PestanaBarberos() {
   const b = useBarberiaActual();
-  const { data, isPending, error, refetch } = useBarberos(b.id);
+  const { data, error, refetch } = useBarberos(b.id);
   const ordenar = useOrdenarBarberos(b.id);
   const raiz = useRutaBarberia(b.id);
   const [creando, setCreando] = useState(false);
 
-  if (isPending) return <Cargando />;
-  if (error) return <ErrorCarga error={error} alReintentar={() => void refetch()} />;
+  if (!data) return error ? <ErrorCarga error={error} alReintentar={() => void refetch()} /> : <Cargando />;
 
   const nuevo = (
-    <Boton onClick={() => setCreando(true)} pequeno={data.length > 0}>
+    <Boton onClick={() => setCreando(true)} pequeno={data.length > 0} className="shrink-0 whitespace-nowrap">
       Agregar barbero
     </Boton>
   );
@@ -33,12 +35,12 @@ export function PestanaBarberos() {
     <>
       {data.length === 0 ? (
         <Vacio titulo="Sin barberos" accion={nuevo}>
-          Agrega a cada barbero con su foto, los servicios que hace y su horario.
+          Agrega un barbero y asígnale una cuenta para que pueda consultar sus citas.
         </Vacio>
       ) : (
         <div className="overflow-hidden rounded-xl border border-linea bg-tarjeta">
           <div className="flex items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
-            <p className="text-xs text-tinta-tenue">Abre la ficha de un barbero para darle acceso al panel.</p>
+            <p className="text-xs text-tinta-suave">Crea nuevos accesos al agregar barberos. Gestiona los existentes desde su ficha.</p>
             {nuevo}
           </div>
           <ul>
@@ -67,57 +69,76 @@ export function PestanaBarberos() {
           </ul>
         </div>
       )}
-      <DialogoNuevoBarbero barberiaId={b.id} abierto={creando} alCerrar={() => setCreando(false)} />
+      {creando && <DialogoNuevoBarbero barberiaId={b.id} alCerrar={() => setCreando(false)} />}
     </>
   );
 }
 
-function DialogoNuevoBarbero({ barberiaId, abierto, alCerrar }: { barberiaId: string; abierto: boolean; alCerrar: () => void }) {
+function DialogoNuevoBarbero({ barberiaId, alCerrar }: { barberiaId: string; alCerrar: () => void }) {
   const crear = useCrearBarbero(barberiaId);
   const navegar = useNavigate();
   const raiz = useRutaBarberia(barberiaId);
   const [nombre, setNombre] = useState("");
   const [especialidad, setEspecialidad] = useState("");
+  const [barberoCreado, setBarberoCreado] = useState<BarberoAdmin | null>(null);
+  const tituloAcceso = useRef<HTMLHeadingElement>(null);
 
-  const enviar = (e: FormEvent) => {
+  useEffect(() => {
+    if (barberoCreado) tituloAcceso.current?.focus();
+  }, [barberoCreado]);
+
+  function enviar(e: FormEvent) {
     e.preventDefault();
+    if (crear.isPending || barberoCreado) return;
     crear.mutate(
       { nombre: nombre.trim(), especialidad: especialidad.trim() || null },
-      {
-        onSuccess: (nuevo) => {
-          avisar(`${nuevo.nombre} agregado. Sube su foto y carga su horario.`);
-          setNombre("");
-          setEspecialidad("");
-          alCerrar();
-          navegar(`${raiz}/barberos/${nuevo.id}`);
-        },
-        onError: avisarError,
-      },
+      { onSuccess: setBarberoCreado },
     );
-  };
+  }
+
+  function abrirFicha() {
+    if (!barberoCreado) return;
+    alCerrar();
+    navegar(`${raiz}/barberos/${barberoCreado.id}`);
+  }
 
   return (
-    <Dialogo abierto={abierto} alCerrar={alCerrar} titulo="Nuevo barbero">
-      <form onSubmit={enviar} className="flex flex-col gap-4">
-        <Campo etiqueta="Nombre" required minLength={2} maxLength={40} autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
-        <Campo
-          etiqueta="Especialidad"
-          maxLength={60}
-          value={especialidad}
-          onChange={(e) => setEspecialidad(e.target.value)}
-          placeholder="Ej. Degradados"
-          ayuda="Se muestra debajo del nombre en la web."
-        />
-        <p className="text-xs text-tinta-tenue">Hará todos los servicios activos; puedes cambiarlo después.</p>
-        <div className="flex justify-end gap-2">
-          <Boton variante="secundario" onClick={alCerrar} disabled={crear.isPending}>
-            Cancelar
-          </Boton>
-          <Boton type="submit" cargando={crear.isPending}>
-            Crear
-          </Boton>
-        </div>
-      </form>
+    <Dialogo abierto alCerrar={alCerrar} titulo="Agregar barbero">
+      <ol aria-label="Pasos del alta" className="mb-5 flex flex-wrap gap-x-4 gap-y-1 border-b border-linea pb-3 text-xs text-tinta-suave">
+        <li aria-current={barberoCreado ? undefined : "step"} className="aria-[current=step]:font-semibold aria-[current=step]:text-tinta">
+          {barberoCreado ? "1. Ficha creada" : "1. Datos del barbero"}
+        </li>
+        <li aria-current={barberoCreado ? "step" : undefined} className="aria-[current=step]:font-semibold aria-[current=step]:text-tinta">
+          2. Acceso al panel
+        </li>
+      </ol>
+      {barberoCreado ? (
+        <>
+          <div className="mb-4">
+            <h3 ref={tituloAcceso} tabIndex={-1} className="break-words text-sm font-semibold">Configura el acceso de {barberoCreado.nombre}</h3>
+            <p className="mt-1 text-sm text-tinta-suave">Con este correo y contraseña podrá entrar al panel y ver sus propias citas.</p>
+          </div>
+          <FormularioAcceso ruta={rutaAccesoBarbero(barberiaId, barberoCreado.id)} alCerrar={abrirFicha} textoCancelar="Configurar después" />
+        </>
+      ) : (
+        <form method="post" onSubmit={enviar} className="flex flex-col gap-4">
+          <Campo etiqueta="Nombre" name="nombre" required minLength={2} maxLength={40} autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
+          <Campo
+            etiqueta="Especialidad"
+            name="especialidad"
+            maxLength={60}
+            value={especialidad}
+            onChange={(e) => setEspecialidad(e.target.value)}
+            placeholder="Ej. Degradados"
+            ayuda="Se muestra debajo del nombre en la web."
+          />
+          {crear.error && <p role="alert" className="text-sm text-peligro">{crear.error.message}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Boton variante="secundario" onClick={alCerrar} disabled={crear.isPending}>Cancelar</Boton>
+            <Boton type="submit" cargando={crear.isPending}>Guardar ficha y continuar</Boton>
+          </div>
+        </form>
+      )}
     </Dialogo>
   );
 }

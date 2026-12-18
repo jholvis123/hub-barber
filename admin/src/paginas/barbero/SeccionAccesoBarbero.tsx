@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
-import { accesoBarberoApi } from "../../core/api/acceso-barbero";
+import { accesoBarberoApi, rutaAccesoBarbero } from "../../core/api/acceso-barbero";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { Campo } from "../../ui/componentes/Campo";
@@ -15,7 +15,7 @@ export function SeccionAccesoBarbero({ barberiaId, barberoId, perfilActivo }: {
   perfilActivo: boolean;
 }) {
   const [editando, setEditando] = useState(false);
-  const ruta = `/barberias/${barberiaId}/barberos/${barberoId}/acceso`;
+  const ruta = rutaAccesoBarbero(barberiaId, barberoId);
   const consulta = useQuery({ queryKey: ["acceso-barbero", ruta], queryFn: () => accesoBarberoApi.consultar(ruta) });
   const cliente = useQueryClient();
   const cambiarEstado = useMutation({
@@ -67,7 +67,14 @@ export function SeccionAccesoBarbero({ barberiaId, barberoId, perfilActivo }: {
   );
 }
 
-function FormularioAcceso({ ruta, correoActual, alCerrar }: { ruta: string; correoActual?: string; alCerrar: () => void }) {
+interface PropsFormularioAcceso {
+  ruta: string;
+  correoActual?: string;
+  alCerrar: () => void;
+  textoCancelar?: string;
+}
+
+export function FormularioAcceso({ ruta, correoActual, alCerrar, textoCancelar = "Cancelar" }: PropsFormularioAcceso) {
   const [mostrar, setMostrar] = useState(false);
   const ayudaId = useId();
   const cliente = useQueryClient();
@@ -111,7 +118,7 @@ function FormularioAcceso({ ruta, correoActual, alCerrar }: { ruta: string; corr
       </div>
       {guardar.error && <p role="alert" className="text-sm text-peligro">{guardar.error.message}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Boton variante="secundario" onClick={alCerrar}>Cancelar</Boton>
+        <Boton variante="secundario" onClick={alCerrar} disabled={guardar.isPending}>{textoCancelar}</Boton>
         <Boton type="submit" cargando={guardar.isPending}>{correoActual ? "Guardar contraseña" : "Crear acceso"}</Boton>
       </div>
     </form>

@@ -4,6 +4,9 @@ import { pedirAdmin } from "./cliente";
 type RespuestaAcceso = { acceso: AccesoBarberoPanel | null };
 type CambioAcceso = { activo: boolean } | { contrasena: string };
 
+export const rutaAccesoBarbero = (barberiaId: string, barberoId: string) =>
+  `/barberias/${barberiaId}/barberos/${barberoId}/acceso`;
+
 export const accesoBarberoApi = {
   consultar: (ruta: string) => pedirAdmin<RespuestaAcceso>(ruta),
   crear: (ruta: string, cuerpo: { correo: string; contrasena: string }) =>
