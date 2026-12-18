@@ -8,6 +8,7 @@ import type { RepositorioReservas } from "../../../domain/reservas/repositorio-r
 import type { AccionCita, AgendaDto, CitaAgendaDto } from "../dto/agenda-admin.dto.js";
 import type { CitaAgendaLeida, ConsultasAgenda } from "../puertos/consultas-agenda.js";
 import type { NotificadorReservas } from "../puertos/notificador-reservas.js";
+import type { AdministrarReglas } from "../../barberias/casos/administrar-reglas.js";
 
 /** Rango máximo que se puede pedir de una vez. */
 const DIAS_MAX_RANGO = 31;
@@ -18,6 +19,8 @@ export interface DependenciasAgenda {
   auditoria: RegistroAuditoria;
   notificador: Pick<NotificadorReservas, "reservaCanceladaPorBarberia">;
   reloj: Reloj;
+  /** Tabla de permisos de la barbería: quién puede cerrar citas. */
+  permisos?: Pick<AdministrarReglas, "exigir">;
 }
 
 /** La agenda de citas del panel: verlas y anotar qué pasó con cada una. */
@@ -56,6 +59,10 @@ export class AdministrarAgenda {
 
   /** Aplica una acción con las reglas del dominio (no se cancela lo que ya empezó, etc.). */
   async cambiarEstado(actor: Actor, barberiaId: string, reservaId: string, accion: AccionCita): Promise<{ id: string; estado: string }> {
+    // Cerrar una cita (vino o no vino) depende del rol según las reglas de la barbería.
+    if (actor.rol && this.d.permisos && (accion === "completar" || accion === "no-asistio")) {
+      await this.d.permisos.exigir(barberiaId, actor.rol, "cerrarCita");
+    }
     const reserva = await this.d.reservas.buscarPorId(barberiaId, reservaId);
     if (!reserva) throw new ErrorNoEncontrado("La cita no existe");
     const anterior = reserva.estado;

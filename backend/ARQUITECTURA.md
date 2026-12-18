@@ -121,7 +121,16 @@ Cada tema tiene la misma forma:
   la base guarda solo su hash. Vence tras 12 h sin uso y a los 7 días como máximo. Se puede cerrar en todos los equipos.
 - **Contraseñas:** scrypt con sal; mínimo 12 caracteres. 5 fallos seguidos bloquean 15 min (por cuenta y por IP).
 - **CSRF:** toda petición que cambia datos debe traer la cabecera `X-Panel: 1`.
-- **Roles:** `SUPERADMIN` (todo) y `DUENO` (solo su barbería: agenda, equipo, servicios, clientes y algunos datos; no cambia enlace, tema, zona, número de Meta ni el estado). El gancho `requerirBarberiaPropia` lo aplica en todas las rutas `/barberias/:barberiaId/...`.
+- **Roles:**
+  - `SUPERADMIN`: todo, incluidas las reglas de cada barbería y las cuentas del equipo.
+  - `DUENO`: solo su barbería (agenda, equipo, servicios, clientes y algunos datos; no cambia enlace, tema, zona, número de Meta, estado ni reglas).
+  - `CAJERO`: solo su barbería; ve los datos, la agenda y los barberos, y cierra citas si las reglas se lo permiten.
+  - `BARBERO`: sus propias citas (`/mi-agenda`).
+- **Ganchos de acceso** en `api/composicion/contenedor.ts`: `requerirEquipoBarberia(["DUENO","CAJERO"])` protege lo que comparten dueño y cajero
+  (ver la barbería, agenda, lista de barberos, leer reglas); `requerirBarberiaPropia` (solo `DUENO`) protege el resto de `/barberias/:barberiaId/...`.
+- **Reglas de la barbería** (`domain/barberias/reglas-barberia.ts`, columna JSON `barberias.reglas`): modalidades de pago, base de la comisión,
+  periodo, permisos por rol y tarjeta de sellos. Solo el superadmin las cambia. `leerReglas` completa lo que falte con los valores por defecto.
+  Hoy solo se aplica el permiso `cerrarCita` (en `AdministrarAgenda`); el resto entra con el cobro y los pagos.
 - **Auditoría:** cada cambio queda en la tabla `auditoria` (quién, qué, cuándo, desde qué IP).
 - Barberos y servicios no se borran, se desactivan: las reservas pasadas los siguen nombrando.
 - El primer administrador se crea en la terminal: `pnpm --dir backend admin:crear`.
@@ -150,6 +159,10 @@ Cada tema tiene la misma forma:
 | GET | `/auditoria?barberiaId=` | Últimos cambios |
 | GET / POST | `/barberias/:id/duenos` | Accesos de dueño (solo SUPERADMIN) |
 | PATCH | `/barberias/:id/duenos/:duenoId` | `{activo}`: desactivar cierra sus sesiones |
+| GET / PUT | `/barberias/:id/reglas` | Reglas de la barbería (leer: dueño, cajero y superadmin; guardar: solo SUPERADMIN) |
+| GET / POST | `/usuarios?barberiaId=&rol=` | Cuentas del equipo de todas las barberías; crear dueño, cajero o barbero (solo SUPERADMIN) |
+| PATCH | `/usuarios/:usuarioId` | `{activo}`: quitar el acceso cierra sus sesiones (solo SUPERADMIN) |
+| GET | `/mi-barberia` | Nombre, tema y color de la barbería de la sesión (para pintar el panel) |
 
 ### Web del panel (`admin/`)
 
@@ -161,14 +174,23 @@ o en un subdominio con `URL_PANEL_ADMIN` configurado.
 (Hoy, Agenda, Equipo, Servicios, Clientes, Ajustes). Reutiliza las pantallas del superadmin. El superadmin crea el acceso
 en la pestaña Datos de cada barbería.
 
+**Panel del cajero (`/caja`):** igual que el del dueño, con Hoy, Agenda y Mi cuenta.
+
+**Colores:** el superadmin usa un panel blanco y negro, adaptado a escritorio, tablet y celular. Los paneles del dueño,
+cajero y barbero son oscuros, pensados para el celular, y toman el color de la web de su barbería (`marca.colorPrimario`).
+`app/usar-tema-panel.ts` pone la clase `tema-marca` en `<html>` y las variables `--color-acento` y `--color-sobre-acento`;
+`core/utilidades/color.ts` aclara el color hasta que se lea sobre el fondo oscuro y elige texto blanco o negro según el contraste.
+Los tokens viven en `estilos/global.css` (superadmin) y `estilos/tema-marca.css` (marca).
+
 ```
 admin/src/
-├── app/          # arranque, proveedores, rutas y Marco (barra lateral + protección de rutas)
+├── app/          # arranque, proveedores, rutas y marcos por rol (Marco, MarcoDueno, MarcoCajero, MarcoBarbero)
 ├── core/
 │   ├── api/      # cliente (cookie + cabecera X-Panel) y endpoints por recurso
 │   ├── consultas/# hooks de react-query, incluida la sesión
 │   └── utilidades/ # horas, zona horaria, horario semanal, textos de actividad
-├── paginas/      # entrar, barberias, barberia (pestañas), barbero, actividad, cuenta, dueno (Hoy y Ajustes)
+├── estilos/      # tokens del superadmin (global.css) y de los paneles con marca (tema-marca.css)
+├── paginas/      # entrar, barberias, barberia (pestañas, incluida Reglas), barbero, actividad, cuenta, usuarios, dueno (Hoy y Ajustes)
 └── ui/           # componentes genéricos y avisos
 ```
 

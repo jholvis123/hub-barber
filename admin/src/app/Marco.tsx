@@ -1,46 +1,36 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
-import { escucharPerdidaSesion } from "../core/api/cliente";
-import { claves } from "../core/consultas/claves";
 import { useSalir, useSesion } from "../core/consultas/use-sesion";
+import { INICIO_ROL } from "../core/utilidades/inicio-rol";
 import { Cargando, ErrorCarga } from "../ui/componentes/Estados";
-import { avisar } from "../ui/avisos/avisos";
 import { EstructuraPanel, IconoPanel, type EnlacePanel } from "./EstructuraPanel";
+import { usePerdidaSesion } from "./usar-perdida-sesion";
+import { useTemaPanel } from "./usar-tema-panel";
 
 const enlaces: EnlacePanel[] = [
   { a: "/", texto: "Barberías", icono: "locales", fin: true },
+  { a: "/usuarios", texto: "Usuarios", icono: "usuarios" },
   { a: "/actividad", texto: "Actividad", icono: "actividad" },
   { a: "/cuenta", texto: "Mi cuenta", icono: "cuenta" },
 ];
 
-/** Estructura de todas las pantallas con sesión: barra lateral + contenido. */
+/** Superadmin: blanco y negro, con barra lateral en pantallas grandes y pestañas abajo en el celular. */
 export function Marco() {
   const sesion = useSesion();
   const salir = useSalir();
   const navegar = useNavigate();
   const ubicacion = useLocation();
-  const cliente = useQueryClient();
-
-  // Si la sesión vence mientras se usa el panel, se vuelve a la entrada conservando a dónde iba.
-  useEffect(() => {
-    escucharPerdidaSesion(() => {
-      cliente.clear();
-      cliente.setQueryData(claves.sesion, null);
-      avisar("Tu sesión terminó. Vuelve a entrar.", "info");
-    });
-  }, [cliente]);
+  usePerdidaSesion();
+  useTemaPanel(null);
 
   if (sesion.isPending) return <div className="p-10"><Cargando /></div>;
   if (sesion.isError) return <div className="p-10"><ErrorCarga error={sesion.error} alReintentar={() => void sesion.refetch()} /></div>;
   if (!sesion.data) return <Navigate to="/entrar" replace state={{ desde: ubicacion.pathname }} />;
-  if (sesion.data.rol === "DUENO") return <Navigate to="/mi" replace />;
-  if (sesion.data.rol === "BARBERO") return <Navigate to="/mis-citas" replace />;
+  if (sesion.data.rol !== "SUPERADMIN") return <Navigate to={INICIO_ROL[sesion.data.rol]} replace />;
 
   const admin = sesion.data;
   return (
-    <EstructuraPanel titulo="Barberías" ambito="Administración" inicio="/" enlaces={enlaces}
-      pie={<><p className="truncate text-sm font-semibold text-white">{admin.nombre}</p><p className="truncate text-xs text-white/75">{admin.correo}</p></>}
+    <EstructuraPanel titulo="Barberías" ambito="Superadmin" inicio="/" enlaces={enlaces}
+      pie={<><p className="truncate text-sm font-semibold">{admin.nombre}</p><p className="truncate text-xs text-sobre-lateral/70">{admin.correo}</p></>}
       acciones={
           <button
             type="button"

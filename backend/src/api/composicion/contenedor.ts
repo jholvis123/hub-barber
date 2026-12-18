@@ -17,7 +17,11 @@ import { FirmadorEnlacesJose } from "../../infrastructure/seguridad/firmador-enl
 import { AdministrarBarberias } from "../../application/barberias/casos/administrar-barberias.js";
 import { RepositorioBarberiasAdminPrisma } from "../../infrastructure/persistencia/barberias/repositorio-barberias-admin-prisma.js";
 import { BarberiaAdminControlador } from "../http/barberias/barberia-admin.controlador.js";
-import { registrarRutasBarberiaAdmin, registrarRutasBarberiaPropia } from "../http/barberias/barberia-admin.rutas.js";
+import { registrarRutaMiBarberia, registrarRutaVerBarberia, registrarRutasBarberiaAdmin, registrarRutasBarberiaPropia } from "../http/barberias/barberia-admin.rutas.js";
+import { AdministrarReglas } from "../../application/barberias/casos/administrar-reglas.js";
+import { RepositorioReglasBarberiaPrisma } from "../../infrastructure/persistencia/barberias/repositorio-reglas-barberia-prisma.js";
+import { ReglasAdminControlador } from "../http/barberias/reglas-admin.controlador.js";
+import { registrarRutaGuardarReglas, registrarRutaLeerReglas } from "../http/barberias/reglas-admin.rutas.js";
 import { ObtenerBarberiaPublica } from "../../application/barberias/casos/obtener-barberia-publica.js";
 import { ResolverBarberia } from "../../application/barberias/casos/resolver-barberia.js";
 import { ConsultasBarberiaPrisma } from "../../infrastructure/persistencia/barberias/consultas-barberia-prisma.js";
@@ -35,7 +39,7 @@ import { OptimizadorImagenesSharp } from "../../infrastructure/multimedia/optimi
 import { RepositorioBarberosAdminPrisma } from "../../infrastructure/persistencia/barberos/repositorio-barberos-admin-prisma.js";
 import { RepositorioFotosBarberoPrisma } from "../../infrastructure/persistencia/barberos/repositorio-fotos-barbero-prisma.js";
 import { BarberoAdminControlador } from "../http/barberos/barbero-admin.controlador.js";
-import { registrarRutasBarberoAdmin } from "../http/barberos/barbero-admin.rutas.js";
+import { registrarRutaListarBarberos, registrarRutasBarberoAdmin } from "../http/barberos/barbero-admin.rutas.js";
 
 import { AdministrarServicios } from "../../application/servicios/casos/administrar-servicios.js";
 import { RepositorioServiciosAdminPrisma } from "../../infrastructure/persistencia/servicios/repositorio-servicios-admin-prisma.js";
@@ -66,8 +70,10 @@ import { GeneradorTokensCripto } from "../../infrastructure/seguridad/generador-
 import { HasheadorScrypt } from "../../infrastructure/seguridad/hasheador-scrypt.js";
 import { LimitadorIntentosMemoria } from "../../infrastructure/seguridad/limitador-intentos-memoria.js";
 import { SesionControlador } from "../http/sesiones/sesion.controlador.js";
-import { exigirCabeceraPanel, requerirBarberiaPropia, requerirRol, requerirSesion } from "../http/sesiones/requerir-administrador.js";
-import { registrarRutaInicioSesion, registrarRutasDuenoAdmin, registrarRutasSesion } from "../http/sesiones/sesion.rutas.js";
+import { exigirCabeceraPanel, requerirBarberiaPropia, requerirEquipoBarberia, requerirRol, requerirSesion } from "../http/sesiones/requerir-administrador.js";
+import { registrarRutaInicioSesion, registrarRutasDuenoAdmin, registrarRutasSesion, registrarRutasUsuarioAdmin } from "../http/sesiones/sesion.rutas.js";
+import { AdministrarUsuarios } from "../../application/sesiones/casos/administrar-usuarios.js";
+import { UsuarioAdminControlador } from "../http/sesiones/usuario-admin.controlador.js";
 
 import { ListarAuditoria } from "../../application/auditoria/casos/listar-auditoria.js";
 import { ConsultasAuditoriaPrisma } from "../../infrastructure/persistencia/auditoria/consultas-auditoria-prisma.js";
@@ -280,6 +286,11 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     },
     { segura: entorno.NODE_ENV === "production" },
   );
+  const usuarioAdminControlador = new UsuarioAdminControlador(
+    new AdministrarUsuarios({ administradores, crear: crearAdministrador, accesoBarbero, auditoria }),
+  );
+  const reglas = new AdministrarReglas({ repositorio: new RepositorioReglasBarberiaPrisma(db), auditoria });
+  const reglasAdminControlador = new ReglasAdminControlador(reglas);
   const duenoAdminControlador = new DuenoAdminControlador(
     new AdministrarDuenos({ administradores, sesiones, crear: crearAdministrador, auditoria }),
   );
@@ -312,7 +323,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const consultasAgenda = new ConsultasAgendaPrisma(db);
   const agendaBarbero = new ConsultarAgendaBarbero(consultasAgenda, reloj);
   const agendaAdminControlador = new AgendaAdminControlador(
-    new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj }),
+    new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj, permisos: reglas }),
   );
   const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj));
 
@@ -340,12 +351,24 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
             conSesion.addHook("onRequest", requerirRol(ROLES));
              registrarRutasSesion(conSesion, sesionControlador);
              registrarRutaAgendaBarbero(conSesion, agendaBarbero);
+            registrarRutaMiBarberia(conSesion, barberiaAdminControlador);
 
             await conSesion.register(async (superadmin) => {
               superadmin.addHook("onRequest", requerirRol(["SUPERADMIN"]));
               registrarRutasBarberiaAdmin(superadmin, barberiaAdminControlador);
               registrarRutasAuditoria(superadmin, auditoriaControlador);
               registrarRutasDuenoAdmin(superadmin, duenoAdminControlador);
+              registrarRutasUsuarioAdmin(superadmin, usuarioAdminControlador);
+              registrarRutaGuardarReglas(superadmin, reglasAdminControlador);
+            });
+
+            // SUPERADMIN o el equipo de esa barbería que atiende la caja (dueño y cajero).
+            await conSesion.register(async (equipo) => {
+              equipo.addHook("onRequest", requerirEquipoBarberia(["DUENO", "CAJERO"]));
+              registrarRutaVerBarberia(equipo, barberiaAdminControlador);
+              registrarRutaLeerReglas(equipo, reglasAdminControlador);
+              registrarRutasAgendaAdmin(equipo, agendaAdminControlador);
+              registrarRutaListarBarberos(equipo, barberoAdminControlador);
             });
 
             // SUPERADMIN o el dueño de esa barbería.
@@ -357,7 +380,6 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
                registrarRutasAccesoBarbero(barberia, accesoBarbero);
               registrarRutasHorarioAdmin(barberia, horarioAdminControlador);
-              registrarRutasAgendaAdmin(barberia, agendaAdminControlador);
               registrarRutasClienteAdmin(barberia, clienteAdminControlador);
             });
           });

@@ -10,6 +10,7 @@ import { ConsultarAgendaBarbero } from "../../../src/application/reservas/casos/
 import {
   exigirCabeceraPanel,
   requerirBarberiaPropia,
+  requerirEquipoBarberia,
   requerirRol,
   requerirSesion,
 } from "../../../src/api/http/sesiones/requerir-administrador.js";
@@ -22,7 +23,7 @@ const BARBERO = "33333333-3333-4333-8333-333333333333";
 async function servidor() {
   const validar = {
     ejecutar: async (token?: string) => {
-      const rol: Rol | null = token === "super" ? "SUPERADMIN" : token === "dueno" ? "DUENO" : token === "barbero" ? "BARBERO" : null;
+      const rol: Rol | null = token === "super" ? "SUPERADMIN" : token === "dueno" ? "DUENO" : token === "barbero" ? "BARBERO" : token === "cajero" ? "CAJERO" : null;
       if (!rol) throw new ErrorNoAutenticado("Inicia sesión");
       return { sesionId: "s", administrador: {
         id: "a", correo: "a@b.bo", nombre: "A", rol,
@@ -45,7 +46,7 @@ async function servidor() {
         expect(filtro).toEqual({ barberiaId: MIA, barberoId: BARBERO, desde: new Date("2026-12-14T04:00Z"), hasta: new Date("2026-12-15T04:00Z") });
         return [{
           id: "cita", inicio: new Date("2026-12-14T14:00Z"), fin: new Date("2026-12-14T14:30Z"),
-          estado: "CONFIRMADA", precioCentavos: 1000, notas: "Privadas", creadoEn: new Date("2026-12-13T18:00Z"),
+          estado: "CONFIRMADA", precioCentavos: 1000, notas: "Privadas", creadoEn: new Date("2026-12-13T18:00Z"), llegada: null, llegadaEn: null,
           barbero: { id: BARBERO, nombre: "Barbero" }, servicio: { id: "corte", nombre: "Corte" },
           cliente: { id: "cliente", nombre: "Ana", telefono: "+59170000000" },
         }];
@@ -56,9 +57,13 @@ async function servidor() {
       superadmin.get("/barberias", async () => ["ok"]);
       superadmin.post("/barberias", async () => ({ creada: true }));
     });
+    await conSesion.register(async (equipo) => {
+      equipo.addHook("onRequest", requerirEquipoBarberia(["DUENO", "CAJERO"]));
+      equipo.get("/barberias/:barberiaId/reservas", async () => ["ok"]);
+    });
     await conSesion.register(async (barberia) => {
       barberia.addHook("onRequest", requerirBarberiaPropia);
-      barberia.get("/barberias/:barberiaId/reservas", async () => ["ok"]);
+      barberia.patch("/barberias/:barberiaId", async () => ({ ok: true }));
     });
   });
   return app;
@@ -90,6 +95,19 @@ describe("protección de /api/admin", () => {
     expect((await pedir(OTRA, "dueno")).statusCode).toBe(403);
     expect((await pedir(OTRA, "super")).statusCode).toBe(200);
     expect((await pedir(MIA, "inventado")).statusCode).toBe(401);
+  });
+
+  it("el cajero ve la agenda de su barbería, pero no edita sus datos", async () => {
+    const app = await servidor();
+    const agenda = (id: string) => app.inject({ url: `/barberias/${id}/reservas`, cookies: { sesion_admin: "cajero" } });
+    expect((await agenda(MIA)).statusCode).toBe(200);
+    expect((await agenda(OTRA)).statusCode).toBe(403);
+    const editar = (token: string) => app.inject({
+      method: "PATCH", url: `/barberias/${MIA}`, cookies: { sesion_admin: token }, headers: { "x-panel": "1" }, payload: {},
+    });
+    expect((await editar("cajero")).statusCode).toBe(403);
+    expect((await editar("dueno")).statusCode).toBe(200);
+    expect((await app.inject({ url: "/barberias", cookies: { sesion_admin: "cajero" } })).statusCode).toBe(403);
   });
 
   it("el barbero recibe solo su agenda del día local, sin datos administrativos", async () => {

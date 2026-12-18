@@ -6,7 +6,7 @@ const tonos: Record<Tono, string> = {
   exito: "bg-exito-suave text-exito",
   alerta: "bg-alerta-suave text-alerta",
   peligro: "bg-peligro-suave text-peligro",
-  neutro: "bg-black/5 text-tinta-suave",
+  neutro: "bg-tinta/10 text-tinta-suave",
   acento: "bg-acento-suave text-acento-oscuro",
 };
 

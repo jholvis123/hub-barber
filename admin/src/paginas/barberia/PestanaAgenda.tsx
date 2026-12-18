@@ -36,7 +36,7 @@ export function PestanaAgenda() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Encabezado nivel={raiz === "/mi" ? "h1" : "h2"} titulo="Agenda" subtitulo="Consulta y actualiza las citas por día y por barbero." />
+      <Encabezado nivel={raiz.startsWith("/barberias/") ? "h2" : "h1"} titulo="Agenda" subtitulo="Consulta y actualiza las citas por día y por barbero." />
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-linea bg-tarjeta p-3 sm:p-4">
         <Boton variante="secundario" className="min-h-11" onClick={() => cambiar("fecha", sumarDias(fecha, -1))} aria-label="Día anterior">
           ←

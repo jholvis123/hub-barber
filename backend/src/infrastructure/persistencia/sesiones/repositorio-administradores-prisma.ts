@@ -5,8 +5,10 @@ import type { AdministradorAutenticado } from "../../../application/sesiones/dto
 import type {
   AdministradorGuardado,
   DuenoResumen,
+  FiltroUsuarios,
   NuevoAdministrador,
   RepositorioAdministradores,
+  UsuarioEquipo,
 } from "../../../application/sesiones/puertos/repositorio-administradores.js";
 
 const CAMPOS_ACCESO = { id: true, correo: true, activo: true } as const;
@@ -71,6 +73,35 @@ export class RepositorioAdministradoresPrisma implements RepositorioAdministrado
 
   async cambiarActivo(id: string, activo: boolean): Promise<void> {
     await this.db.administrador.update({ where: { id }, data: { activo } });
+  }
+
+  async listarEquipo({ barberiaId, rol }: FiltroUsuarios): Promise<UsuarioEquipo[]> {
+    const filas = await this.db.administrador.findMany({
+      where: {
+        rol: rol ?? { in: ["DUENO", "CAJERO", "BARBERO"] },
+        ...(barberiaId ? { OR: [{ barberiaId }, { barbero: { barberiaId } }] } : {}),
+      },
+      select: {
+        id: true, correo: true, nombre: true, rol: true, activo: true, ultimoIngresoEn: true, barberoId: true,
+        barberia: { select: { id: true, nombre: true } },
+        barbero: { select: { activo: true, barberia: { select: { id: true, nombre: true } } } },
+      },
+      orderBy: [{ barberia: { nombre: "asc" } }, { rol: "asc" }, { nombre: "asc" }],
+    });
+    return filas.map(({ barbero, ...f }) => ({
+      ...f,
+      rol: f.rol as UsuarioEquipo["rol"],
+      // Un barbero desactivado no puede entrar aunque su cuenta siga activa.
+      activo: f.activo && (barbero ? barbero.activo : true),
+      barberia: f.barberia ?? barbero?.barberia ?? null,
+    }));
+  }
+
+  async cambiarActivoCerrandoSesiones(id: string, activo: boolean): Promise<void> {
+    await this.db.administrador.update({
+      where: { id },
+      data: { activo, versionAcceso: { increment: 1 }, sesiones: { deleteMany: {} } },
+    });
   }
 }
 

@@ -89,6 +89,7 @@ export function MarcoBarberia() {
           { a: `/barberias/${b.id}`, texto: "Datos", fin: true },
           { a: `/barberias/${b.id}/servicios`, texto: `Servicios (${b.totales.serviciosActivos})` },
           { a: `/barberias/${b.id}/barberos`, texto: `Barberos (${b.totales.barberosActivos})` },
+          { a: `/barberias/${b.id}/reglas`, texto: "Reglas" },
           { a: `/barberias/${b.id}/actividad`, texto: "Actividad" },
         ]}
       />

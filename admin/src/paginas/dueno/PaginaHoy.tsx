@@ -25,24 +25,24 @@ export function PaginaHoy() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="overflow-hidden rounded-2xl bg-lateral text-white">
+      <header className="panel-destacado overflow-hidden rounded-3xl">
         <div className="flex flex-wrap items-end justify-between gap-5 px-5 py-6 sm:px-8 sm:py-8">
           <div className="min-w-0">
             <h1 className="panel-titulo">{saludo}{admin ? `, ${admin.nombre.split(" ")[0]}` : ""}</h1>
-            <p className="mt-2 text-sm text-white/75 first-letter:uppercase">{fecha}</p>
-            {!b.activa && <p className="mt-3 text-xs font-semibold text-acento-suave">Las reservas en línea están desactivadas</p>}
+            <p className="mt-2 text-sm font-medium opacity-80 first-letter:uppercase">{fecha}</p>
+            {!b.activa && <p className="mt-3 text-xs font-bold">Las reservas en línea están desactivadas</p>}
           </div>
-          <Link to="/mi/agenda" className="panel-accion lg:border-white/30 lg:text-white lg:hover:bg-white/10">Abrir agenda</Link>
+          <Link to="agenda" className="inline-flex min-h-11 items-center rounded-xl bg-black/15 px-4 text-sm font-bold hover:bg-black/25">Abrir agenda</Link>
         </div>
-        <dl className="grid grid-cols-2 gap-y-4 border-t border-white/20 px-5 py-5 sm:grid-cols-3 sm:px-8">
+        <dl className="grid grid-cols-3 gap-2 px-4 pb-4 sm:px-6 sm:pb-6">
           {[
             { titulo: "Por atender", valor: resumen?.vigentes },
             { titulo: "Atendidas", valor: resumen?.completadas },
             { titulo: "Ingreso estimado", valor: resumen?.ingresoEstimadoTexto },
           ].map(({ titulo, valor }) => (
-            <div key={titulo} className="min-w-0 pr-3 last:col-span-2 sm:last:col-span-1">
-              <dt className="text-xs text-white/75">{titulo}</dt>
-              <dd className="mt-1 break-words text-xl font-semibold tabular-nums sm:text-2xl">{valor ?? "—"}</dd>
+            <div key={titulo} className="min-w-0 rounded-2xl bg-black/15 px-3 py-2.5">
+              <dt className="text-xs font-semibold opacity-85">{titulo}</dt>
+              <dd className="mt-1 break-words font-editorial text-xl tabular-nums sm:text-2xl">{valor ?? "—"}</dd>
             </div>
           ))}
         </dl>
@@ -55,11 +55,11 @@ export function PaginaHoy() {
       ) : (
         <>
           {agenda.data.citas.length === 0 ? (
-            <Vacio titulo="Hoy no hay citas">Comparte el enlace de reserva desde Ajustes.</Vacio>
+            <Vacio titulo="Hoy no hay citas">Las reservas de hoy aparecerán aquí.</Vacio>
           ) : (
             <section>
               <h2 className="mb-3 font-editorial text-2xl">Citas de hoy</h2>
-              <ul className="overflow-hidden rounded-xl border border-linea bg-tarjeta">
+              <ul className="overflow-hidden rounded-2xl border border-linea bg-tarjeta">
                 {agenda.data.citas.map((c) => (
                   <FilaCita key={c.id} barberiaId={b.id} cita={c} zona={zona} />
                 ))}

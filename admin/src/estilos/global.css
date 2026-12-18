@@ -1,27 +1,44 @@
 @import "tailwindcss";
+@import "./tema-marca.css";
 
+/*
+ * Tema por defecto: blanco y negro, tranquilo. Lo usan el superadmin y la pantalla de entrada.
+ * Los paneles del equipo de una barbería (dueño, cajero, barbero) cambian estas variables
+ * con la clase .tema-marca (ver tema-marca.css).
+ */
 @theme {
-  --color-papel: #f5f2eb;
-  --color-tarjeta: #fffdf8;
-  --color-tinta: #212923;
-  --color-tinta-suave: #4e5a51;
-  --color-tinta-tenue: #59645b;
-  --color-linea: #ded8cc;
-  --color-lateral: #202b25;
-  --color-acento: #9e472c;
-  --color-acento-oscuro: #77301c;
-  --color-acento-suave: #f4e1d3;
+  --color-papel: #fafaf8;
+  --color-tarjeta: #ffffff;
+  --color-tinta: #111111;
+  --color-tinta-suave: #4a4a47;
+  --color-tinta-tenue: #5f5f5c;
+  --color-linea: #e4e4e0;
+  --color-lateral: #f3f3f1;
+  --color-sobre-lateral: #111111;
+  --color-acento: #111111;
+  --color-sobre-acento: #ffffff;
+  /* Texto del acento sobre el fondo suave. */
+  --color-acento-oscuro: #111111;
+  --color-acento-suave: #ebebe8;
+  --color-nav-activo: #111111;
+  --color-sobre-nav-activo: #ffffff;
   --color-exito: #2f7a4f;
   --color-exito-suave: #e3f1e8;
   --color-alerta: #785213;
   --color-alerta-suave: #fbf0d4;
   --color-peligro: #b3261e;
   --color-peligro-suave: #fbe5e3;
-  --font-sans: system-ui, sans-serif;
-  --font-editorial: Georgia, "Times New Roman", serif;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-editorial: "Inter Variable", system-ui, sans-serif;
 }
 
 @layer base {
+  :root {
+    --peso-titulo: 800;
+    --peso-editorial: 700;
+    --caja-titulo: none;
+    --espaciado-titulo: -0.025em;
+  }
   html,
   body {
     margin: 0;
@@ -45,34 +62,72 @@
 }
 
 @layer components {
+  .font-editorial {
+    font-weight: var(--peso-editorial);
+    text-transform: var(--caja-titulo);
+    letter-spacing: var(--espaciado-titulo);
+  }
+
+  /* Disposición de escritorio (superadmin): barra lateral desde lg, pestañas abajo en el celular. */
   .panel-marco {
     @apply min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:pb-0;
   }
   .panel-lateral {
-    @apply lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-8 lg:overflow-y-auto lg:bg-lateral lg:px-4 lg:py-6 lg:text-white;
+    @apply lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-8 lg:overflow-y-auto lg:border-r lg:border-linea lg:bg-lateral lg:px-4 lg:py-6 lg:text-sobre-lateral;
   }
   .panel-cabecera {
-    @apply flex min-h-16 items-center gap-3 bg-lateral px-4 py-3 text-white lg:border-b lg:border-linea lg:bg-tarjeta lg:px-8 lg:text-tinta;
+    @apply flex min-h-16 items-center gap-3 border-b border-linea bg-lateral px-4 py-3 text-sobre-lateral lg:bg-tarjeta lg:px-8 lg:text-tinta;
   }
   .panel-contenido {
     @apply mx-auto w-full max-w-6xl px-4 py-7 sm:px-7 sm:py-9 lg:px-8;
   }
   .panel-nav {
-    @apply fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-tarjeta px-1 pb-[env(safe-area-inset-bottom)] text-tinta-suave lg:static lg:flex-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-white/80;
+    @apply fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-tarjeta px-1 pb-[env(safe-area-inset-bottom)] text-tinta-suave lg:static lg:flex-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-sobre-lateral/80;
   }
   .panel-enlaces {
     @apply mx-auto grid max-w-xl auto-cols-fr grid-flow-col gap-0.5 py-1.5 lg:flex lg:max-w-none lg:flex-col lg:gap-1 lg:p-0;
   }
   .panel-enlace {
-    @apply flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-center text-[0.675rem] leading-tight font-medium hover:bg-acento-suave/50 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-left lg:text-sm lg:hover:bg-white/10;
+    @apply flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-center text-[0.675rem] leading-tight font-medium hover:bg-acento-suave lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-left lg:text-sm;
   }
   .panel-enlace[aria-current="page"] {
-    @apply bg-acento-suave font-bold text-acento-oscuro;
+    @apply bg-nav-activo font-semibold text-sobre-nav-activo;
   }
   .panel-accion {
-    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-white/30 px-2.5 text-xs font-semibold text-white hover:bg-white/10 lg:border-linea lg:px-3 lg:text-tinta lg:hover:bg-papel;
+    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-sobre-lateral/25 px-2.5 text-xs font-semibold text-sobre-lateral hover:bg-sobre-lateral/10 lg:border-linea lg:px-3 lg:text-tinta lg:hover:bg-papel;
   }
+
+  /* Disposición de celular (equipo de la barbería): pestañas abajo y contenido angosto en cualquier pantalla. */
+  .panel-movil {
+    @apply min-h-dvh pb-[calc(4.75rem+env(safe-area-inset-bottom))];
+  }
+  .panel-movil .panel-cabecera {
+    @apply sticky top-0 z-10 mx-auto max-w-xl border-0 bg-papel/95 px-4 pt-4 pb-2 text-tinta backdrop-blur;
+  }
+  .panel-movil .panel-contenido {
+    @apply max-w-xl px-4 pt-2 pb-8;
+  }
+  .panel-movil .panel-nav {
+    @apply fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-tarjeta/95 px-1 pb-[env(safe-area-inset-bottom)] text-tinta-suave backdrop-blur;
+  }
+  .panel-movil .panel-enlaces {
+    @apply mx-auto grid max-w-xl auto-cols-fr grid-flow-col gap-1 px-1 py-1.5;
+  }
+  .panel-movil .panel-enlace {
+    @apply flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-center text-[0.7rem] leading-tight font-semibold;
+  }
+  .panel-movil .panel-accion {
+    @apply border-linea text-tinta hover:bg-tarjeta;
+  }
+
   .panel-titulo {
-    @apply font-editorial text-[clamp(2rem,3.4vw,3.5rem)] leading-[1.06] font-normal tracking-tight text-balance;
+    @apply font-editorial text-[clamp(2rem,3.4vw,3rem)] leading-[1.06] text-balance;
+    font-weight: var(--peso-titulo);
+  }
+
+  /* Bloque principal con el color de la barbería (resumen del día). */
+  .panel-destacado {
+    background: linear-gradient(140deg, var(--color-acento) 0%, color-mix(in srgb, var(--color-acento) 68%, #000) 100%);
+    color: var(--color-sobre-acento);
   }
 }

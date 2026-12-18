@@ -18,9 +18,9 @@ export function Interruptor({ activo, alCambiar, etiqueta, descripcion, deshabil
         aria-checked={activo}
         disabled={deshabilitado}
         onClick={() => alCambiar(!activo)}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${activo ? "bg-acento" : "bg-linea"}`}
+        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${activo ? "bg-acento" : "bg-tinta/25"}`}
       >
-        <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform ${activo ? "translate-x-4" : ""}`} />
+        <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow ring-1 ring-black/10 transition-transform ${activo ? "translate-x-4" : ""}`} />
       </button>
       <span className={ocultarEtiqueta ? "sr-only" : "flex flex-col"}>
         <span className="text-sm font-medium">{etiqueta}</span>

@@ -32,15 +32,20 @@ export function requerirRol(roles: readonly Rol[]) {
   };
 }
 
-/** Un dueño solo entra a las rutas de su propia barbería. */
-export async function requerirBarberiaPropia(peticion: FastifyRequest) {
-  const { rol, barberiaId } = sesionDe(peticion).administrador;
-  if (rol === "SUPERADMIN") return;
-  const pedida = (peticion.params as { barberiaId?: string } | undefined)?.barberiaId;
-  if (rol !== "DUENO" || !barberiaId || pedida !== barberiaId) {
-    throw new ErrorNoAutorizado("No tienes permiso para administrar esta barbería");
-  }
+/** Rutas de una barbería: el superadmin entra a todas; los roles dados, solo a la suya. */
+export function requerirEquipoBarberia(roles: readonly Rol[]) {
+  return async (peticion: FastifyRequest) => {
+    const { rol, barberiaId } = sesionDe(peticion).administrador;
+    if (rol === "SUPERADMIN") return;
+    const pedida = (peticion.params as { barberiaId?: string } | undefined)?.barberiaId;
+    if (!roles.includes(rol) || !barberiaId || pedida !== barberiaId) {
+      throw new ErrorNoAutorizado("No tienes permiso para administrar esta barbería");
+    }
+  };
 }
+
+/** Un dueño solo entra a las rutas de su propia barbería. */
+export const requerirBarberiaPropia = requerirEquipoBarberia(["DUENO"]);
 
 export const esDueno = (peticion: FastifyRequest) => sesionDe(peticion).administrador.rol === "DUENO";
 
@@ -56,5 +61,6 @@ export function sesionDe(peticion: FastifyRequest): SesionValida {
 }
 
 export function actorDe(peticion: FastifyRequest): Actor {
-  return { administradorId: sesionDe(peticion).administrador.id, ip: peticion.ip ?? null };
+  const { id, rol } = sesionDe(peticion).administrador;
+  return { administradorId: id, ip: peticion.ip ?? null, rol };
 }

@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter";
+import "@fontsource/anton";
 import "../estilos/global.css";
 
 import { StrictMode } from "react";

@@ -3,6 +3,7 @@ import { createBrowserRouter, matchRoutes, type RouteObject } from "react-router
 import { Marco } from "./Marco";
 import { MarcoDueno } from "./MarcoDueno";
 import { MarcoBarbero } from "./MarcoBarbero";
+import { MarcoCajero } from "./MarcoCajero";
 import { MarcoBarberia } from "../paginas/barberia/MarcoBarberia";
 import { PaginaEntrar } from "../paginas/entrar/PaginaEntrar";
 
@@ -38,6 +39,8 @@ const directorio = pantalla(() => import("../paginas/barberias/PaginaBarberias")
 const nuevaBarberia = pantalla(() => import("../paginas/barberias/PaginaNuevaBarberia").then((m) => m.PaginaNuevaBarberia));
 const fichaBarbero = pantalla(() => import("../paginas/barbero/PaginaBarbero").then((m) => m.PaginaBarbero));
 const misCitas = pantalla(() => import("../paginas/barbero/PaginaMisCitas").then((m) => m.PaginaMisCitas));
+const reglas = pantalla(() => import("../paginas/barberia/PestanaReglas").then((m) => m.PestanaReglas));
+const usuarios = pantalla(() => import("../paginas/usuarios/PaginaUsuarios").then((m) => m.PaginaUsuarios));
 const cuenta = pantalla(() => import("../paginas/cuenta/PaginaCuenta").then((m) => m.PaginaCuenta));
 const noEncontrado = pantalla(() => import("../paginas/no-encontrado/PaginaNoEncontrado").then((m) => m.PaginaNoEncontrado));
 
@@ -48,6 +51,16 @@ const rutas: RouteObject[] = [
     element: <MarcoBarbero />,
     children: [
       { index: true, ...misCitas },
+      { path: "cuenta", ...cuenta },
+    ],
+  },
+  {
+    // Panel del cajero (móvil): las citas del día de su barbería.
+    path: "/caja",
+    element: <MarcoCajero />,
+    children: [
+      { index: true, ...hoy },
+      { path: "agenda", ...agenda },
       { path: "cuenta", ...cuenta },
     ],
   },
@@ -82,8 +95,10 @@ const rutas: RouteObject[] = [
           { path: "agenda", ...agenda },
           { path: "clientes", ...clientes },
           { path: "actividad", ...actividad },
+          { path: "reglas", ...reglas },
         ],
       },
+      { path: "usuarios", ...usuarios },
       { path: "actividad", ...actividadGlobal },
       { path: "cuenta", ...cuenta },
       { path: "*", ...noEncontrado },

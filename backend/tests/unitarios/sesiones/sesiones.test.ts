@@ -43,6 +43,8 @@ function memoria() {
         .filter((a) => a.rol === "DUENO" && a.barberiaId === barberiaId)
         .map((a) => ({ id: a.id, correo: a.correo, nombre: a.nombre, activo: a.activo, ultimoIngresoEn: null })),
     cambiarActivo: async (id, activo) => void (admins.get(id)!.activo = activo),
+    listarEquipo: async () => [],
+    cambiarActivoCerrandoSesiones: async (id, activo) => void (admins.get(id)!.activo = activo),
   };
   const sesiones: RepositorioSesiones = {
     crear: async (d) => {

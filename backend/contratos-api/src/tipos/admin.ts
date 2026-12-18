@@ -2,7 +2,9 @@
 
 import type { EstadoLlegada, EstiloBarberos, EstiloServicios, MediaServicio, Ubicacion } from "./api.js";
 
-export type RolAdministrador = "SUPERADMIN" | "DUENO" | "BARBERO";
+export type RolAdministrador = "SUPERADMIN" | "DUENO" | "BARBERO" | "CAJERO";
+/** Roles del equipo de una barbería. */
+export type RolEquipo = Exclude<RolAdministrador, "SUPERADMIN">;
 
 export interface AdministradorSesion {
   id: string;
@@ -232,3 +234,63 @@ export interface ClienteResumen {
 export interface ClienteDetalle extends ClienteResumen {
   historial: { id: string; inicio: string; estado: EstadoCita; barbero: string; servicio: string; precioTexto: string }[];
 }
+
+/** La barbería de quien tiene sesión, para pintar su panel con el color de su web. */
+export interface MiBarberiaPanel {
+  id: string;
+  nombre: string;
+  temaId: string;
+  colorPrimario: string | null;
+  activa: boolean;
+  urlReserva: string;
+}
+
+// ─── Reglas de la barbería (solo el superadmin las cambia) ───
+
+export type ModalidadPago = "sueldo" | "comisionFija" | "comisionServicio" | "mixta";
+export type BaseComision = "cobrado" | "precioNormal" | "segunQuien";
+export type PeriodoPago = "mensual" | "quincenal" | "semanal";
+export type AccionEquipo =
+  | "cerrarCita"
+  | "aplicarDescuento"
+  | "registrarDevolucion"
+  | "verGananciasPropias"
+  | "verGananciasTodos"
+  | "cambiarAcuerdos"
+  | "verClientes";
+
+export interface ReglasBarberia {
+  pagos: {
+    modalidades: Record<ModalidadPago, boolean>;
+    baseComision: BaseComision;
+    periodo: PeriodoPago;
+    sueldoProporcional: boolean;
+    descontarFaltas: boolean;
+    cambiosMitadPeriodo: boolean;
+  };
+  permisos: Record<AccionEquipo, Record<RolEquipo, boolean>>;
+  fidelidad: {
+    activa: boolean;
+    sellosMeta: number;
+    premio: string;
+    enviarWhatsapp: boolean;
+    sellosVencen: boolean;
+  };
+}
+
+// ─── Usuarios del panel (superadmin) ───
+
+export interface UsuarioPanel {
+  id: string;
+  correo: string;
+  nombre: string;
+  rol: RolEquipo;
+  activo: boolean;
+  ultimoIngresoEn: string | null;
+  barberia: { id: string; nombre: string } | null;
+  barberoId: string | null;
+}
+
+export type DatosUsuarioPanel =
+  | { rol: "DUENO" | "CAJERO"; barberiaId: string; nombre: string; correo: string; contrasena: string }
+  | { rol: "BARBERO"; barberiaId: string; barberoId: string; correo: string; contrasena: string };
