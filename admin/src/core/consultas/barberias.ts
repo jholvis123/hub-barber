@@ -1,4 +1,4 @@
-import type { BarberiaAdmin, CambiosBarberiaAdmin, DatosBarberiaAdmin } from "@bar/shared";
+import type { CambiosBarberiaAdmin, DatosBarberiaAdmin } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { barberiasApi } from "../api/barberias";
 import { claves } from "./claves";
@@ -29,17 +29,6 @@ export function useActualizarBarberia(id: string) {
       void cliente.invalidateQueries({ queryKey: ["actividad"] });
     },
   });
-}
-
-export function useFotoEntrada(id: string) {
-  const cliente = useQueryClient();
-  const guardar = (b: BarberiaAdmin) => {
-    cliente.setQueryData(claves.barberia(id), b);
-    void cliente.invalidateQueries({ queryKey: ["actividad"] });
-  };
-  const subir = useMutation({ mutationFn: (archivo: File) => barberiasApi.subirFotoEntrada(id, archivo), onSuccess: guardar });
-  const quitar = useMutation({ mutationFn: () => barberiasApi.quitarFotoEntrada(id), onSuccess: guardar });
-  return { subir, quitar };
 }
 
 export const useActividad = (barberiaId?: string) =>

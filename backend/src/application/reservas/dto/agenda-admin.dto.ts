@@ -1,5 +1,4 @@
 import type { EstadoReserva } from "../../../domain/reservas/estado-reserva.js";
-import type { EstadoLlegada } from "../../../domain/reservas/llegada.js";
 
 /** Una cita tal como la ve la agenda del panel. */
 export interface CitaAgendaDto {
@@ -10,9 +9,6 @@ export interface CitaAgendaDto {
   precioCentavos: number;
   precioTexto: string;
   notas: string | null;
-  /** Aviso del cliente desde "Cómo llegar". */
-  llegada: EstadoLlegada | null;
-  llegadaEn: string | null;
   creadoEn: string;
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };

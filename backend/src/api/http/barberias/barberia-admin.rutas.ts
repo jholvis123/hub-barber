@@ -11,6 +11,4 @@ export function registrarRutasBarberiaAdmin(servidor: FastifyInstance, c: Barber
 export function registrarRutasBarberiaPropia(servidor: FastifyInstance, c: BarberiaAdminControlador): void {
   servidor.get("/barberias/:barberiaId", c.obtener);
   servidor.patch("/barberias/:barberiaId", c.actualizar);
-  servidor.put("/barberias/:barberiaId/foto-entrada", c.subirFotoEntrada);
-  servidor.delete("/barberias/:barberiaId/foto-entrada", c.quitarFotoEntrada);
 }

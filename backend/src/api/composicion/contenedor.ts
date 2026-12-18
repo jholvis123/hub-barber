@@ -23,9 +23,6 @@ import { ResolverBarberia } from "../../application/barberias/casos/resolver-bar
 import { ConsultasBarberiaPrisma } from "../../infrastructure/persistencia/barberias/consultas-barberia-prisma.js";
 import { BarberiaControlador } from "../http/barberias/barberia.controlador.js";
 import { registrarRutasBarberia } from "../http/barberias/barberia.rutas.js";
-import { FotoEntrada } from "../../application/barberias/casos/foto-entrada.js";
-import { AvisarLlegada } from "../../application/reservas/casos/avisar-llegada.js";
-import { RepositorioLlegadasPrisma } from "../../infrastructure/persistencia/reservas/repositorio-llegadas-prisma.js";
 
 import { ActualizarFotoBarbero } from "../../application/barberos/casos/actualizar-foto-barbero.js";
 import { AdministrarBarberos } from "../../application/barberos/casos/administrar-barberos.js";
@@ -180,7 +177,6 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     cancelar: cancelarReserva,
     acceso: new AccesoReserva(firmador),
     leerInvitacion: new LeerInvitacion(firmador),
-    avisarLlegada: new AvisarLlegada(new RepositorioLlegadasPrisma(db), reloj),
   });
 
   // ── tarjetas ──
@@ -278,10 +274,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     new AdministrarDuenos({ administradores, sesiones, crear: new CrearAdministrador({ administradores, hasheador, auditoria }), auditoria }),
   );
   const fotosBarbero = new RepositorioFotosBarberoPrisma(db);
-  const repositorioBarberiasAdmin = new RepositorioBarberiasAdminPrisma(db);
   const barberiaAdminControlador = new BarberiaAdminControlador(
-    new AdministrarBarberias({ repositorio: repositorioBarberiasAdmin, auditoria, reloj, archivos, urlFrontend: entorno.URL_FRONTEND }),
-    new FotoEntrada({ repositorio: repositorioBarberiasAdmin, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
+    new AdministrarBarberias({ repositorio: new RepositorioBarberiasAdminPrisma(db), auditoria, reloj, urlFrontend: entorno.URL_FRONTEND }),
   );
   const servicioAdminControlador = new ServicioAdminControlador(
     new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos),

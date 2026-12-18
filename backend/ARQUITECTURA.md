@@ -185,15 +185,6 @@ admin/src/
 - Cada servicio puede tener una foto o un video. El video se recorta en el servidor con ffmpeg (paquete `@ffmpeg-installer/ffmpeg`): 5 s desde `inicio`, sin sonido, H.264 de hasta 1080 px, más una portada webp.
 - `estiloServicios` de la barbería (solo el superadmin lo cambia) decide cómo lo ve el cliente: `desplegable` (se abre bajo el servicio elegido) o `miniatura` (miniatura y hoja inferior).
 - `estiloBarberos` (solo el superadmin) es el fondo de "Elige tu barbero" en el tema Nocturno: `clasico` (se desliza la tarjeta), `marquesina`, `cintas` o `anillo` (el nombre de la barbería se mueve detrás, el barbero flota y al cambiar solo se mueve su cuerpo).
-- La barbería puede tener una foto de la entrada (`fotoEntrada`), que el cliente ve al llegar en "Cómo llegar".
-
-## Ubicación y "Cómo llegar"
-
-- La barbería guarda `latitud` y `longitud` (las valida `domain/barberias/ubicacion.ts`). El dueño o el superadmin las marcan en el panel moviendo el mapa bajo un pin fijo, buscando la dirección o con "Estoy en la barbería".
-- La página `/:slug/como-llegar` (`frontend/src/paginas/como-llegar/`) guía al cliente sin salir de la web: mapa de Google, ruta de Routes API a pie, en auto o en moto, indicaciones con voz, "Ya casi llegas" con la foto de la entrada y pantalla de llegada.
-- La ruta se pide desde el navegador; el backend no llama a Google. Se recalcula si el cliente se aleja más de 50 m (como mucho cada 8 s).
-- Avisos de llegada: el cliente avisa "en camino" o "llegó" con su `tokenGestion` (`POST /api/barberias/:slug/reservas/:id/llegada`). Se guardan en la reserva (`llegada`, `llegadaEn`; "llegó" no vuelve atrás) y el panel los muestra en la agenda. No usan WhatsApp.
-- Variables de entorno (web y panel): `VITE_GOOGLE_MAPS_KEY` (obligatoria para el mapa) y `VITE_GOOGLE_MAPS_MAP_ID` (opcional, activa inclinación y giro). Sin clave, la web muestra solo la dirección. La clave nunca va en el repositorio: debe estar restringida por dominio y con Maps JavaScript API, Routes API y Geocoding API activas.
 
 ## Convenciones
 

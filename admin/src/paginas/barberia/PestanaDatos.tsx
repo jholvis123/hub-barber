@@ -4,7 +4,6 @@ import { Boton } from "../../ui/componentes/Boton";
 import { aDatos, FormularioBarberia, valoresIniciales } from "../barberias/FormularioBarberia";
 import { useBarberiaActual } from "./MarcoBarberia";
 import { SeccionDuenos } from "./SeccionDuenos";
-import { TarjetaUbicacion } from "./TarjetaUbicacion";
 
 export function PestanaDatos() {
   const b = useBarberiaActual();
@@ -22,7 +21,6 @@ export function PestanaDatos() {
           </Boton>
         }
       />
-      <TarjetaUbicacion barberia={b} />
       <SeccionDuenos barberiaId={b.id} zona={b.zonaHoraria} />
     </div>
   );

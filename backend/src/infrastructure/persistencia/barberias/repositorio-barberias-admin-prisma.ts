@@ -5,7 +5,6 @@ import { traducirUnicos } from "../errores-prisma.js";
 import { aEstiloServicios } from "../../../domain/servicios/media-servicio.js";
 import type { Marca } from "../../../domain/barberias/configuracion-barberia.js";
 import type { BarberiaAdminLeida, FilaBarberia, RepositorioBarberiasAdmin } from "../../../application/barberias/puertos/repositorio-barberias-admin.js";
-import { aUbicacion } from "../../../domain/barberias/ubicacion.js";
 
 const MENSAJES_UNICOS = {
   slug: "Ese enlace ya lo usa otra barbería",
@@ -43,15 +42,6 @@ export class RepositorioBarberiasAdminPrisma implements RepositorioBarberiasAdmi
       this.db.barberia.update({ where: { id }, data: { ...resto, ...(marca ? { marca: { ...marca } } : {}) } }),
     );
   }
-
-  async fotoEntrada(id: string): Promise<string | null | undefined> {
-    const fila = await this.db.barberia.findUnique({ where: { id }, select: { fotoEntrada: true } });
-    return fila ? fila.fotoEntrada : undefined;
-  }
-
-  async guardarFotoEntrada(id: string, clave: string | null): Promise<void> {
-    await this.db.barberia.update({ where: { id }, data: { fotoEntrada: clave } });
-  }
 }
 
 function incluirTotales(desde: Date) {
@@ -74,8 +64,6 @@ function aLeida(f: FilaConTotales): BarberiaAdminLeida {
     slug: f.slug,
     nombre: f.nombre,
     direccion: f.direccion,
-    ubicacion: aUbicacion(f.latitud, f.longitud),
-    fotoEntrada: f.fotoEntrada,
     zonaHoraria: f.zonaHoraria,
     moneda: f.moneda,
     temaId: f.temaId,

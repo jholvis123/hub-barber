@@ -6,7 +6,6 @@ const ACCIONES: Record<string, string> = {
   "administrador.contrasena": "Cambió su contraseña",
   "barberia.crear": "Creó la barbería",
   "barberia.actualizar": "Editó la barbería",
-  "barberia.foto-entrada": "Cambió la foto de la entrada",
   "servicio.crear": "Creó un servicio",
   "servicio.actualizar": "Editó un servicio",
   "servicio.ordenar": "Reordenó los servicios",
@@ -44,7 +43,7 @@ export function resumirDetalles(detalles: unknown): string {
     const cambios = d.cambios as Record<string, unknown>;
     if (typeof cambios.activa === "boolean") partes.push(cambios.activa ? "la activó" : "la desactivó");
     if (typeof cambios.activo === "boolean") partes.push(cambios.activo ? "lo activó" : "lo desactivó");
-    const campos = [...new Set(Object.keys(cambios).filter((c) => c !== "activa" && c !== "activo").map((c) => NOMBRES_CAMPOS[c] ?? c))];
+    const campos = Object.keys(cambios).filter((c) => c !== "activa" && c !== "activo").map((c) => NOMBRES_CAMPOS[c] ?? c);
     if (campos.length) partes.push(`cambió ${campos.join(", ")}`);
   }
   if (typeof d.reservasAfectadas === "number" && d.reservasAfectadas > 0) partes.push(`${d.reservasAfectadas} cita(s) afectada(s)`);
@@ -55,8 +54,6 @@ const NOMBRES_CAMPOS: Record<string, string> = {
   nombre: "nombre",
   slug: "enlace",
   direccion: "dirección",
-  latitud: "ubicación en el mapa",
-  longitud: "ubicación en el mapa",
   zonaHoraria: "zona horaria",
   temaId: "tema",
   marca: "colores",

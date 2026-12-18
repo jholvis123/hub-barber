@@ -29,15 +29,7 @@ export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; ci
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
         <div className="min-w-0 sm:min-w-40 sm:flex-1">
-          <p className={`flex items-center gap-2 font-semibold ${apagada ? "line-through" : ""}`}>
-            <span className="truncate">{nombre}</span>
-            {c.llegada && !apagada && (
-              <Insignia tono={c.llegada === "llego" ? "exito" : "acento"}>
-                {c.llegada === "llego" ? "Ya llegó" : "En camino"}
-                {c.llegadaEn && ` · ${hora(c.llegadaEn)}`}
-              </Insignia>
-            )}
-          </p>
+          <p className={`truncate font-semibold ${apagada ? "line-through" : ""}`}>{nombre}</p>
           <a href={enlaceWhatsapp(c.cliente.telefono)} target="_blank" rel="noreferrer" className="text-xs text-tinta-tenue hover:text-acento">
             {c.cliente.telefono} · WhatsApp ↗
           </a>

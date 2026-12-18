@@ -3,7 +3,6 @@ import { leerMedia } from "../servicios/repositorio-media-servicio-prisma.js";
 import { aEstiloServicios } from "../../../domain/servicios/media-servicio.js";
 import type { BaseDatos } from "../prisma.js";
 import type { BarberiaPublicaLeida, ConsultasBarberia } from "../../../application/barberias/puertos/consultas-barberia.js";
-import { aUbicacion } from "../../../domain/barberias/ubicacion.js";
 
 export class ConsultasBarberiaPrisma implements ConsultasBarberia {
   constructor(private readonly db: BaseDatos) {}
@@ -27,8 +26,6 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       slug: fila.slug,
       nombre: fila.nombre,
       direccion: fila.direccion,
-      ubicacion: aUbicacion(fila.latitud, fila.longitud),
-      fotoEntrada: fila.fotoEntrada,
       whatsappNumero: fila.whatsappNumero,
       zonaHoraria: fila.zonaHoraria,
       moneda: fila.moneda,

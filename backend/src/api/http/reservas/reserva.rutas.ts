@@ -8,5 +8,4 @@ export function registrarRutasReserva(servidor: FastifyInstance, controlador: Re
   servidor.get("/barberias/:slug/reservas/:id", controlador.obtener);
   servidor.post("/barberias/:slug/reservas/:id/confirmar", controlador.confirmar);
   servidor.post("/barberias/:slug/reservas/:id/cancelar", controlador.cancelar);
-  servidor.post("/barberias/:slug/reservas/:id/llegada", controlador.llegada);
 }
