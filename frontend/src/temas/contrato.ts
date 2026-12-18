@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
-import type { PasoFlujo } from "../core/reserva/flujo/flujo";
-import type { VarianteTransicion } from "../motion/transiciones/TransicionPasos";
+import type { PasoFlujo } from "../core/reserva/flujo";
+import type { VarianteTransicion } from "../motion/efectos/TransicionPasos";
 
 /** Valores visuales de un tema. Se convierten en variables CSS (--t-*). */
 export interface TokensTema {

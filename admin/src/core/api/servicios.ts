@@ -1,5 +1,5 @@
 import type { CambiosServicioAdmin, DatosServicioAdmin, ServicioAdmin } from "@bar/shared";
-import { pedirAdmin } from "../cliente";
+import { pedirAdmin } from "./cliente";
 
 const base = (barberiaId: string) => `/barberias/${barberiaId}/servicios`;
 

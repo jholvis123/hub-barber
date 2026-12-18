@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { enlaceChat } from "../../../core/utilidades/whatsapp/whatsapp";
+import { enlaceChat } from "../../../core/utilidades/whatsapp";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
-import { fechaLarga, hora12 } from "../../../core/utilidades/fechas/fechas";
+import { fechaLarga, hora12 } from "../../../core/utilidades/fechas";
 import { CheckDibujado } from "../../../motion/efectos/CheckDibujado";
 import { Revelar } from "../../../motion/efectos/Revelar";
 import { Avatar } from "../../../ui/componentes/Avatar";
-import { IconoUbicacion, IconoWhatsapp } from "../../../ui/iconos/iconos";
+import { IconoUbicacion, IconoWhatsapp } from "../../../ui/iconos";
 
 export function Confirmado() {
   const { reserva, barberia, invitacion } = useFlujoReserva();

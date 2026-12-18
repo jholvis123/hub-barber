@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useCrearReserva } from "../../../core/reserva/hooks/use-crear-reserva";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
-import { fechaLarga, hora12 } from "../../../core/utilidades/fechas/fechas";
-import { errorTelefono, formatearTelefono } from "../../../core/utilidades/telefono/telefono";
+import { fechaLarga, hora12 } from "../../../core/utilidades/fechas";
+import { errorTelefono, formatearTelefono } from "../../../core/utilidades/telefono";
 import { AvisoError } from "../../../ui/componentes/AvisoError";
 import { Boton } from "../../../ui/componentes/Boton";
-import { IconoFlecha, IconoWhatsapp } from "../../../ui/iconos/iconos";
+import { IconoFlecha, IconoWhatsapp } from "../../../ui/iconos";
 import { BarraAccion } from "../componentes/BarraAccion";
 import { Titulo } from "../componentes/Titulo";
 

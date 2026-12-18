@@ -1,5 +1,5 @@
-import { useBarberia } from "../../barberia/contexto/contexto-barberia";
-import { useAlmacenReserva } from "../estado/almacen-reserva";
+import { useBarberia } from "../../barberia/contexto-barberia";
+import { useAlmacenReserva } from "../almacen-reserva";
 
 /**
  * Todo lo que un tema necesita para mostrar y mover el flujo de reserva.

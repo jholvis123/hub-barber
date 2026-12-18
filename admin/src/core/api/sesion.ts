@@ -1,5 +1,5 @@
 import type { AdministradorSesion } from "@bar/shared";
-import { pedirAdmin } from "../cliente";
+import { pedirAdmin } from "./cliente";
 
 export const sesionApi = {
   yo: () => pedirAdmin<{ administrador: AdministradorSesion }>("/sesion"),

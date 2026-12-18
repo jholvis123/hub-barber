@@ -1,19 +1,19 @@
 import { createBrowserRouter } from "react-router";
-import { Marco } from "../../diseno/Marco";
-import { PaginaActividad } from "../../paginas/actividad/PaginaActividad";
-import { MarcoBarberia } from "../../paginas/barberia/MarcoBarberia";
-import { PestanaAgenda } from "../../paginas/barberia/PestanaAgenda";
-import { PestanaClientes } from "../../paginas/barberia/PestanaClientes";
-import { PestanaActividad } from "../../paginas/barberia/PestanaActividad";
-import { PestanaBarberos } from "../../paginas/barberia/PestanaBarberos";
-import { PestanaDatos } from "../../paginas/barberia/PestanaDatos";
-import { PestanaServicios } from "../../paginas/barberia/PestanaServicios";
-import { PaginaBarberias } from "../../paginas/barberias/PaginaBarberias";
-import { PaginaNuevaBarberia } from "../../paginas/barberias/PaginaNuevaBarberia";
-import { PaginaBarbero } from "../../paginas/barbero/PaginaBarbero";
-import { PaginaCuenta } from "../../paginas/cuenta/PaginaCuenta";
-import { PaginaEntrar } from "../../paginas/entrar/PaginaEntrar";
-import { PaginaNoEncontrado } from "../../paginas/no-encontrado/PaginaNoEncontrado";
+import { Marco } from "./Marco";
+import { PaginaActividad } from "../paginas/actividad/PaginaActividad";
+import { MarcoBarberia } from "../paginas/barberia/MarcoBarberia";
+import { PestanaAgenda } from "../paginas/barberia/PestanaAgenda";
+import { PestanaClientes } from "../paginas/barberia/PestanaClientes";
+import { PestanaActividad } from "../paginas/barberia/PestanaActividad";
+import { PestanaBarberos } from "../paginas/barberia/PestanaBarberos";
+import { PestanaDatos } from "../paginas/barberia/PestanaDatos";
+import { PestanaServicios } from "../paginas/barberia/PestanaServicios";
+import { PaginaBarberias } from "../paginas/barberias/PaginaBarberias";
+import { PaginaNuevaBarberia } from "../paginas/barberias/PaginaNuevaBarberia";
+import { PaginaBarbero } from "../paginas/barbero/PaginaBarbero";
+import { PaginaCuenta } from "../paginas/cuenta/PaginaCuenta";
+import { PaginaEntrar } from "../paginas/entrar/PaginaEntrar";
+import { PaginaNoEncontrado } from "../paginas/no-encontrado/PaginaNoEncontrado";
 
 export const enrutador = createBrowserRouter([
   { path: "/entrar", element: <PaginaEntrar /> },

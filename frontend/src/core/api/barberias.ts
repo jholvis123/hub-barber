@@ -5,7 +5,7 @@ import type {
   RespuestaDisponibilidad,
   SolicitudNuevaReserva,
 } from "@bar/shared";
-import { pedir } from "../cliente/cliente-http";
+import { pedir } from "./cliente-http";
 
 const ruta = (slug: string) => `/barberias/${encodeURIComponent(slug)}`;
 

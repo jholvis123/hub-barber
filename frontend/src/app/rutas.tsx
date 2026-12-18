@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { PaginaNoEncontrado } from "../../paginas/no-encontrado/PaginaNoEncontrado";
-import { PaginaReserva } from "../../paginas/reserva/PaginaReserva";
+import { PaginaNoEncontrado } from "../paginas/no-encontrado/PaginaNoEncontrado";
+import { PaginaReserva } from "../paginas/reserva/PaginaReserva";
 
 export const enrutador = createBrowserRouter([
   // En desarrollo, la raíz lleva a la barbería demo.

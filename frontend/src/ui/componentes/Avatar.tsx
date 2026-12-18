@@ -1,4 +1,4 @@
-import { iniciales } from "../../core/utilidades/texto/texto";
+import { iniciales } from "../../core/utilidades/texto";
 
 interface Props {
   nombre: string;

@@ -1,14 +1,14 @@
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useState } from "react";
-import { usePrecargarFotos } from "../../../core/barberia/hooks/use-precargar-fotos";
+import { usePrecargarFotos } from "../../../core/barberia/use-precargar-fotos";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
 import { useMovimientoReducido } from "../../../motion/hooks/use-movimiento-reducido";
-import { mayusculas } from "../../../core/utilidades/texto/texto";
+import { mayusculas } from "../../../core/utilidades/texto";
 import { PantallaCompleta } from "../../../motion/efectos/PantallaCompleta";
-import { TextoPorLetras } from "../../../motion/primitivas/TextoPorLetras";
+import { TextoPorLetras } from "../../../motion/efectos/TextoPorLetras";
 import { Avatar } from "../../../ui/componentes/Avatar";
 import { Boton } from "../../../ui/componentes/Boton";
-import { IconoFlecha } from "../../../ui/iconos/iconos";
+import { IconoFlecha } from "../../../ui/iconos";
 import { BarraAccion } from "../../base/componentes/BarraAccion";
 
 /** Curva ease-out suave: arranca con decisión y se posa sin rebote. */

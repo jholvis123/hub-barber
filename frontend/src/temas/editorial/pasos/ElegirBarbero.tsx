@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { usePrecargarFotos } from "../../../core/barberia/hooks/use-precargar-fotos";
+import { usePrecargarFotos } from "../../../core/barberia/use-precargar-fotos";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
 import { Avatar } from "../../../ui/componentes/Avatar";
 import { Boton } from "../../../ui/componentes/Boton";
-import { IconoFlecha } from "../../../ui/iconos/iconos";
+import { IconoFlecha } from "../../../ui/iconos";
 import { BarraAccion } from "../../base/componentes/BarraAccion";
 
 /** Carrusel: un barbero a la vez dentro de un marco en arco; se desliza con el dedo. */

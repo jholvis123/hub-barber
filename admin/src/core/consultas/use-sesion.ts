@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sesionApi } from "../api/endpoints/sesion";
+import { sesionApi } from "../api/sesion";
 import { ErrorApiPanel } from "../api/cliente";
-import { claves } from "../consultas/claves";
+import { claves } from "./claves";
 
 /** Quién está conectado. null = sin sesión. */
 export function useSesion() {

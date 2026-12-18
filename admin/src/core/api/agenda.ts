@@ -1,5 +1,5 @@
 import type { AccionCita, AgendaAdmin, ClienteDetalle, ClienteResumen, EstadoCita } from "@bar/shared";
-import { pedirAdmin } from "../cliente";
+import { pedirAdmin } from "./cliente";
 
 export const agendaApi = {
   listar: (barberiaId: string, filtro: { desde: string; hasta: string; barberoId?: string }) => {

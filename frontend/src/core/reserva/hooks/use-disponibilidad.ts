@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { consultarDisponibilidad } from "../../api/endpoints/barberias";
-import { useBarberia } from "../../barberia/contexto/contexto-barberia";
-import { useAlmacenReserva } from "../estado/almacen-reserva";
+import { consultarDisponibilidad } from "../../api/barberias";
+import { useBarberia } from "../../barberia/contexto-barberia";
+import { useAlmacenReserva } from "../almacen-reserva";
 
 /** Horarios del barbero y servicio elegidos para la fecha elegida. Se refresca cada 30 s. */
 export function useDisponibilidad() {

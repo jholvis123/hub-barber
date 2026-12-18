@@ -1,4 +1,4 @@
-import type { TokensTema } from "../../contrato";
+import type { TokensTema } from "../contrato";
 
 /** Nocturno: fondo casi negro, acento naranja, títulos condensados en mayúsculas. Urbano y con energía. */
 export const tokensNocturno: Partial<TokensTema> = {

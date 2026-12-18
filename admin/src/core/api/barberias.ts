@@ -1,5 +1,5 @@
 import type { BarberiaAdmin, CambiosBarberiaAdmin, DatosBarberiaAdmin, EntradaAuditoria } from "@bar/shared";
-import { pedirAdmin } from "../cliente";
+import { pedirAdmin } from "./cliente";
 
 export const barberiasApi = {
   listar: () => pedirAdmin<BarberiaAdmin[]>("/barberias"),

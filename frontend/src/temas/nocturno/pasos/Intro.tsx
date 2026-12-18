@@ -1,5 +1,5 @@
-import { useBarberia } from "../../../core/barberia/contexto/contexto-barberia";
-import { mayusculas } from "../../../core/utilidades/texto/texto";
+import { useBarberia } from "../../../core/barberia/contexto-barberia";
+import { mayusculas } from "../../../core/utilidades/texto";
 import { useLineaTiempo } from "../../../motion/hooks/use-linea-tiempo";
 import type { PropsIntro } from "../../contrato";
 

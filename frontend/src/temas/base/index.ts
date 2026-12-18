@@ -1,8 +1,8 @@
 import type { Tema } from "../contrato";
-import { transicionBase } from "./animaciones/animaciones";
+import { transicionBase } from "./animaciones";
 import { Encabezado } from "./componentes/Encabezado";
 import { Fondo } from "./componentes/Fondo";
-import { tokensBase } from "./tokens/tokens";
+import { tokensBase } from "./tokens";
 import { Confirmado } from "./pasos/Confirmado";
 import { DatosCliente } from "./pasos/DatosCliente";
 import { ElegirBarbero } from "./pasos/ElegirBarbero";

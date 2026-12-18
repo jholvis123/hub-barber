@@ -1,6 +1,6 @@
 import type { CambiosBarberiaAdmin, DatosBarberiaAdmin } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { barberiasApi } from "../api/endpoints/barberias";
+import { barberiasApi } from "../api/barberias";
 import { claves } from "./claves";
 
 export const useBarberias = () => useQuery({ queryKey: claves.barberias, queryFn: barberiasApi.listar });

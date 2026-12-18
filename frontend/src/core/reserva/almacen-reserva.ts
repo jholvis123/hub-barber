@@ -1,6 +1,6 @@
 import type { HorarioDisponible, ReservaPublica } from "@bar/shared";
 import { create } from "zustand";
-import type { PasoFlujo } from "../flujo/flujo";
+import type { PasoFlujo } from "./flujo";
 
 /** Enlace del bot de WhatsApp: si es válido, el teléfono viene verificado y no se edita. */
 export type InvitacionReserva =

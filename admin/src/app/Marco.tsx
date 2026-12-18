@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { escucharPerdidaSesion } from "../core/api/cliente";
 import { claves } from "../core/consultas/claves";
-import { useSalir, useSesion } from "../core/sesion/use-sesion";
+import { useSalir, useSesion } from "../core/consultas/use-sesion";
 import { Cargando, ErrorCarga } from "../ui/componentes/Estados";
 import { avisar } from "../ui/avisos/avisos";
 

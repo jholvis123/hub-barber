@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { sesionApi } from "../../core/api/endpoints/sesion";
-import { useSalir, useSesion } from "../../core/sesion/use-sesion";
+import { sesionApi } from "../../core/api/sesion";
+import { useSalir, useSesion } from "../../core/consultas/use-sesion";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { Campo } from "../../ui/componentes/Campo";

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { obtenerBarberia } from "../../api/endpoints/barberias";
+import { obtenerBarberia } from "../api/barberias";
 
 /** Carga la barbería por su slug (tema, barberos, servicios). */
 export function useBarberiaRemota(slug: string) {

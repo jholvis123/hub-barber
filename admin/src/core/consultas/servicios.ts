@@ -1,6 +1,6 @@
 import type { CambiosServicioAdmin, DatosServicioAdmin } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { serviciosApi } from "../api/endpoints/servicios";
+import { serviciosApi } from "../api/servicios";
 import { claves } from "./claves";
 
 export const useServicios = (barberiaId: string) =>

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { obtenerInvitacion } from "../../api/endpoints/barberias";
-import { useBarberia } from "../../barberia/contexto/contexto-barberia";
-import { useAlmacenReserva } from "../estado/almacen-reserva";
+import { obtenerInvitacion } from "../../api/barberias";
+import { useBarberia } from "../../barberia/contexto-barberia";
+import { useAlmacenReserva } from "../almacen-reserva";
 
 /**
  * Si el cliente llegó desde el enlace del bot (?t=...), lo valida y rellena su nombre y WhatsApp.

@@ -1,11 +1,11 @@
 import { extenderTema } from "../contrato";
 import { temaBase } from "../base";
-import { transicionNocturno } from "./animaciones/animaciones";
+import { transicionNocturno } from "./animaciones";
 import { Fondo } from "./componentes/Fondo";
 import { Confirmado } from "./pasos/Confirmado";
 import { ElegirBarbero } from "./pasos/ElegirBarbero";
 import { Intro } from "./pasos/Intro";
-import { tokensNocturno } from "./tokens/tokens";
+import { tokensNocturno } from "./tokens";
 
 /** Oscuro y urbano. Hereda del base y cambia fondo, intro, selección de barbero y confirmación. */
 export const temaNocturno = extenderTema(temaBase, {

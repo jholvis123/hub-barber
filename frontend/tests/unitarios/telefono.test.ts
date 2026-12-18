@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorTelefono, formatearTelefono } from "../../src/core/utilidades/telefono/telefono";
+import { errorTelefono, formatearTelefono } from "../../src/core/utilidades/telefono";
 
 describe("errorTelefono", () => {
   it.each(["71234567", "7123 4567", "61234567", "+591 71234567", "59171234567"])("acepta %s", (t) => {

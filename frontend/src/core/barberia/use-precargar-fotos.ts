@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useBarberia } from "../contexto/contexto-barberia";
+import { useBarberia } from "./contexto-barberia";
 
 /**
  * Descarga en segundo plano las fotos de todos los barberos,

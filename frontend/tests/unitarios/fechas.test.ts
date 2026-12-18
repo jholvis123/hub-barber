@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agruparPorMomento, fechaLarga, hora12, hoyEnZona, proximosDias, sumarDias } from "../../src/core/utilidades/fechas/fechas";
+import { agruparPorMomento, fechaLarga, hora12, hoyEnZona, proximosDias, sumarDias } from "../../src/core/utilidades/fechas";
 
 const LA_PAZ = "America/La_Paz";
 

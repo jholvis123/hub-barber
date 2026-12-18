@@ -1,4 +1,4 @@
-import type { VarianteTransicion } from "../../../motion/transiciones/TransicionPasos";
+import type { VarianteTransicion } from "../../motion/efectos/TransicionPasos";
 
 /** Transición entre pasos del tema base. */
 export const transicionBase: VarianteTransicion = "deslizar";

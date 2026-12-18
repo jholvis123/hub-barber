@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useBarberia } from "../../core/barberia/contexto/contexto-barberia";
-import { useAlmacenReserva } from "../../core/reserva/estado/almacen-reserva";
-import { calcularPasos } from "../../core/reserva/flujo/flujo";
+import { useBarberia } from "../../core/barberia/contexto-barberia";
+import { useAlmacenReserva } from "../../core/reserva/almacen-reserva";
+import { calcularPasos } from "../../core/reserva/flujo";
 import { useFlujoReserva } from "../../core/reserva/hooks/use-flujo-reserva";
 import { useInvitacion } from "../../core/reserva/hooks/use-invitacion";
 import { ID_CAPA_SUPERIOR } from "../../motion/efectos/PantallaCompleta";
-import { TransicionPasos } from "../../motion/transiciones/TransicionPasos";
+import { TransicionPasos } from "../../motion/efectos/TransicionPasos";
 import { variablesCss, type Tema } from "../../temas/contrato";
 
 /** Monta el tema: aplica sus colores (más los de la marca), muestra la intro y luego los pasos animados. */
