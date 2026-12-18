@@ -10,7 +10,7 @@ import { CLAVE_MAPAS, cargarGoogleMaps, ESTILO_OSCURO, ID_MAPA } from "./google-
 import { usePantallaEncendida, useUbicacion, useVoz } from "./hooks";
 import { MarcadorHtml } from "./MarcadorHtml";
 import { calcularRuta, pasoActual, type ModoViaje, type Ruta } from "./rutas";
-import { BandaCerca, BandaIndicacion, IconoModo, PantallaLlegada } from "./piezas";
+import { BandaCerca, BandaIndicacion, BotonGps, IconoModo, PantallaLlegada } from "./piezas";
 
 type Etapa = "inicio" | "ruta" | "guiando" | "llegaste";
 type EstadoAviso = "listo" | "enviando" | "enviado" | "error";
@@ -246,8 +246,21 @@ export function Navegacion({ barberia, destino }: { barberia: BarberiaPublica; d
       ruta.puntos.forEach((p) => limites.extend(p));
       limites.extend(posicion);
       mapa.fitBounds(limites, { top: 90, right: 76, bottom: 330, left: 40 });
+    } else if (etapa === "inicio") {
+      setVerme(true);
+      if (ubicacion.estado !== "activa" && ubicacion.estado !== "buscando") ubicacion.iniciar();
     } else mapa.panTo(destino);
   };
+
+  // En el inicio, el botón GPS muestra al cliente y a la barbería en el mismo mapa.
+  const [verme, setVerme] = useState(false);
+  useEffect(() => {
+    if (!mapa || etapa !== "inicio" || !verme || !posicion) return;
+    const limites = new google.maps.LatLngBounds();
+    limites.extend(posicion);
+    limites.extend(destino);
+    mapa.fitBounds(limites, { top: 110, right: 76, bottom: 380, left: 40 });
+  }, [mapa, etapa, verme, posicion, destino]);
 
   const verRuta = () => {
     ubicacion.iniciar();
@@ -274,184 +287,198 @@ export function Navegacion({ barberia, destino }: { barberia: BarberiaPublica; d
   const conBarraSuperior = etapa === "inicio" || etapa === "ruta";
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-[#0B0C10] font-[Inter_Variable,system-ui,sans-serif] text-[#F4F1EE]" style={estilo}>
-      <div ref={nodoMapa} className="absolute inset-0" aria-label={`Mapa con la ubicación de ${barberia.nombre}`} role="region" />
+    // Por ahora solo diseño móvil: en pantallas grandes se ve como un celular centrado.
+    <div className="fixed inset-0 grid place-items-center bg-[#050507]">
+      <main className="relative h-full w-full max-w-[440px] overflow-hidden bg-[#0B0C10] font-[Inter_Variable,system-ui,sans-serif] text-[#F4F1EE] sm:h-[min(100dvh-48px,900px)] sm:rounded-[36px] sm:border sm:border-[#2B2D36] sm:shadow-[0_30px_80px_rgba(0,0,0,0.7)]" style={estilo}>
+        <div ref={nodoMapa} className="absolute inset-0" aria-label={`Mapa con la ubicación de ${barberia.nombre}`} role="region" />
 
-      {errorMapa && (
-        <div className="absolute inset-0 grid place-items-center px-8 text-center">
-          <div>
-            <p className="text-white/80">{errorMapa}</p>
-            {barberia.direccion && <p className="mt-2 text-sm text-white/60">{barberia.direccion}</p>}
-          </div>
-        </div>
-      )}
-
-      {mapa && (
-        <MarcadorHtml mapa={mapa} posicion={destino} zIndex={3}>
-          <div className="relative">
-            <span className="llegar-radar absolute top-0 left-0 size-12 rounded-full border-2" style={{ borderColor: marca, transform: "translate(-50%, -50%)", opacity: 0.25 }} />
-            <span className="llegar-radar llegar-radar-2 absolute top-0 left-0 size-12 rounded-full border-2" style={{ borderColor: marca, transform: "translate(-50%, -50%)", opacity: 0.25 }} />
-            <div className="llegar-caer absolute bottom-0 left-0 -translate-x-1/2">
-              <svg width="56" height="68" viewBox="0 0 62 76" aria-hidden="true" className="block drop-shadow-[0_8px_14px_rgba(0,0,0,0.6)]">
-                <path d="M31 74C31 74 4 46 4 28a27 27 0 0154 0c0 18-27 46-27 46z" fill={marca} stroke="#fff" strokeWidth="3" />
-                <circle cx="31" cy="28" r="18" fill="#0B0C10" />
-              </svg>
-              <span className="absolute inset-x-0 top-[12px] text-center font-[Anton,Impact,sans-serif] text-[16px] text-white">{sigla}</span>
+        {errorMapa && (
+          <div className="absolute inset-0 grid place-items-center px-8 text-center">
+            <div>
+              <p className="text-white/80">{errorMapa}</p>
+              {barberia.direccion && <p className="mt-2 text-sm text-white/60">{barberia.direccion}</p>}
             </div>
-            <span className="llegar-flotar absolute bottom-[78px] left-0 rounded-full border border-[#2B2D36] bg-[#0B0C10]/90 px-3 py-1 text-xs font-bold tracking-wider whitespace-nowrap uppercase" style={{ transform: "translate(-50%, 0)" }}>
-              {barberia.nombre}
-            </span>
           </div>
-        </MarcadorHtml>
-      )}
+        )}
 
-      {mapa && posicion && etapa !== "inicio" && (
-        <MarcadorHtml mapa={mapa} posicion={posicion} zIndex={2}>
-          {etapa === "guiando" ? (
+        {mapa && (
+          <MarcadorHtml mapa={mapa} posicion={destino} zIndex={3}>
             <div className="relative">
-              <span className="absolute top-0 left-0 size-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#7DE2A6]/25" />
-              <svg width="34" height="34" viewBox="0 0 30 30" aria-hidden="true" className="absolute top-0 left-0" style={{ transform: `translate(-50%, -50%) rotate(${ID_MAPA ? 0 : rumboFlecha}deg)` }}>
-                <path d="M15 3l10 23-10-6-10 6z" fill="#7DE2A6" stroke="#0B0C10" strokeWidth="2.5" strokeLinejoin="round" />
-              </svg>
-            </div>
-          ) : (
-            <div className="relative">
-              <span className="llegar-pulso absolute top-0 left-0 size-9 rounded-full bg-[#7DE2A6]/40" style={{ transform: "translate(-50%, -50%)", opacity: 0.3 }} />
-              <span className="absolute top-0 left-0 size-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#0B0C10] bg-[#7DE2A6]" />
-              <span className="absolute top-[-12px] left-[16px] rounded-full bg-[#7DE2A6] px-2 py-0.5 text-[11px] font-bold text-[#0E1A12]">Tú</span>
-            </div>
-          )}
-        </MarcadorHtml>
-      )}
-
-      {conBarraSuperior && (
-        <div className="absolute inset-x-4 top-4 flex items-center gap-2.5">
-          <button type="button" onClick={volver} aria-label="Volver" className="grid size-12 shrink-0 place-items-center rounded-full border border-[#2B2D36] bg-[#0B0C10]/85 backdrop-blur-md">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-          </button>
-          <div className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-[#2B2D36] bg-[#0B0C10]/85 px-4 backdrop-blur-md">
-            <span className="size-2 shrink-0 rounded-full bg-[#7DE2A6]" />
-            <span className="truncate text-[15px] font-semibold">Cómo llegar a {barberia.nombre}</span>
-          </div>
-        </div>
-      )}
-
-      {etapa === "guiando" && !cerca && ruta && (
-        <BandaIndicacion
-          maniobra={siguiente?.maniobra ?? "DESTINATION"}
-          instruccion={siguiente?.instruccion ?? `Sigue hasta ${barberia.nombre}`}
-          detalle={siguiente?.detalle ?? null}
-          metros={metrosAlGiro}
-          marca={marca}
-        />
-      )}
-      {cerca && <BandaCerca nombre={barberia.nombre} metros={metrosAlDestino ?? 0} fotoEntradaUrl={barberia.fotoEntradaUrl} />}
-
-      {(etapa === "ruta" || etapa === "guiando") && (
-        <div className="absolute top-[42%] right-4 flex flex-col gap-2.5">
-          <button type="button" onClick={() => setVoz((v) => !v)} aria-pressed={voz} aria-label={voz ? "Silenciar indicaciones de voz" : "Activar indicaciones de voz"} className="grid size-12 place-items-center rounded-full border border-[#2B2D36] bg-[#0B0C10]/85 backdrop-blur-md">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={voz ? "#F4F1EE" : "#8E8882"} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 9v6h4l5 4V5L8 9z" />
-              <path d={voz ? "M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" : "M16 9l5 6M21 9l-5 6"} />
-            </svg>
-          </button>
-          <button type="button" onClick={centrar} aria-label="Centrar el mapa" className={`grid size-12 place-items-center rounded-full border bg-[#0B0C10]/85 backdrop-blur-md ${siguiendo ? "border-[#2B2D36]" : "border-[#7DE2A6]"}`}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={siguiendo ? "#F4F1EE" : "#7DE2A6"} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" /></svg>
-          </button>
-        </div>
-      )}
-
-      {etapa !== "llegaste" && (
-        <section className="absolute inset-x-0 bottom-0 rounded-t-[28px] border-t border-[#2B2D36] bg-[#0E0101]/90 px-5 pt-3 pb-[max(26px,env(safe-area-inset-bottom))] shadow-[0_-20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl">
-          <div className="mx-auto mb-3.5 h-[5px] w-11 rounded-full bg-[#3A3A42]" />
-
-          {etapa === "inicio" && (
-            <div className="llegar-subir flex flex-col gap-3.5">
-              <div className="flex items-center gap-3.5">
-                <div className="grid size-[54px] shrink-0 place-items-center rounded-2xl font-[Anton,Impact,sans-serif] text-xl" style={{ background: marca }}>{sigla}</div>
-                <div className="min-w-0">
-                  <h1 className="font-[Anton,Impact,sans-serif] text-[28px] leading-none uppercase">{barberia.nombre}</h1>
-                  {barberia.direccion && <p className="mt-1 text-sm text-[#B3ADA7]">{barberia.direccion}</p>}
-                </div>
+              <span className="llegar-radar absolute top-0 left-0 size-12 rounded-full border-2" style={{ borderColor: marca, transform: "translate(-50%, -50%)", opacity: 0.25 }} />
+              <span className="llegar-radar llegar-radar-2 absolute top-0 left-0 size-12 rounded-full border-2" style={{ borderColor: marca, transform: "translate(-50%, -50%)", opacity: 0.25 }} />
+              <div className="llegar-caer absolute bottom-0 left-0 -translate-x-1/2">
+                <svg width="56" height="68" viewBox="0 0 62 76" aria-hidden="true" className="block drop-shadow-[0_8px_14px_rgba(0,0,0,0.6)]">
+                  <path d="M31 74C31 74 4 46 4 28a27 27 0 0154 0c0 18-27 46-27 46z" fill={marca} stroke="#fff" strokeWidth="3" />
+                  <circle cx="31" cy="28" r="18" fill="#0B0C10" />
+                </svg>
+                <span className="absolute inset-x-0 top-[12px] text-center font-[Anton,Impact,sans-serif] text-[16px] text-white">{sigla}</span>
               </div>
-              {barberia.fotoEntradaUrl && (
-                <div className="flex items-center gap-3 rounded-2xl border border-[#26262C] bg-[#17171B] p-2">
-                  <img src={barberia.fotoEntradaUrl} alt={`Entrada de ${barberia.nombre}`} className="h-[78px] w-[104px] shrink-0 rounded-xl object-cover" />
-                  <p className="text-sm leading-snug text-[#D6D0CA]">Así se ve la entrada. Te la mostramos otra vez cuando estés cerca.</p>
-                </div>
-              )}
-              <button type="button" onClick={verRuta} disabled={!mapa} className="llegar-brillo flex h-14 items-center justify-center gap-2.5 rounded-2xl text-base font-bold text-white disabled:opacity-60" style={{ background: marca }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" /><path d="M12 1v3M12 20v3M1 12h3M20 12h3" /></svg>
-                Ver mi ruta
+              <span className="llegar-flotar absolute bottom-[78px] left-0 rounded-full border border-[#2B2D36] bg-[#0B0C10]/90 px-3 py-1 text-xs font-bold tracking-wider whitespace-nowrap uppercase" style={{ transform: "translate(-50%, 0)" }}>
+                {barberia.nombre}
+              </span>
+            </div>
+          </MarcadorHtml>
+        )}
+
+        {mapa && posicion && (etapa !== "inicio" || verme) && (
+          <MarcadorHtml mapa={mapa} posicion={posicion} zIndex={2}>
+            {etapa === "guiando" ? (
+              <div className="relative">
+                <span className="absolute top-0 left-0 size-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#7DE2A6]/25" />
+                <svg width="34" height="34" viewBox="0 0 30 30" aria-hidden="true" className="absolute top-0 left-0" style={{ transform: `translate(-50%, -50%) rotate(${ID_MAPA ? 0 : rumboFlecha}deg)` }}>
+                  <path d="M15 3l10 23-10-6-10 6z" fill="#7DE2A6" stroke="#0B0C10" strokeWidth="2.5" strokeLinejoin="round" />
+                </svg>
+              </div>
+            ) : (
+              <div className="relative">
+                <span className="llegar-pulso absolute top-0 left-0 size-9 rounded-full bg-[#7DE2A6]/40" style={{ transform: "translate(-50%, -50%)", opacity: 0.3 }} />
+                <span className="absolute top-0 left-0 size-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#0B0C10] bg-[#7DE2A6]" />
+                <span className="absolute top-[-12px] left-[16px] rounded-full bg-[#7DE2A6] px-2 py-0.5 text-[11px] font-bold text-[#0E1A12]">Tú</span>
+              </div>
+            )}
+          </MarcadorHtml>
+        )}
+
+        {conBarraSuperior && (
+          <div className="absolute inset-x-4 top-4 flex items-center gap-2.5">
+            <button type="button" onClick={volver} aria-label="Volver" className="grid size-12 shrink-0 place-items-center rounded-full border border-[#2B2D36] bg-[#0B0C10]/85 backdrop-blur-md">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+            <div className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-[#2B2D36] bg-[#0B0C10]/85 px-4 backdrop-blur-md">
+              <span className="size-2 shrink-0 rounded-full bg-[#7DE2A6]" />
+              <span className="truncate text-[15px] font-semibold">Cómo llegar a {barberia.nombre}</span>
+            </div>
+          </div>
+        )}
+
+        {etapa === "guiando" && !cerca && ruta && (
+          <BandaIndicacion
+            maniobra={siguiente?.maniobra ?? "DESTINATION"}
+            instruccion={siguiente?.instruccion ?? `Sigue hasta ${barberia.nombre}`}
+            detalle={siguiente?.detalle ?? null}
+            metros={metrosAlGiro}
+            marca={marca}
+          />
+        )}
+        {cerca && <BandaCerca nombre={barberia.nombre} metros={metrosAlDestino ?? 0} fotoEntradaUrl={barberia.fotoEntradaUrl} />}
+
+        {etapa !== "llegaste" && (
+          <div className="absolute top-[38%] right-4 flex flex-col gap-2.5">
+            {etapa !== "inicio" && (
+              <button type="button" onClick={() => setVoz((v) => !v)} aria-pressed={voz} aria-label={voz ? "Silenciar indicaciones de voz" : "Activar indicaciones de voz"} className="grid size-12 place-items-center rounded-full border border-[#2B2D36] bg-[#0B0C10]/85 backdrop-blur-md">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={voz ? "#F4F1EE" : "#8E8882"} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 9v6h4l5 4V5L8 9z" />
+                  <path d={voz ? "M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" : "M16 9l5 6M21 9l-5 6"} />
+                </svg>
               </button>
-              <p className="text-center text-xs text-[#8E8882]">Tu navegador te pedirá permiso para usar tu ubicación.</p>
-            </div>
-          )}
+            )}
+            <BotonGps
+              onClick={centrar}
+              activo={etapa === "inicio" ? verme && ubicacion.estado === "activa" : !siguiendo}
+              buscando={ubicacion.estado === "buscando"}
+              etiqueta={etapa === "inicio" ? "Ver dónde estoy" : "Centrar el mapa en mi ubicación"}
+            />
+          </div>
+        )}
 
-          {etapa === "ruta" && (
-            <div className="llegar-subir flex flex-col gap-4">
-              <div className="relative grid grid-cols-3 rounded-2xl border border-[#26262C] bg-[#17171B] p-1" role="group" aria-label="Cómo vas a ir">
-                <span className="llegar-indicador absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-xl bg-[#F4F1EE]" style={{ transform: `translateX(${indiceModo * 100}%)` }} />
-                {MODOS.map((m) => (
-                  <button key={m.id} type="button" onClick={() => setModo(m.id)} aria-pressed={m.id === modo} className={`relative flex h-11 items-center justify-center gap-1.5 text-sm font-bold ${m.id === modo ? "text-[#0E0101]" : "text-[#C9C3BD]"}`}>
-                    <IconoModo modo={m.id} /> {m.nombre}
-                  </button>
-                ))}
-              </div>
-              <EstadoRuta
-                ubicacion={ubicacion.estado}
-                calculando={calculando}
-                error={errorRuta}
-                reintentar={() => (ubicacion.estado === "activa" ? setRecalcular((n) => n + 1) : ubicacion.iniciar())}
-              >
-                {ruta && (
-                  <div className="flex items-end justify-between gap-3">
-                    <div>
-                      <p className="font-[Anton,Impact,sans-serif] text-[52px] leading-[0.95] uppercase">{textoDuracion(ruta.duracion)}</p>
-                      <p className="mt-1.5 text-sm text-[#B3ADA7]">{textoDistancia(ruta.distancia)} {textoModo} · llegas a las {llegadaEstimada}</p>
-                    </div>
+        {etapa !== "llegaste" && (
+          <section className="absolute inset-x-0 bottom-0 rounded-t-[28px] border-t border-[#2B2D36] bg-[#0E0101]/90 px-5 pt-3 pb-[max(26px,env(safe-area-inset-bottom))] shadow-[0_-20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+            <div className="mx-auto mb-3.5 h-[5px] w-11 rounded-full bg-[#3A3A42]" />
+
+            {etapa === "inicio" && (
+              <div className="llegar-subir flex flex-col gap-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="grid size-[54px] shrink-0 place-items-center rounded-2xl font-[Anton,Impact,sans-serif] text-xl" style={{ background: marca }}>{sigla}</div>
+                  <div className="min-w-0">
+                    <h1 className="font-[Anton,Impact,sans-serif] text-[28px] leading-none uppercase">{barberia.nombre}</h1>
+                    {barberia.direccion && <p className="mt-1 text-sm text-[#B3ADA7]">{barberia.direccion}</p>}
+                  </div>
+                </div>
+                {barberia.fotoEntradaUrl && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-[#26262C] bg-[#17171B] p-2">
+                    <img src={barberia.fotoEntradaUrl} alt={`Entrada de ${barberia.nombre}`} className="h-[78px] w-[104px] shrink-0 rounded-xl object-cover" />
+                    <p className="text-sm leading-snug text-[#D6D0CA]">Así se ve la entrada. Te la mostramos otra vez cuando estés cerca.</p>
                   </div>
                 )}
-              </EstadoRuta>
-              <button type="button" onClick={iniciarGuia} disabled={!ruta || calculando} className="llegar-brillo h-[58px] rounded-2xl text-[17px] font-extrabold tracking-wide text-white disabled:opacity-50" style={{ background: marca }}>
-                Iniciar ruta
-              </button>
-            </div>
-          )}
+                <button type="button" onClick={verRuta} disabled={!mapa} className="llegar-brillo flex h-14 items-center justify-center gap-2.5 rounded-2xl text-base font-bold text-white disabled:opacity-60" style={{ background: marca }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" /><path d="M12 1v3M12 20v3M1 12h3M20 12h3" /></svg>
+                  Ver mi ruta
+                </button>
+                <p className="text-center text-xs text-[#8E8882]">
+                  {ubicacion.estado === "denegada"
+                    ? "No tenemos permiso para ver tu ubicación. Actívalo en tu navegador."
+                    : ubicacion.estado === "no-disponible"
+                      ? "No pudimos encontrar tu ubicación."
+                      : "Tu navegador te pedirá permiso para usar tu ubicación."}
+                </p>
+              </div>
+            )}
 
-          {etapa === "guiando" && (
-            <div className="llegar-subir flex flex-col gap-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-[Anton,Impact,sans-serif] text-[40px] leading-none uppercase">{textoDuracion(segundosRestantes)}</p>
-                  <p className="mt-1 text-sm text-[#B3ADA7]">{textoDistancia(restante)} · llegada {llegadaEstimada}</p>
+            {etapa === "ruta" && (
+              <div className="llegar-subir flex flex-col gap-4">
+                <div className="relative grid grid-cols-3 rounded-2xl border border-[#26262C] bg-[#17171B] p-1" role="group" aria-label="Cómo vas a ir">
+                  <span className="llegar-indicador absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-xl bg-[#F4F1EE]" style={{ transform: `translateX(${indiceModo * 100}%)` }} />
+                  {MODOS.map((m) => (
+                    <button key={m.id} type="button" onClick={() => setModo(m.id)} aria-pressed={m.id === modo} className={`relative flex h-11 items-center justify-center gap-1.5 text-sm font-bold ${m.id === modo ? "text-[#0E0101]" : "text-[#C9C3BD]"}`}>
+                      <IconoModo modo={m.id} /> {m.nombre}
+                    </button>
+                  ))}
                 </div>
-                <button type="button" onClick={() => setEtapa("ruta")} className="h-11 rounded-full border border-[#3A3A42] px-5 text-sm font-semibold">Salir</button>
+                <EstadoRuta
+                  ubicacion={ubicacion.estado}
+                  calculando={calculando}
+                  error={errorRuta}
+                  reintentar={() => (ubicacion.estado === "activa" ? setRecalcular((n) => n + 1) : ubicacion.iniciar())}
+                >
+                  {ruta && (
+                    <div className="flex items-end justify-between gap-3">
+                      <div>
+                        <p className="font-[Anton,Impact,sans-serif] text-[52px] leading-[0.95] uppercase">{textoDuracion(ruta.duracion)}</p>
+                        <p className="mt-1.5 text-sm text-[#B3ADA7]">{textoDistancia(ruta.distancia)} {textoModo} · llegas a las {llegadaEstimada}</p>
+                      </div>
+                    </div>
+                  )}
+                </EstadoRuta>
+                <button type="button" onClick={iniciarGuia} disabled={!ruta || calculando} className="llegar-brillo h-[58px] rounded-2xl text-[17px] font-extrabold tracking-wide text-white disabled:opacity-50" style={{ background: marca }}>
+                  Iniciar ruta
+                </button>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-[#26262C]">
-                <div className="h-full rounded-full bg-[#7DE2A6] transition-[width] duration-700" style={{ width: `${Math.round(avance * 100)}%` }} />
-              </div>
-              {cerca ? (
-                <button type="button" onClick={() => setEtapa("llegaste")} className="h-[52px] rounded-2xl text-[15px] font-bold text-white" style={{ background: marca }}>Ya estoy aquí</button>
-              ) : (
-                reserva && <BotonAviso estado={avisos.en_camino} onClick={() => avisar("en_camino")} texto="Avisar que voy en camino" hecho="Aviso enviado a la barbería ✓" />
-              )}
-            </div>
-          )}
-        </section>
-      )}
+            )}
 
-      {etapa === "llegaste" && (
-        <PantallaLlegada
-          nombre={barberia.nombre}
-          marca={marca}
-          fotoEntradaUrl={barberia.fotoEntradaUrl}
-          cita={reserva ? `Tu cita es a las ${hora12(reserva.hora)} con ${reserva.barbero.nombre}.` : null}
-          aviso={reserva ? <BotonAviso estado={avisos.llego} onClick={() => avisar("llego")} texto="Avisar que ya llegué" hecho="Tu barbero ya sabe que llegaste ✓" relleno={marca} /> : null}
-          listo={volver}
-        />
-      )}
-    </main>
+            {etapa === "guiando" && (
+              <div className="llegar-subir flex flex-col gap-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-[Anton,Impact,sans-serif] text-[40px] leading-none uppercase">{textoDuracion(segundosRestantes)}</p>
+                    <p className="mt-1 text-sm text-[#B3ADA7]">{textoDistancia(restante)} · llegada {llegadaEstimada}</p>
+                  </div>
+                  <button type="button" onClick={() => setEtapa("ruta")} className="h-11 rounded-full border border-[#3A3A42] px-5 text-sm font-semibold">Salir</button>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[#26262C]">
+                  <div className="h-full rounded-full bg-[#7DE2A6] transition-[width] duration-700" style={{ width: `${Math.round(avance * 100)}%` }} />
+                </div>
+                {cerca ? (
+                  <button type="button" onClick={() => setEtapa("llegaste")} className="h-[52px] rounded-2xl text-[15px] font-bold text-white" style={{ background: marca }}>Ya estoy aquí</button>
+                ) : (
+                  reserva && <BotonAviso estado={avisos.en_camino} onClick={() => avisar("en_camino")} texto="Avisar que voy en camino" hecho="Aviso enviado a la barbería ✓" />
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {etapa === "llegaste" && (
+          <PantallaLlegada
+            nombre={barberia.nombre}
+            marca={marca}
+            fotoEntradaUrl={barberia.fotoEntradaUrl}
+            cita={reserva ? `Tu cita es a las ${hora12(reserva.hora)} con ${reserva.barbero.nombre}.` : null}
+            aviso={reserva ? <BotonAviso estado={avisos.llego} onClick={() => avisar("llego")} texto="Avisar que ya llegué" hecho="Tu barbero ya sabe que llegaste ✓" relleno={marca} /> : null}
+            listo={volver}
+          />
+        )}
+      </main>
+    </div>
   );
 }
 
