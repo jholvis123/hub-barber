@@ -1,5 +1,6 @@
 import type { EstadoReserva } from "../../../domain/reservas/estado-reserva.js";
 import type { EstadoLlegada } from "../../../domain/reservas/llegada.js";
+import type { MetodoCobro } from "../../../domain/pagos/comision.js";
 
 /** Una cita tal como la ve la agenda del panel. */
 export interface CitaAgendaDto {
@@ -17,6 +18,16 @@ export interface CitaAgendaDto {
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
   cliente: { id: string; nombre: string | null; telefono: string };
+  /** null si no se cobró (aún o nunca). */
+  cobro: {
+    cobradoCentavos: number;
+    cobradoTexto: string;
+    descuentoCentavos: number;
+    comisionCentavos: number;
+    comisionTexto: string;
+    metodo: MetodoCobro;
+    atendio: { id: string; nombre: string };
+  } | null;
 }
 
 export interface ResumenAgendaDto {
@@ -26,9 +37,14 @@ export interface ResumenAgendaDto {
   completadas: number;
   noAsistio: number;
   canceladas: number;
-  /** Suma de precios de las citas vigentes y completadas, en centavos. */
+  /** Vigentes por su precio y atendidas por lo cobrado (o su precio si aún no se cobró), en centavos. */
   ingresoEstimadoCentavos: number;
   ingresoEstimadoTexto: string;
+  /** Atendidas que aún no se cobran. */
+  porCobrar: number;
+  /** Lo ya cobrado en el periodo. */
+  cobradoCentavos: number;
+  cobradoTexto: string;
 }
 
 export interface AgendaDto {

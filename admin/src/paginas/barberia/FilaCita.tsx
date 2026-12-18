@@ -1,4 +1,5 @@
 import type { AccionCita, CitaAgenda } from "@bar/shared";
+import { useState } from "react";
 import { useCambiarEstadoCita } from "../../core/consultas/agenda";
 import { accionesPosibles, enlaceWhatsapp, ESTADOS_CITA, TEXTO_ACCION } from "../../core/utilidades/citas";
 import { instanteALocal } from "../../core/utilidades/zona-horaria";
@@ -6,10 +7,12 @@ import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Insignia } from "../../ui/componentes/Insignia";
+import { HojaCerrarCita } from "../caja/HojaCerrarCita";
 
 /** Una cita con sus acciones; en móvil se apila. */
-export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; cita: CitaAgenda; zona: string }) {
+export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barberiaId: string; cita: CitaAgenda; zona: string; moneda?: string }) {
   const cambiar = useCambiarEstadoCita(barberiaId);
+  const [cerrando, setCerrando] = useState(false);
   const hora = (iso: string) => instanteALocal(iso, zona).slice(11);
   const estado = ESTADOS_CITA[c.estado];
   const acciones = accionesPosibles(c, new Date());
@@ -20,6 +23,8 @@ export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; ci
       avisarError,
     );
   const apagada = c.estado === "CANCELADA";
+  // Atendida sin cobrar (la marcó otro o se cobró aparte): se cobra desde aquí.
+  const porCobrar = c.estado === "COMPLETADA" && !c.cobro;
 
   return (
     <li className={`flex gap-3 border-b border-linea px-4 py-3 last:border-0 sm:gap-4 sm:px-5 ${apagada ? "bg-papel/60 text-tinta-tenue" : ""}`}>
@@ -52,6 +57,17 @@ export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; ci
             <Insignia tono={estado.tono}>{estado.texto}</Insignia>
           </span>
         </div>
+        {c.cobro && (
+          <p className="text-xs text-tinta-suave sm:w-full">
+            Cobrado {c.cobro.cobradoTexto} · {c.cobro.metodo === "QR" ? "QR" : "efectivo"}
+            {c.cobro.atendio.id !== c.barbero.id && ` · atendió ${c.cobro.atendio.nombre}`}
+          </p>
+        )}
+        {porCobrar && (
+          <div className="sm:w-44 sm:text-right">
+            <Boton pequeno onClick={() => setCerrando(true)}>Cobrar</Boton>
+          </div>
+        )}
         {acciones.length > 0 && (
           <div className="flex flex-wrap gap-1.5 sm:w-44 sm:justify-end">
             {acciones.map((accion) =>
@@ -75,11 +91,15 @@ export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; ci
                     </Boton>
                   )}
                 </ConfirmarAccion>
+              ) : accion === "completar" ? (
+                <Boton key={accion} pequeno onClick={() => setCerrando(true)} disabled={cambiar.isPending}>
+                  Cerrar cita
+                </Boton>
               ) : (
                 <Boton
                   key={accion}
                   pequeno
-                  variante={accion === "no-asistio" ? "peligro" : accion === "completar" ? "primario" : "secundario"}
+                  variante={accion === "no-asistio" ? "peligro" : "secundario"}
                   onClick={() => void ejecutar(accion)}
                   cargando={cambiar.isPending && cambiar.variables?.accion === accion}
                   disabled={cambiar.isPending}
@@ -91,6 +111,14 @@ export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; ci
           </div>
         )}
       </div>
+      {cerrando && (
+        <HojaCerrarCita
+          barberiaId={barberiaId}
+          moneda={moneda}
+          alCerrar={() => setCerrando(false)}
+          cita={{ reservaId: c.id, cliente: nombre, servicio: c.servicio.nombre, hora: hora(c.inicio), precioCentavos: c.precioCentavos, barbero: c.barbero }}
+        />
+      )}
     </li>
   );
 }

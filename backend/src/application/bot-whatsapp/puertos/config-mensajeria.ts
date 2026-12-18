@@ -11,5 +11,7 @@ export interface ConfigMensajeria {
     cancelacion: string | null;
     /** Plantilla del aviso al equipo. */
     equipo: string | null;
+    /** Plantilla del resumen de caja al dueño. */
+    cierreCaja: string | null;
   };
 }

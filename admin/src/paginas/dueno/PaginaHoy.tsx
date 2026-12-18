@@ -38,11 +38,11 @@ export function PaginaHoy() {
           {[
             { titulo: "Por atender", valor: resumen?.vigentes },
             { titulo: "Atendidas", valor: resumen?.completadas },
-            { titulo: "Ingreso estimado", valor: resumen?.ingresoEstimadoTexto },
+            { titulo: "Cobrado", valor: resumen?.cobradoTexto },
           ].map(({ titulo, valor }) => (
             <div key={titulo} className="min-w-0 rounded-2xl bg-black/15 px-3 py-2.5">
               <dt className="text-xs font-semibold opacity-85">{titulo}</dt>
-              <dd className="mt-1 break-words font-editorial text-xl tabular-nums sm:text-2xl">{valor ?? "—"}</dd>
+              <dd className="mt-1 break-words font-cifra text-xl sm:text-2xl">{valor ?? "—"}</dd>
             </div>
           ))}
         </dl>
@@ -61,7 +61,7 @@ export function PaginaHoy() {
               <h2 className="mb-3 font-editorial text-2xl">Citas de hoy</h2>
               <ul className="overflow-hidden rounded-2xl border border-linea bg-tarjeta">
                 {agenda.data.citas.map((c) => (
-                  <FilaCita key={c.id} barberiaId={b.id} cita={c} zona={zona} />
+                  <FilaCita key={c.id} barberiaId={b.id} cita={c} zona={zona} moneda={b.moneda} />
                 ))}
               </ul>
             </section>

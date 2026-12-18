@@ -24,6 +24,8 @@ export interface DirectorioBarberias {
   porId(barberiaId: string): Promise<BarberiaMensajeria | null>;
   /** WhatsApp del barbero y del dueño. */
   contactosEquipo(barberiaId: string, barberoId: string): Promise<ContactoEquipo[]>;
+  /** WhatsApp del dueño (E.164), si lo tiene. */
+  telefonoDueno(barberiaId: string): Promise<string | null>;
   /** true si ese teléfono es del dueño o de un barbero activo de la barbería. */
   esDelEquipo(barberiaId: string, telefono: string): Promise<boolean>;
 }

@@ -1,5 +1,16 @@
 import type { EstadoReserva } from "../../../domain/reservas/estado-reserva.js";
 import type { EstadoLlegada } from "../../../domain/reservas/llegada.js";
+import type { MetodoCobro } from "../../../domain/pagos/comision.js";
+
+/** Lo cobrado por una cita atendida. */
+export interface CobroCitaLeido {
+  cobradoCentavos: number;
+  descuentoCentavos: number;
+  comisionCentavos: number;
+  metodo: MetodoCobro;
+  /** Quién atendió (puede no ser el reservado). */
+  atendio: { id: string; nombre: string };
+}
 
 export interface CitaAgendaLeida {
   id: string;
@@ -14,6 +25,7 @@ export interface CitaAgendaLeida {
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
   cliente: { id: string; nombre: string | null; telefono: string };
+  cobro: CobroCitaLeido | null;
 }
 
 export interface FiltroAgenda {

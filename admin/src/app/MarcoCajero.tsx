@@ -8,7 +8,8 @@ import { usePerdidaSesion } from "./usar-perdida-sesion";
 import { useTemaPanel } from "./usar-tema-panel";
 
 const pestanas: EnlacePanel[] = [
-  { a: "/caja", texto: "Hoy", fin: true, icono: "caja" },
+  { a: "/caja", texto: "Hoy", fin: true, icono: "hoy" },
+  { a: "/caja/efectivo", texto: "Caja", icono: "caja" },
   { a: "/caja/agenda", texto: "Agenda", icono: "agenda" },
   { a: "/caja/cuenta", texto: "Mi cuenta", icono: "cuenta" },
 ];

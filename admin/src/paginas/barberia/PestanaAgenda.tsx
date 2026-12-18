@@ -92,7 +92,7 @@ export function PestanaAgenda() {
           ) : (
             <ul className={`overflow-hidden rounded-xl border border-linea bg-tarjeta transition-opacity ${agenda.isPlaceholderData ? "opacity-60" : ""}`}>
               {agenda.data.citas.map((c) => (
-                <FilaCita key={c.id} barberiaId={b.id} cita={c} zona={zona} />
+                <FilaCita key={c.id} barberiaId={b.id} cita={c} zona={zona} moneda={b.moneda} />
               ))}
             </ul>
           )}

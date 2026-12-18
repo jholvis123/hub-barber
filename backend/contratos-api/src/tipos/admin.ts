@@ -204,6 +204,19 @@ export interface CitaAgenda {
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
   cliente: { id: string; nombre: string | null; telefono: string };
+  /** null si no se cobró (aún o nunca). */
+  cobro: CobroCita | null;
+}
+
+export interface CobroCita {
+  cobradoCentavos: number;
+  cobradoTexto: string;
+  descuentoCentavos: number;
+  comisionCentavos: number;
+  comisionTexto: string;
+  metodo: MetodoCobro;
+  /** Quién atendió (puede no ser el reservado). */
+  atendio: { id: string; nombre: string };
 }
 
 export interface AgendaAdmin {
@@ -218,6 +231,10 @@ export interface AgendaAdmin {
     canceladas: number;
     ingresoEstimadoCentavos: number;
     ingresoEstimadoTexto: string;
+    /** Atendidas que aún no se cobran. */
+    porCobrar: number;
+    cobradoCentavos: number;
+    cobradoTexto: string;
   };
 }
 
@@ -294,3 +311,104 @@ export interface UsuarioPanel {
 export type DatosUsuarioPanel =
   | { rol: "DUENO" | "CAJERO"; barberiaId: string; nombre: string; correo: string; contrasena: string }
   | { rol: "BARBERO"; barberiaId: string; barberoId: string; correo: string; contrasena: string };
+
+// ─── Cobros, caja y acuerdos de pago ───
+
+export type MetodoCobro = "EFECTIVO" | "QR";
+export type QuienDescuenta = "dueno" | "barbero";
+export type MotivoSalida = "adelanto" | "insumos" | "otro";
+
+export interface DatosCerrarCita {
+  /** Quién atendió. */
+  barberoId: string;
+  metodo: MetodoCobro;
+  descuentoCentavos: number;
+  descuentoPor: QuienDescuenta | null;
+}
+
+export interface CobroRegistrado {
+  reservaId: string;
+  cobradoCentavos: number;
+  cobradoTexto: string;
+  comisionCentavos: number;
+  comisionTexto: string;
+  porcentajeComision: number;
+  metodo: MetodoCobro;
+  /** false si no había caja abierta. */
+  enCaja: boolean;
+}
+
+export interface MovimientoCaja {
+  id: string;
+  tipo: "cobro" | "salida";
+  metodo: MetodoCobro | null;
+  motivo: MotivoSalida | null;
+  titulo: string;
+  detalle: string;
+  montoCentavos: number;
+  montoTexto: string;
+  en: string;
+}
+
+export interface CajaPanel {
+  id: string;
+  abierta: boolean;
+  abiertaEn: string;
+  abiertaPor: string | null;
+  cerradaEn: string | null;
+  cerradaPor: string | null;
+  inicialCentavos: number;
+  efectivoCentavos: number;
+  qrCentavos: number;
+  salidasCentavos: number;
+  esperadoCentavos: number;
+  contadoCentavos: number | null;
+  /** contado − esperado: negativa si faltó. */
+  diferenciaCentavos: number | null;
+  cobros: number;
+  textos: { inicial: string; efectivo: string; qr: string; salidas: string; esperado: string; contado: string | null; diferencia: string | null };
+  movimientos: MovimientoCaja[];
+}
+
+export interface CitaPorCobrar {
+  reservaId: string;
+  inicio: string;
+  precioCentavos: number;
+  precioTexto: string;
+  barbero: { id: string; nombre: string };
+  servicio: { id: string; nombre: string };
+  cliente: { nombre: string | null; telefono: string };
+}
+
+export interface VistaCaja {
+  moneda: string;
+  caja: CajaPanel | null;
+  porCobrar: CitaPorCobrar[];
+}
+
+export interface DatosSalidaCaja {
+  motivo: MotivoSalida;
+  barberoId: string | null;
+  montoCentavos: number;
+  nota: string | null;
+}
+
+export interface AcuerdoPagoDatos {
+  modalidad: ModalidadPago;
+  sueldoCentavos: number;
+  porcentaje: number;
+  /** { servicioId: % } */
+  porcentajes: Record<string, number>;
+}
+
+export interface AcuerdoPagoGuardado extends AcuerdoPagoDatos {
+  id: string;
+  barberoId: string;
+  desde: string;
+}
+
+export interface AcuerdosBarbero {
+  vigente: AcuerdoPagoGuardado | null;
+  /** Cambio que empieza el próximo periodo. */
+  programado: AcuerdoPagoGuardado | null;
+}

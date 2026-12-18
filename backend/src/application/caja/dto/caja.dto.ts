@@ -1,0 +1,71 @@
+import type { MotivoSalida } from "../../../domain/caja/caja.js";
+import type { MetodoCobro, QuienDescuenta } from "../../../domain/pagos/comision.js";
+
+export interface DatosCerrarCitaDto {
+  /** Quién atendió. */
+  barberoId: string;
+  metodo: MetodoCobro;
+  descuentoCentavos: number;
+  descuentoPor: QuienDescuenta | null;
+}
+
+export interface CobroRegistradoDto {
+  reservaId: string;
+  cobradoCentavos: number;
+  cobradoTexto: string;
+  comisionCentavos: number;
+  comisionTexto: string;
+  porcentajeComision: number;
+  metodo: MetodoCobro;
+  /** false si no había caja abierta: el efectivo no se sumó a ninguna. */
+  enCaja: boolean;
+}
+
+export interface MovimientoCajaDto {
+  id: string;
+  tipo: "cobro" | "salida";
+  metodo: MetodoCobro | null;
+  motivo: MotivoSalida | null;
+  titulo: string;
+  detalle: string;
+  montoCentavos: number;
+  montoTexto: string;
+  en: string;
+}
+
+export interface CajaDto {
+  id: string;
+  abierta: boolean;
+  abiertaEn: string;
+  abiertaPor: string | null;
+  cerradaEn: string | null;
+  cerradaPor: string | null;
+  inicialCentavos: number;
+  efectivoCentavos: number;
+  qrCentavos: number;
+  salidasCentavos: number;
+  /** Efectivo que debería haber (al cerrar, el que había). */
+  esperadoCentavos: number;
+  contadoCentavos: number | null;
+  /** contado − esperado: negativa si faltó. */
+  diferenciaCentavos: number | null;
+  cobros: number;
+  textos: { inicial: string; efectivo: string; qr: string; salidas: string; esperado: string; contado: string | null; diferencia: string | null };
+  movimientos: MovimientoCajaDto[];
+}
+
+export interface CitaPorCobrarDto {
+  reservaId: string;
+  inicio: string;
+  precioCentavos: number;
+  precioTexto: string;
+  barbero: { id: string; nombre: string };
+  servicio: { id: string; nombre: string };
+  cliente: { nombre: string | null; telefono: string };
+}
+
+export interface VistaCajaDto {
+  moneda: string;
+  caja: CajaDto | null;
+  porCobrar: CitaPorCobrarDto[];
+}

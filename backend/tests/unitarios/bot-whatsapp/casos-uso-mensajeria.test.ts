@@ -69,6 +69,7 @@ function deps() {
     porPhoneNumberId: async (id: string) => (id === barberia.phoneNumberId ? barberia : null),
     contactosEquipo: async () => equipo,
     esDelEquipo: async (_b: string, telefono: string) => equipo.some((c) => c.telefono === telefono),
+    telefonoDueno: async () => equipo.find((c) => c.rol === "dueno")?.telefono ?? null,
   };
   return { enviador, directorio, reloj: { ahora: () => AHORA } };
 }
@@ -91,7 +92,7 @@ beforeEach(() => {
   programados = [];
   fallarTarjeta = false;
   equipo = [];
-  config = { urlFrontend: "http://localhost:5173/", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null } };
+  config = { urlFrontend: "http://localhost:5173/", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null } };
 });
 
 describe("bot: atender mensajes", () => {

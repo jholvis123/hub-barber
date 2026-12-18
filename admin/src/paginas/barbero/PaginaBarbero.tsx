@@ -8,6 +8,7 @@ import { Insignia } from "../../ui/componentes/Insignia";
 import { useBarberiaActual } from "../barberia/MarcoBarberia";
 import { EditorHorario } from "./EditorHorario";
 import { SeccionAccesoBarbero } from "./SeccionAccesoBarbero";
+import { SeccionAcuerdo } from "./SeccionAcuerdo";
 import { SeccionBloqueos } from "./SeccionBloqueos";
 import { SeccionDatos } from "./SeccionDatos";
 import { SeccionFotos } from "./SeccionFotos";
@@ -41,6 +42,7 @@ export function PaginaBarbero() {
         <SeccionDatos barberiaId={barberia.id} barbero={barbero} />
         <SeccionFotos barberiaId={barberia.id} barbero={barbero} />
         <SeccionServicios barberiaId={barberia.id} barbero={barbero} />
+        <SeccionAcuerdo key={`acuerdo-${barbero.id}`} barberiaId={barberia.id} barberoId={barbero.id} moneda={barberia.moneda} />
         <EditorHorario barberiaId={barberia.id} barberoId={barbero.id} />
         <SeccionBloqueos barberiaId={barberia.id} barberoId={barbero.id} zona={barberia.zonaHoraria} />
       </div>
