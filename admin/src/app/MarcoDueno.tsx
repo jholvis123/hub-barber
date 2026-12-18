@@ -9,6 +9,7 @@ import { useTemaPanel } from "./usar-tema-panel";
 
 const pestanas: EnlacePanel[] = [
   { a: "/mi", texto: "Hoy", fin: true, icono: "hoy" },
+  { a: "/mi/caja", texto: "Caja", icono: "caja" },
   { a: "/mi/agenda", texto: "Agenda", icono: "agenda" },
   { a: "/mi/barberos", texto: "Equipo", icono: "equipo" },
   { a: "/mi/servicios", texto: "Servicios", icono: "servicios" },

@@ -40,6 +40,7 @@ const nuevaBarberia = pantalla(() => import("../paginas/barberias/PaginaNuevaBar
 const fichaBarbero = pantalla(() => import("../paginas/barbero/PaginaBarbero").then((m) => m.PaginaBarbero));
 const misCitas = pantalla(() => import("../paginas/barbero/PaginaMisCitas").then((m) => m.PaginaMisCitas));
 const reglas = pantalla(() => import("../paginas/barberia/PestanaReglas").then((m) => m.PestanaReglas));
+const caja = pantalla(() => import("../paginas/caja/PaginaCaja").then((m) => m.PaginaCaja));
 const usuarios = pantalla(() => import("../paginas/usuarios/PaginaUsuarios").then((m) => m.PaginaUsuarios));
 const cuenta = pantalla(() => import("../paginas/cuenta/PaginaCuenta").then((m) => m.PaginaCuenta));
 const noEncontrado = pantalla(() => import("../paginas/no-encontrado/PaginaNoEncontrado").then((m) => m.PaginaNoEncontrado));
@@ -60,6 +61,7 @@ const rutas: RouteObject[] = [
     element: <MarcoCajero />,
     children: [
       { index: true, ...hoy },
+      { path: "efectivo", ...caja },
       { path: "agenda", ...agenda },
       { path: "cuenta", ...cuenta },
     ],
@@ -70,6 +72,7 @@ const rutas: RouteObject[] = [
     element: <MarcoDueno />,
     children: [
       { index: true, ...hoy },
+      { path: "caja", ...caja },
       { path: "agenda", ...agenda },
       { path: "barberos", ...equipo },
       { path: "barberos/:barberoId", ...fichaBarbero },

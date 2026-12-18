@@ -15,6 +15,9 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
         barbero: { select: { id: true, nombre: true } },
         servicio: { select: { id: true, nombre: true } },
         cliente: { select: { id: true, nombre: true, telefono: true } },
+        cobro: {
+          select: { cobradoCentavos: true, descuentoCentavos: true, comisionCentavos: true, metodo: true, barbero: { select: { id: true, nombre: true } } },
+        },
       },
     });
     return filas.map((r) => ({
@@ -30,6 +33,15 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
       barbero: r.barbero,
       servicio: r.servicio,
       cliente: r.cliente,
+      cobro: r.cobro
+        ? {
+            cobradoCentavos: r.cobro.cobradoCentavos,
+            descuentoCentavos: r.cobro.descuentoCentavos,
+            comisionCentavos: r.cobro.comisionCentavos,
+            metodo: r.cobro.metodo === "QR" ? "QR" : "EFECTIVO",
+            atendio: r.cobro.barbero,
+          }
+        : null,
     }));
   }
 

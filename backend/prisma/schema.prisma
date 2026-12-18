@@ -56,6 +56,9 @@ model Barberia {
   reservas        Reserva[]
   mensajes        MensajeWhatsapp[]
   administradores Administrador[]
+  acuerdos        AcuerdoPago[]
+  cobros          Cobro[]
+  cajas           Caja[]
 
   @@map("barberias")
 }
@@ -84,6 +87,9 @@ model Barbero {
   bloqueos  Bloqueo[]
   reservas  Reserva[]
   accesoPanel Administrador?
+  acuerdos  AcuerdoPago[]
+  cobros    Cobro[]
+  salidas   SalidaCaja[]
 
   @@index([barberiaId, activo, orden])
   @@map("barberos")
@@ -215,11 +221,111 @@ model Reserva {
   barbero  Barbero  @relation(fields: [barberoId], references: [id])
   cliente  Cliente  @relation(fields: [clienteId], references: [id])
   servicio Servicio @relation(fields: [servicioId], references: [id])
+  cobro    Cobro?
 
   @@index([barberoId, inicio])
   @@index([barberiaId, inicio])
   @@index([clienteId])
   @@map("reservas")
+}
+
+// ─── Pagos al equipo y caja ──────────────────────────────────────────
+
+/// Cómo se le paga a un barbero. Nunca se edita: un cambio agrega una fila nueva (la vigente es la última).
+model AcuerdoPago {
+  id             String   @id @default(uuid()) @db.Uuid
+  barberiaId     String   @map("barberia_id") @db.Uuid
+  barberoId      String   @map("barbero_id") @db.Uuid
+  /// sueldo | comisionFija | comisionServicio | mixta
+  modalidad      String
+  /// Sueldo por periodo (sueldo y mixta).
+  sueldoCentavos Int      @default(0) @map("sueldo_centavos")
+  /// Comisión en % (comisionFija y mixta).
+  porcentaje     Int      @default(0)
+  /// { servicioId: % } (comisionServicio).
+  porcentajes    Json     @default("{}")
+  desde          DateTime @default(now())
+  creadoPorId    String?  @map("creado_por_id") @db.Uuid
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barbero  Barbero  @relation(fields: [barberoId], references: [id], onDelete: Cascade)
+
+  @@index([barberoId, desde])
+  @@map("acuerdos_pago")
+}
+
+/// Lo que se cobró por una cita atendida. La comisión queda congelada al cobrar.
+model Cobro {
+  id                   String   @id @default(uuid()) @db.Uuid
+  barberiaId           String   @map("barberia_id") @db.Uuid
+  reservaId            String   @unique @map("reserva_id") @db.Uuid
+  /// Quién atendió (puede no ser el barbero reservado).
+  barberoId            String   @map("barbero_id") @db.Uuid
+  /// Caja abierta al cobrar (null si no había).
+  cajaId               String?  @map("caja_id") @db.Uuid
+  /// EFECTIVO | QR
+  metodo               String
+  precioCentavos       Int      @map("precio_centavos")
+  descuentoCentavos    Int      @default(0) @map("descuento_centavos")
+  /// dueno | barbero (quién dio el descuento)
+  descuentoPor         String?  @map("descuento_por")
+  cobradoCentavos      Int      @map("cobrado_centavos")
+  /// Modalidad del acuerdo vigente al cobrar (null = sin acuerdo).
+  modalidad            String?
+  porcentajeComision   Int      @default(0) @map("porcentaje_comision")
+  baseComisionCentavos Int      @default(0) @map("base_comision_centavos")
+  comisionCentavos     Int      @default(0) @map("comision_centavos")
+  registradoPorId      String?  @map("registrado_por_id") @db.Uuid
+  creadoEn             DateTime @default(now()) @map("creado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  reserva  Reserva  @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+  barbero  Barbero  @relation(fields: [barberoId], references: [id])
+  caja     Caja?    @relation(fields: [cajaId], references: [id])
+
+  @@index([barberiaId, creadoEn])
+  @@index([barberoId, creadoEn])
+  @@map("cobros")
+}
+
+/// Caja de efectivo de un turno. Solo una abierta por barbería (índice parcial en la migración).
+model Caja {
+  id               String    @id @default(uuid()) @db.Uuid
+  barberiaId       String    @map("barberia_id") @db.Uuid
+  inicialCentavos  Int       @map("inicial_centavos")
+  abiertaEn        DateTime  @default(now()) @map("abierta_en")
+  abiertaPorId     String?   @map("abierta_por_id") @db.Uuid
+  cerradaEn        DateTime? @map("cerrada_en")
+  cerradaPorId     String?   @map("cerrada_por_id") @db.Uuid
+  esperadoCentavos Int?      @map("esperado_centavos")
+  contadoCentavos  Int?      @map("contado_centavos")
+
+  barberia Barberia     @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  cobros   Cobro[]
+  salidas  SalidaCaja[]
+
+  @@index([barberiaId, abiertaEn])
+  @@map("cajas")
+}
+
+/// Efectivo que sale de la caja: adelanto a un barbero, insumos u otro gasto.
+model SalidaCaja {
+  id              String   @id @default(uuid()) @db.Uuid
+  cajaId          String   @map("caja_id") @db.Uuid
+  /// adelanto | insumos | otro
+  motivo          String
+  /// Solo en adelantos: se descuenta en su liquidación.
+  barberoId       String?  @map("barbero_id") @db.Uuid
+  montoCentavos   Int      @map("monto_centavos")
+  nota            String?
+  registradoPorId String?  @map("registrado_por_id") @db.Uuid
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  caja    Caja     @relation(fields: [cajaId], references: [id], onDelete: Cascade)
+  barbero Barbero? @relation(fields: [barberoId], references: [id])
+
+  @@index([cajaId])
+  @@map("salidas_caja")
 }
 
 // ─── Mensajería WhatsApp ─────────────────────────────────────────────

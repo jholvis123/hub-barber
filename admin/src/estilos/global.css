@@ -67,6 +67,13 @@
     text-transform: var(--caja-titulo);
     letter-spacing: var(--espaciado-titulo);
   }
+  /* Montos con la letra de títulos, sin pasar a mayúsculas ("Bs 115", no "BS 115"). */
+  .font-cifra {
+    font-family: var(--font-editorial);
+    font-weight: var(--peso-editorial);
+    letter-spacing: var(--espaciado-titulo);
+    font-variant-numeric: tabular-nums;
+  }
 
   /* Disposición de escritorio (superadmin): barra lateral desde lg, pestañas abajo en el celular. */
   .panel-marco {
@@ -129,5 +136,18 @@
   .panel-destacado {
     background: linear-gradient(140deg, var(--color-acento) 0%, color-mix(in srgb, var(--color-acento) 68%, #000) 100%);
     color: var(--color-sobre-acento);
+  }
+}
+
+/* La hoja de los paneles móviles sube desde abajo. */
+@media (prefers-reduced-motion: no-preference) and (max-width: 639px) {
+  .dialogo-hoja[open] {
+    animation: subir-hoja 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes subir-hoja {
+  from {
+    transform: translateY(2.5rem);
+    opacity: 0;
   }
 }

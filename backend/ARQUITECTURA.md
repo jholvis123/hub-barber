@@ -64,6 +64,8 @@ Por ejemplo, la entrada HTTP de reservas vive en `api/http/reservas/`, el caso
 | `sesiones`       | Administradores del panel: inicio de sesión, sesiones, roles, contraseñas |
 | `auditoria`      | Consulta de la bitácora de cambios del panel |
 | `tarjetas`       | Imagen PNG de la cita; una plantilla por tema (`infrastructure/tarjetas/plantillas/`) |
+| `pagos`          | Acuerdo de pago de cada barbero (sueldo, % fijo, % por servicio, mixta), cálculo de comisión y periodos |
+| `caja`           | Cerrar cita con cobro (quién atendió, descuento, efectivo o QR) y caja de efectivo del día (salidas, cierre) |
 
 ### Cómo se hablan los módulos
 
@@ -162,6 +164,10 @@ Cada tema tiene la misma forma:
 | GET / PUT | `/barberias/:id/reglas` | Reglas de la barbería (leer: dueño, cajero y superadmin; guardar: solo SUPERADMIN) |
 | GET / POST | `/usuarios?barberiaId=&rol=` | Cuentas del equipo de todas las barberías; crear dueño, cajero o barbero (solo SUPERADMIN) |
 | PATCH | `/usuarios/:usuarioId` | `{activo}`: quitar el acceso cierra sus sesiones (solo SUPERADMIN) |
+| POST | `/barberias/:id/reservas/:reservaId/cobro` | Cerrar la cita: `{barberoId, metodo, descuentoCentavos, descuentoPor}` (dueño y cajero, según permisos) |
+| GET | `/barberias/:id/caja` | Caja abierta (o la última cerrada), movimientos y citas atendidas sin cobrar |
+| POST | `/barberias/:id/caja/abrir` · `/salidas` · `/cerrar` · `/reabrir` | Abrir con cambio, sacar efectivo (adelanto, insumos, otro), cerrar contando, volver a abrir |
+| GET / PUT | `/barberias/:id/barberos/:barberoId/acuerdo` | Acuerdo de pago (dueño con permiso `cambiarAcuerdos` y superadmin) |
 | GET | `/mi-barberia` | Nombre, tema y color de la barbería de la sesión (para pintar el panel) |
 
 ### Web del panel (`admin/`)
@@ -174,7 +180,19 @@ o en un subdominio con `URL_PANEL_ADMIN` configurado.
 (Hoy, Agenda, Equipo, Servicios, Clientes, Ajustes). Reutiliza las pantallas del superadmin. El superadmin crea el acceso
 en la pestaña Datos de cada barbería.
 
-**Panel del cajero (`/caja`):** igual que el del dueño, con Hoy, Agenda y Mi cuenta.
+**Panel del cajero (`/caja`):** igual que el del dueño, con Hoy, Caja (`/caja/efectivo`), Agenda y Mi cuenta. El dueño tiene la caja en `/mi/caja`.
+
+**Cobros y caja:**
+- Cerrar una cita es un solo paso (`CerrarCita`): si seguía vigente se marca atendida y se guarda el cobro en la misma transacción.
+  Si ya estaba atendida sin cobrar, aparece en "Por cobrar" y solo se registra el cobro.
+- La comisión se calcula al cobrar con el acuerdo vigente del barbero que atendió y la base de las reglas
+  (lo cobrado, el precio normal o según quién dio el descuento), y queda congelada en `cobros`.
+- Los acuerdos nunca se editan: cada cambio agrega una fila. Si las reglas no permiten cambios a mitad de periodo,
+  el nuevo empieza con el próximo periodo (lunes, día 1 o 16, o día 1 del mes).
+- Solo una caja abierta por barbería (índice parcial). Debe haber = cambio inicial + efectivo − salidas; el QR no se cuenta.
+  Al cerrar se guarda lo esperado y lo contado, y se encola `caja-cerrada`: el dueño recibe el resumen por WhatsApp
+  (texto dentro de las 24 h; fuera, la plantilla `WHATSAPP_PLANTILLA_CIERRE_CAJA` si está configurada).
+- Los adelantos se guardan con el barbero para descontarlos en la liquidación (fase 3).
 
 **Colores:** el superadmin usa un panel blanco y negro, adaptado a escritorio, tablet y celular. Los paneles del dueño,
 cajero y barbero son oscuros, pensados para el celular, y toman el color de la web de su barbería (`marca.colorPrimario`).
@@ -190,7 +208,7 @@ admin/src/
 │   ├── consultas/# hooks de react-query, incluida la sesión
 │   └── utilidades/ # horas, zona horaria, horario semanal, textos de actividad
 ├── estilos/      # tokens del superadmin (global.css) y de los paneles con marca (tema-marca.css)
-├── paginas/      # entrar, barberias, barberia (pestañas, incluida Reglas), barbero, actividad, cuenta, usuarios, dueno (Hoy y Ajustes)
+├── paginas/      # entrar, barberias, barberia (pestañas, incluida Reglas), barbero (con su acuerdo de pago), caja, actividad, cuenta, usuarios, dueno (Hoy y Ajustes)
 └── ui/           # componentes genéricos y avisos
 ```
 

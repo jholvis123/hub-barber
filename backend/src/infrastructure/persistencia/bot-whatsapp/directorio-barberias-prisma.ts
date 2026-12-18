@@ -48,6 +48,11 @@ export class DirectorioBarberiasPrisma implements DirectorioBarberias {
     return contactos;
   }
 
+  async telefonoDueno(barberiaId: string): Promise<string | null> {
+    const fila = await this.db.barberia.findUnique({ where: { id: barberiaId }, select: { whatsappDueno: true } });
+    return fila?.whatsappDueno ?? null;
+  }
+
   async esDelEquipo(barberiaId: string, telefono: string): Promise<boolean> {
     const [dueno, barberos] = await Promise.all([
       this.db.barberia.count({ where: { id: barberiaId, whatsappDueno: telefono } }),

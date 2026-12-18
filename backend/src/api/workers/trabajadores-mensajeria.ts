@@ -10,6 +10,8 @@ import {
   type DatosTareaRecordatorio,
   type DatosTareaReservaCreada,
 } from "../../application/compartido/mensajeria/tareas-reserva.js";
+import { TAREA_CIERRE_CAJA, type DatosTareaCierreCaja } from "../../application/compartido/mensajeria/tareas-caja.js";
+import type { AvisarCierreCaja } from "../../application/bot-whatsapp/casos/avisar-cierre-caja.js";
 import type { AvisarCancelacionBarberia } from "../../application/bot-whatsapp/casos/avisar-cancelacion-barberia.js";
 import type { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-equipo.js";
 import type { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
@@ -24,6 +26,7 @@ export async function registrarTrabajadoresMensajeria(
     recordar: EnviarRecordatorio;
     avisarCancelacion: AvisarCancelacionBarberia;
     avisarEquipo: AvisarEquipo;
+    avisarCierreCaja: AvisarCierreCaja;
   },
   logger: Logger,
 ): Promise<void> {
@@ -43,5 +46,8 @@ export async function registrarTrabajadoresMensajeria(
   });
   await cola.procesar<DatosTareaAvisoEquipo>(TAREA_AVISO_EQUIPO, async (datos) => {
     registrar(TAREA_AVISO_EQUIPO, datos, await casos.avisarEquipo.ejecutar(datos));
+  });
+  await cola.procesar<DatosTareaCierreCaja>(TAREA_CIERRE_CAJA, async (datos) => {
+    registrar(TAREA_CIERRE_CAJA, datos, await casos.avisarCierreCaja.ejecutar(datos));
   });
 }

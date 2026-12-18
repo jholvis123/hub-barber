@@ -8,6 +8,8 @@ import type { BaseDatos } from "../../infrastructure/persistencia/prisma.js";
 import type { Entorno } from "../../infrastructure/configuracion/entorno.js";
 import { AlmacenArchivosDisco } from "../../infrastructure/archivos/almacen-archivos-disco.js";
 import { CARPETA_ARCHIVOS_PUBLICOS } from "../../infrastructure/archivos/carpetas.js";
+import { CajaAdminControlador } from "../http/caja/caja-admin.controlador.js";
+import { registrarRutasCajaAdmin } from "../http/caja/caja-admin.rutas.js";
 import { RegistroAuditoriaPrisma } from "../../infrastructure/persistencia/auditoria/registro-auditoria-prisma.js";
 import { GeneradorUuid } from "../../infrastructure/sistema/generador-uuid.js";
 import { registrarArchivosPublicos } from "../http/compartido/archivos-publicos.js";
@@ -140,6 +142,18 @@ import { ConsultarAgendaBarbero } from "../../application/reservas/casos/consult
 import { registrarRutasAccesoBarbero } from "../http/sesiones/acceso-barbero.rutas.js";
 import { registrarRutaAgendaBarbero } from "../http/reservas/agenda-barbero.rutas.js";
 
+import { AdministrarAcuerdos } from "../../application/pagos/casos/administrar-acuerdos.js";
+import { RepositorioAcuerdosPrisma } from "../../infrastructure/persistencia/pagos/repositorio-acuerdos-prisma.js";
+import { AcuerdoAdminControlador } from "../http/pagos/acuerdo-admin.controlador.js";
+import { registrarRutasAcuerdoAdmin } from "../http/pagos/acuerdo-admin.rutas.js";
+import { AdministrarCaja } from "../../application/caja/casos/administrar-caja.js";
+import { CerrarCita } from "../../application/caja/casos/cerrar-cita.js";
+import { RepositorioCajaPrisma } from "../../infrastructure/persistencia/caja/repositorio-caja-prisma.js";
+import { RepositorioCobrosPrisma } from "../../infrastructure/persistencia/caja/repositorio-cobros-prisma.js";
+import { NotificadorCajaCola } from "../../infrastructure/mensajeria/notificador-caja-cola.js";
+import { AvisarCierreCaja } from "../../application/bot-whatsapp/casos/avisar-cierre-caja.js";
+import { ResumenesCajaAdaptador } from "../../infrastructure/mensajeria/whatsapp/resumenes-caja-adaptador.js";
+
 export interface Infraestructura {
   db: BaseDatos;
   cola: ColaTareas;
@@ -212,6 +226,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       recordatorio: entorno.WHATSAPP_PLANTILLA_RECORDATORIO || null,
       cancelacion: entorno.WHATSAPP_PLANTILLA_CANCELACION || null,
       equipo: entorno.WHATSAPP_PLANTILLA_EQUIPO || null,
+      cierreCaja: entorno.WHATSAPP_PLANTILLA_CIERRE_CAJA || null,
     },
   };
   const directorio = new DirectorioBarberiasPrisma(db);
@@ -231,6 +246,35 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
       verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : null,
     },
+  );
+
+  // ── pagos y caja ── (antes que los trabajadores: el aviso de cierre lee la caja)
+  const auditoria = new RegistroAuditoriaPrisma(db, logger);
+  const reglas = new AdministrarReglas({ repositorio: new RepositorioReglasBarberiaPrisma(db), auditoria });
+  const repositorioAcuerdos = new RepositorioAcuerdosPrisma(db);
+  const repositorioCaja = new RepositorioCajaPrisma(db);
+  const repositorioCobros = new RepositorioCobrosPrisma(db);
+  const administrarCaja = new AdministrarCaja({
+    caja: repositorioCaja,
+    cobros: repositorioCobros,
+    notificador: new NotificadorCajaCola(cola, logger),
+    auditoria,
+    reloj,
+  });
+  const cajaAdminControlador = new CajaAdminControlador({
+    caja: administrarCaja,
+    cerrarCita: new CerrarCita({
+      reservas: repositorioReservas,
+      cobros: repositorioCobros,
+      caja: repositorioCaja,
+      acuerdos: repositorioAcuerdos,
+      reglas,
+      auditoria,
+      reloj,
+    }),
+  });
+  const acuerdoAdminControlador = new AcuerdoAdminControlador(
+    new AdministrarAcuerdos({ repositorio: repositorioAcuerdos, reglas, auditoria, reloj }),
   );
 
   await registrarTrabajadoresMensajeria(
@@ -257,12 +301,19 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         config: configMensajeria,
       }),
       avisarEquipo: new AvisarEquipo({ directorio, reservas: reservasCliente, registro: registroMensajes, enviador, reloj, config: configMensajeria }),
+      avisarCierreCaja: new AvisarCierreCaja({
+        directorio,
+        resumenes: new ResumenesCajaAdaptador(administrarCaja),
+        registro: registroMensajes,
+        enviador,
+        reloj,
+        config: configMensajeria,
+      }),
     },
     logger,
   );
 
   // ── panel de administración ──
-  const auditoria = new RegistroAuditoriaPrisma(db, logger);
   const administradores = new RepositorioAdministradoresPrisma(db);
   const sesiones = new RepositorioSesionesPrisma(db);
   const hasheador = new HasheadorScrypt();
@@ -289,7 +340,6 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const usuarioAdminControlador = new UsuarioAdminControlador(
     new AdministrarUsuarios({ administradores, crear: crearAdministrador, accesoBarbero, auditoria }),
   );
-  const reglas = new AdministrarReglas({ repositorio: new RepositorioReglasBarberiaPrisma(db), auditoria });
   const reglasAdminControlador = new ReglasAdminControlador(reglas);
   const duenoAdminControlador = new DuenoAdminControlador(
     new AdministrarDuenos({ administradores, sesiones, crear: crearAdministrador, auditoria }),
@@ -369,6 +419,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutaLeerReglas(equipo, reglasAdminControlador);
               registrarRutasAgendaAdmin(equipo, agendaAdminControlador);
               registrarRutaListarBarberos(equipo, barberoAdminControlador);
+              registrarRutasCajaAdmin(equipo, cajaAdminControlador);
             });
 
             // SUPERADMIN o el dueño de esa barbería.
@@ -381,6 +432,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                registrarRutasAccesoBarbero(barberia, accesoBarbero);
               registrarRutasHorarioAdmin(barberia, horarioAdminControlador);
               registrarRutasClienteAdmin(barberia, clienteAdminControlador);
+              registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
             });
           });
         },

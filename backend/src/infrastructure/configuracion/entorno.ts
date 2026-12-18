@@ -30,6 +30,7 @@ const esquemaEntorno = z
     WHATSAPP_PLANTILLA_CANCELACION: z.string().optional().default(""),
     /** Aviso al barbero y al dueño de cada cita nueva, confirmada o cancelada (4 variables). */
     WHATSAPP_PLANTILLA_EQUIPO: z.string().optional().default(""),
+    WHATSAPP_PLANTILLA_CIERRE_CAJA: z.string().optional().default(""),
     WHATSAPP_IDIOMA_PLANTILLAS: z.string().default("es"),
     RECORDATORIO_HORAS_ANTES: z.coerce.number().min(0).max(48).default(2),
     /** Permite producción con WhatsApp simulado (solo pruebas). */
