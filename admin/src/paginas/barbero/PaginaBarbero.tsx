@@ -1,5 +1,6 @@
 import { useParams } from "react-router";
 import { useBarbero } from "../../core/consultas/barberos";
+import { useRutaBarberia } from "../../core/utilidades/ruta-barberia";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Foto } from "../../ui/componentes/Foto";
@@ -15,6 +16,7 @@ import { SeccionServicios } from "./SeccionServicios";
 export function PaginaBarbero() {
   const barberia = useBarberiaActual();
   const { barberoId = "" } = useParams();
+  const raiz = useRutaBarberia(barberia.id);
   const { data: barbero, isPending, error, refetch } = useBarbero(barberia.id, barberoId);
 
   if (isPending) return <Cargando />;
@@ -23,7 +25,7 @@ export function PaginaBarbero() {
   return (
     <>
       <Encabezado
-        volver={{ a: `/barberias/${barberia.id}/barberos`, texto: "Barberos" }}
+        volver={{ a: `${raiz}/barberos`, texto: "Barberos" }}
         titulo={
           <span className="flex items-center gap-3">
             <Foto url={barbero.fotoUrl} nombre={barbero.nombre} tamano={40} />

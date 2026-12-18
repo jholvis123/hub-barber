@@ -40,7 +40,7 @@ export function PaginaCuenta() {
   );
 }
 
-function CambiarContrasena() {
+export function CambiarContrasena() {
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [repetida, setRepetida] = useState("");

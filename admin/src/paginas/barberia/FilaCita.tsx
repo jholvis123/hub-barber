@@ -1,0 +1,88 @@
+import type { AccionCita, CitaAgenda } from "@bar/shared";
+import { useCambiarEstadoCita } from "../../core/consultas/agenda";
+import { accionesPosibles, enlaceWhatsapp, ESTADOS_CITA, TEXTO_ACCION } from "../../core/utilidades/citas";
+import { instanteALocal } from "../../core/utilidades/zona-horaria";
+import { avisar, avisarError } from "../../ui/avisos/avisos";
+import { Boton } from "../../ui/componentes/Boton";
+import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
+import { Insignia } from "../../ui/componentes/Insignia";
+
+/** Una cita con sus acciones; en móvil se apila. */
+export function FilaCita({ barberiaId, cita: c, zona }: { barberiaId: string; cita: CitaAgenda; zona: string }) {
+  const cambiar = useCambiarEstadoCita(barberiaId);
+  const hora = (iso: string) => instanteALocal(iso, zona).slice(11);
+  const estado = ESTADOS_CITA[c.estado];
+  const acciones = accionesPosibles(c, new Date());
+  const nombre = c.cliente.nombre ?? "Cliente sin nombre";
+  const ejecutar = (accion: AccionCita) =>
+    cambiar.mutateAsync({ reservaId: c.id, accion }).then(
+      () => avisar(`${nombre}: ${TEXTO_ACCION[accion].toLowerCase()}`),
+      avisarError,
+    );
+  const apagada = c.estado === "CANCELADA";
+
+  return (
+    <li className={`flex gap-3 border-b border-linea px-4 py-3 last:border-0 sm:gap-4 sm:px-5 ${apagada ? "bg-papel/60 text-tinta-tenue" : ""}`}>
+      <span className="w-14 shrink-0 text-sm font-semibold tabular-nums sm:w-24">
+        {hora(c.inicio)}
+        <span className="block text-xs font-normal text-tinta-tenue">a {hora(c.fin)}</span>
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
+        <div className="min-w-0 sm:min-w-40 sm:flex-1">
+          <p className={`truncate font-semibold ${apagada ? "line-through" : ""}`}>{nombre}</p>
+          <a href={enlaceWhatsapp(c.cliente.telefono)} target="_blank" rel="noreferrer" className="text-xs text-tinta-tenue hover:text-acento">
+            {c.cliente.telefono} · WhatsApp ↗
+          </a>
+        </div>
+        <div className="text-sm sm:min-w-36 sm:flex-1">
+          {c.servicio.nombre}
+          <span className="block text-xs text-tinta-tenue">con {c.barbero.nombre}</span>
+        </div>
+        <div className="flex items-center gap-3 sm:contents">
+          <span className="text-sm tabular-nums sm:w-20 sm:text-right">{c.precioTexto}</span>
+          <span className="sm:w-28">
+            <Insignia tono={estado.tono}>{estado.texto}</Insignia>
+          </span>
+        </div>
+        {acciones.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 sm:w-44 sm:justify-end">
+            {acciones.map((accion) =>
+              accion === "cancelar" ? (
+                <ConfirmarAccion
+                  key={accion}
+                  titulo="Cancelar cita"
+                  mensaje={
+                    <>
+                      Se liberará el horario de {c.barbero.nombre} a las {hora(c.inicio)}.{" "}
+                      Le avisaremos por WhatsApp con un enlace para elegir otra hora. <span className="text-tinta-tenue">Si no escribió a la barbería en las últimas 24 h, WhatsApp no deja enviarle el aviso: escríbele tú.</span>
+                    </>
+                  }
+                  textoConfirmar="Cancelar cita"
+                  peligro
+                  alConfirmar={() => ejecutar("cancelar")}
+                >
+                  {(abrir) => (
+                    <Boton pequeno variante="fantasma" onClick={abrir} disabled={cambiar.isPending}>
+                      Cancelar
+                    </Boton>
+                  )}
+                </ConfirmarAccion>
+              ) : (
+                <Boton
+                  key={accion}
+                  pequeno
+                  variante={accion === "no-asistio" ? "peligro" : accion === "completar" ? "primario" : "secundario"}
+                  onClick={() => void ejecutar(accion)}
+                  cargando={cambiar.isPending && cambiar.variables?.accion === accion}
+                  disabled={cambiar.isPending}
+                >
+                  {TEXTO_ACCION[accion]}
+                </Boton>
+              ),
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}

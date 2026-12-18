@@ -32,6 +32,16 @@ export function requerirRol(roles: readonly Rol[]) {
   };
 }
 
+/** Un dueño solo entra a las rutas de su propia barbería. */
+export async function requerirBarberiaPropia(peticion: FastifyRequest) {
+  const { rol, barberiaId } = sesionDe(peticion).administrador;
+  if (rol === "SUPERADMIN") return;
+  const pedida = (peticion.params as { barberiaId?: string } | undefined)?.barberiaId;
+  if (!barberiaId || pedida !== barberiaId) throw new ErrorNoAutorizado("No tienes permiso para esta barbería");
+}
+
+export const esDueno = (peticion: FastifyRequest) => sesionDe(peticion).administrador.rol === "DUENO";
+
 /** Las peticiones que cambian datos deben traer la cabecera del panel. */
 export async function exigirCabeceraPanel(peticion: FastifyRequest) {
   if (peticion.method === "GET" || peticion.method === "HEAD" || peticion.method === "OPTIONS") return;

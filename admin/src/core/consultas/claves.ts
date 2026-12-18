@@ -8,5 +8,6 @@ export const claves = {
   barbero: (barberiaId: string, barberoId: string) => ["barberias", barberiaId, "barberos", barberoId] as const,
   horario: (barberiaId: string, barberoId: string) => ["barberias", barberiaId, "barberos", barberoId, "horario"] as const,
   bloqueos: (barberiaId: string, barberoId: string) => ["barberias", barberiaId, "barberos", barberoId, "bloqueos"] as const,
+  duenos: (barberiaId: string) => ["barberias", barberiaId, "duenos"] as const,
   actividad: (barberiaId?: string) => ["actividad", barberiaId ?? "todas"] as const,
 };

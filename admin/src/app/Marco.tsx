@@ -33,6 +33,7 @@ export function Marco() {
   if (sesion.isPending) return <div className="p-10"><Cargando /></div>;
   if (sesion.isError) return <div className="p-10"><ErrorCarga error={sesion.error} alReintentar={() => void sesion.refetch()} /></div>;
   if (!sesion.data) return <Navigate to="/entrar" replace state={{ desde: ubicacion.pathname }} />;
+  if (sesion.data.rol === "DUENO") return <Navigate to="/mi" replace />;
 
   const admin = sesion.data;
   return (

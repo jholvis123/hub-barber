@@ -42,7 +42,7 @@ export class CrearAdministrador {
       barberiaId: datos.rol === "DUENO" ? (datos.barberiaId ?? null) : null,
       hashContrasena: await hasheador.hashear(datos.contrasena),
     });
-    await auditoria.registrar(actor, { accion: "administrador.crear", entidad: "administrador", entidadId: creado.id, detalles: { correo, rol: datos.rol } });
+    await auditoria.registrar(actor, { accion: "administrador.crear", entidad: "administrador", entidadId: creado.id, barberiaId: creado.barberiaId, detalles: { correo, rol: datos.rol } });
     return creado;
   }
 }

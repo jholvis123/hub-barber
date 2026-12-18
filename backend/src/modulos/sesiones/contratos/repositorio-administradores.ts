@@ -14,10 +14,20 @@ export interface NuevoAdministrador {
   barberiaId: string | null;
 }
 
+export interface DuenoResumen {
+  id: string;
+  correo: string;
+  nombre: string;
+  activo: boolean;
+  ultimoIngresoEn: Date | null;
+}
+
 export interface RepositorioAdministradores {
   buscarPorCorreo(correo: string): Promise<AdministradorGuardado | null>;
   buscarPorId(id: string): Promise<AdministradorGuardado | null>;
   crear(datos: NuevoAdministrador): Promise<AdministradorAutenticado>;
   cambiarHash(id: string, hashContrasena: string): Promise<void>;
   registrarIngreso(id: string, momento: Date): Promise<void>;
+  listarDuenos(barberiaId: string): Promise<DuenoResumen[]>;
+  cambiarActivo(id: string, activo: boolean): Promise<void>;
 }

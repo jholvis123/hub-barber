@@ -10,6 +10,25 @@ export interface AdministradorSesion {
   barberiaId: string | null;
 }
 
+/** Cuenta de dueño de una barbería. */
+export interface DuenoAdmin {
+  id: string;
+  correo: string;
+  nombre: string;
+  activo: boolean;
+  ultimoIngresoEn: string | null;
+}
+
+export interface DatosDuenoAdmin {
+  correo: string;
+  nombre: string;
+  /** Contraseña inicial; el dueño la cambia en Ajustes. */
+  contrasena: string;
+}
+
+/** Lo que el dueño puede cambiar de su barbería. */
+export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "marca" | "pedirServicio" | "whatsappDueno">;
+
 /** Colores y texto de marca que edita el panel. */
 export interface MarcaAdmin {
   colorPrimario?: string;

@@ -1,8 +1,8 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { esquemaParamsBarberiaAdmin } from "../../../compartido/http/admin.esquemas.js";
-import { actorDe } from "../../sesiones/entrada/requerir-administrador.js";
+import { actorDe, esDueno } from "../../sesiones/entrada/requerir-administrador.js";
 import type { AdministrarBarberias } from "../casos/administrar-barberias.js";
-import { esquemaCambiosBarberia, esquemaNuevaBarberia } from "./barberia-admin.esquemas.js";
+import { esquemaCambiosBarberia, esquemaCambiosBarberiaDueno, esquemaNuevaBarberia } from "./barberia-admin.esquemas.js";
 
 export class BarberiaAdminControlador {
   constructor(private readonly casos: AdministrarBarberias) {}
@@ -20,6 +20,7 @@ export class BarberiaAdminControlador {
 
   actualizar = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
-    return r.send(await this.casos.actualizar(actorDe(p), barberiaId, esquemaCambiosBarberia.parse(p.body)));
+    const cambios = (esDueno(p) ? esquemaCambiosBarberiaDueno : esquemaCambiosBarberia).parse(p.body);
+    return r.send(await this.casos.actualizar(actorDe(p), barberiaId, cambios));
   };
 }

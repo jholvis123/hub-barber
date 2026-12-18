@@ -23,7 +23,7 @@ export function PaginaEntrar() {
     <div className="flex min-h-screen items-center justify-center bg-lateral px-4">
       <form onSubmit={enviar} className="w-full max-w-sm rounded-2xl bg-tarjeta p-8 shadow-2xl">
         <p className="text-[11px] font-semibold tracking-[0.2em] text-tinta-tenue uppercase">Panel</p>
-        <h1 className="mb-6 text-2xl font-semibold tracking-tight">Administración de barberías</h1>
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight">Entra a tu panel</h1>
         <div className="flex flex-col gap-4">
           <Campo etiqueta="Correo" type="email" autoComplete="username" required autoFocus value={correo} onChange={(e) => setCorreo(e.target.value)} />
           <Campo

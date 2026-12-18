@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "../../../src/compartido/contratos/actor.js";
 import type { EventoAuditoria, RegistroAuditoria } from "../../../src/compartido/contratos/registro-auditoria.js";
 import { ErrorDemasiadosIntentos, ErrorNoAutenticado, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { esquemaCambiosBarberiaDueno } from "../../../src/modulos/barberias/entrada/barberia-admin.esquemas.js";
+import { AdministrarDuenos } from "../../../src/modulos/sesiones/casos/administrar-duenos.js";
 import { CambiarContrasena } from "../../../src/modulos/sesiones/casos/cambiar-contrasena.js";
 import { CrearAdministrador } from "../../../src/modulos/sesiones/casos/crear-administrador.js";
 import { IniciarSesion } from "../../../src/modulos/sesiones/casos/iniciar-sesion.js";
@@ -36,6 +38,11 @@ function memoria() {
     },
     cambiarHash: async (id, h) => void (admins.get(id)!.hashContrasena = h),
     registrarIngreso: async () => {},
+    listarDuenos: async (barberiaId) =>
+      [...admins.values()]
+        .filter((a) => a.rol === "DUENO" && a.barberiaId === barberiaId)
+        .map((a) => ({ id: a.id, correo: a.correo, nombre: a.nombre, activo: a.activo, ultimoIngresoEn: null })),
+    cambiarActivo: async (id, activo) => void (admins.get(id)!.activo = activo),
   };
   const sesiones: RepositorioSesiones = {
     crear: async (d) => {
@@ -188,5 +195,32 @@ describe("crear administrador", () => {
     await expect(crear.ejecutar(null, { ...base, contrasena: "ana-y-su-barberia" })).rejects.toThrow(/correo/);
     await crear.ejecutar(null, base);
     await expect(crear.ejecutar(null, { ...base, correo: "ANA@bar.bo" })).rejects.toThrow(/Ya existe/);
+  });
+});
+
+describe("cuentas de dueño", () => {
+  const actor = { administradorId: "super", ip: null };
+
+  it("se crean atadas a su barbería y al desactivarlas se cierran sus sesiones", async () => {
+    const m = memoria();
+    const crear = new CrearAdministrador({ administradores: m.administradores, hasheador, auditoria: m.auditoria });
+    const duenos = new AdministrarDuenos({ administradores: m.administradores, sesiones: m.sesiones, crear, auditoria: m.auditoria });
+    const dueno = await duenos.crear(actor, "barberia-1", { correo: "dueno@bar.bo", nombre: "Dueño", contrasena: CONTRASENA });
+    expect(m.admins.get(dueno.id)).toMatchObject({ rol: "DUENO", barberiaId: "barberia-1" });
+    expect(await duenos.listar("barberia-1")).toHaveLength(1);
+    expect(await duenos.listar("barberia-2")).toHaveLength(0);
+
+    await m.sesiones.crear({ administradorId: dueno.id, hashToken: "h", expiraEn: new Date(), caducaEn: new Date(), ip: null, agente: null });
+    await expect(duenos.cambiarActivo(actor, "barberia-2", dueno.id, false)).rejects.toThrow(/no existe/);
+    await duenos.cambiarActivo(actor, "barberia-1", dueno.id, false);
+    expect(m.admins.get(dueno.id)!.activo).toBe(false);
+    expect(m.sesionesMap.size).toBe(0);
+  });
+
+  it("el dueño no puede cambiar slug, tema, WhatsApp de Meta ni el estado", () => {
+    expect(esquemaCambiosBarberiaDueno.safeParse({ nombre: "Nuevo nombre", whatsappDueno: "+59171234567" }).success).toBe(true);
+    for (const campo of [{ slug: "otra" }, { temaId: "editorial" }, { whatsappPhoneNumberId: "1" }, { activa: false }, { zonaHoraria: "UTC" }]) {
+      expect(esquemaCambiosBarberiaDueno.safeParse(campo).success).toBe(false);
+    }
   });
 });

@@ -115,7 +115,7 @@ Cada tema tiene la misma forma:
   la base guarda solo su hash. Vence tras 12 h sin uso y a los 7 días como máximo. Se puede cerrar en todos los equipos.
 - **Contraseñas:** scrypt con sal; mínimo 12 caracteres. 5 fallos seguidos bloquean 15 min (por cuenta y por IP).
 - **CSRF:** toda petición que cambia datos debe traer la cabecera `X-Panel: 1`.
-- **Roles:** `SUPERADMIN` (todo) y `DUENO` (reservado para que cada barbería gestione lo suyo más adelante).
+- **Roles:** `SUPERADMIN` (todo) y `DUENO` (solo su barbería: agenda, equipo, servicios, clientes y algunos datos; no cambia enlace, tema, zona, número de Meta ni el estado). El gancho `requerirBarberiaPropia` lo aplica en todas las rutas `/barberias/:barberiaId/...`.
 - **Auditoría:** cada cambio queda en la tabla `auditoria` (quién, qué, cuándo, desde qué IP).
 - Barberos y servicios no se borran, se desactivan: las reservas pasadas los siguen nombrando.
 - El primer administrador se crea en la terminal: `pnpm --dir backend admin:crear`.
@@ -141,12 +141,18 @@ Cada tema tiene la misma forma:
 | GET | `/barberias/:id/clientes?buscar=` | Clientes con conteo de visitas, faltas y cancelaciones |
 | GET | `/barberias/:id/clientes/:clienteId` | Historial de un cliente |
 | GET | `/auditoria?barberiaId=` | Últimos cambios |
+| GET / POST | `/barberias/:id/duenos` | Accesos de dueño (solo SUPERADMIN) |
+| PATCH | `/barberias/:id/duenos/:duenoId` | `{activo}`: desactivar cierra sus sesiones |
 
 ### Web del panel (`admin/`)
 
 App aparte (Vite + React + Tailwind + react-query), puerto 5174. En desarrollo Vite reenvía `/api` y `/archivos` al backend,
 así la cookie de sesión es del mismo origen. En producción conviene servirla en el mismo dominio que la API (p. ej. `/panel`)
 o en un subdominio con `URL_PANEL_ADMIN` configurado.
+
+**Panel del dueño (`/mi`):** mismo sitio y misma sesión; pensado para el celular, con pestañas abajo
+(Hoy, Agenda, Equipo, Servicios, Clientes, Ajustes). Reutiliza las pantallas del superadmin. El superadmin crea el acceso
+en la pestaña Datos de cada barbería.
 
 ```
 admin/src/
@@ -155,7 +161,7 @@ admin/src/
 │   ├── api/      # cliente (cookie + cabecera X-Panel) y endpoints por recurso
 │   ├── consultas/# hooks de react-query, incluida la sesión
 │   └── utilidades/ # horas, zona horaria, horario semanal, textos de actividad
-├── paginas/      # entrar, barberias, barberia (pestañas), barbero, actividad, cuenta
+├── paginas/      # entrar, barberias, barberia (pestañas), barbero, actividad, cuenta, dueno (Hoy y Ajustes)
 └── ui/           # componentes genéricos y avisos
 ```
 
