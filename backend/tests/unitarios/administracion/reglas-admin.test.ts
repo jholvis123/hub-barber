@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ErrorConflicto, ErrorValidacion } from "../../../src/compartido/dominio/errores/error-dominio.js";
-import { validarOrden } from "../../../src/compartido/dominio/objetos-valor/orden.js";
-import { AdministrarBarberias } from "../../../src/modulos/barberias/aplicacion/casos-uso/admin/administrar-barberias.js";
-import type { BarberiaAdminLeida, FilaBarberia, RepositorioBarberiasAdmin } from "../../../src/modulos/barberias/aplicacion/puertos/repositorio-barberias-admin.js";
-import { validarMarca, validarSlug } from "../../../src/modulos/barberias/dominio/objetos-valor/configuracion-barberia.js";
-import { validarBloqueo } from "../../../src/modulos/horarios/dominio/objetos-valor/bloqueo.js";
-import { validarHorarioSemanal } from "../../../src/modulos/horarios/dominio/objetos-valor/horario-semanal.js";
-import { precioACentavos, validarDuracion } from "../../../src/modulos/servicios/dominio/objetos-valor/reglas-servicio.js";
+import { ErrorConflicto, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { validarOrden } from "../../../src/compartido/reglas/orden.js";
+import { AdministrarBarberias } from "../../../src/modulos/barberias/casos/administrar-barberias.js";
+import type { BarberiaAdminLeida, FilaBarberia, RepositorioBarberiasAdmin } from "../../../src/modulos/barberias/contratos/repositorio-barberias-admin.js";
+import { validarMarca, validarSlug } from "../../../src/modulos/barberias/reglas/configuracion-barberia.js";
+import { validarBloqueo } from "../../../src/modulos/horarios/reglas/bloqueo.js";
+import { validarHorarioSemanal } from "../../../src/modulos/horarios/reglas/horario-semanal.js";
+import { precioACentavos, validarDuracion } from "../../../src/modulos/servicios/reglas/reglas-servicio.js";
 
 const h = (hora: number, min = 0) => hora * 60 + min;
 

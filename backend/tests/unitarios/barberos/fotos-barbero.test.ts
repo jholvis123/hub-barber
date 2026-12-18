@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
-import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/compartido/dominio/errores/error-dominio.js";
-import { AlmacenArchivosDisco } from "../../../src/compartido/infraestructura/almacenamiento/almacen-archivos-disco.js";
-import { ActualizarFotoBarbero } from "../../../src/modulos/barberos/aplicacion/casos-uso/actualizar-foto-barbero.js";
-import type { FotosBarbero, RepositorioFotosBarbero } from "../../../src/modulos/barberos/aplicacion/puertos/repositorio-fotos-barbero.js";
-import { OptimizadorImagenesSharp } from "../../../src/modulos/barberos/infraestructura/imagenes/optimizador-imagenes-sharp.js";
+import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { AlmacenArchivosDisco } from "../../../src/compartido/infra/almacen-archivos-disco.js";
+import { ActualizarFotoBarbero } from "../../../src/modulos/barberos/casos/actualizar-foto-barbero.js";
+import type { FotosBarbero, RepositorioFotosBarbero } from "../../../src/modulos/barberos/contratos/repositorio-fotos-barbero.js";
+import { OptimizadorImagenesSharp } from "../../../src/modulos/barberos/infra/optimizador-imagenes-sharp.js";
 
 const carpeta = await mkdtemp(join(tmpdir(), "fotos-"));
 afterAll(() => rm(carpeta, { recursive: true, force: true }));

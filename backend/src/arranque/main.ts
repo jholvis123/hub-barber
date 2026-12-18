@@ -1,8 +1,8 @@
-import { ColaPgBoss } from "../compartido/infraestructura/cola/cola-pg-boss.js";
-import { crearBaseDatos } from "../compartido/infraestructura/base-datos/prisma.js";
-import { cargarEntorno } from "../compartido/infraestructura/config/entorno.js";
-import { crearLogger } from "../compartido/infraestructura/logger/logger.js";
-import { crearServidor } from "../compartido/presentacion/http/servidor.js";
+import { ColaPgBoss } from "../compartido/infra/cola-pg-boss.js";
+import { crearBaseDatos } from "../compartido/infra/base-datos/prisma.js";
+import { cargarEntorno } from "../compartido/infra/entorno.js";
+import { crearLogger } from "../compartido/infra/logger.js";
+import { crearServidor } from "../compartido/http/servidor.js";
 import { registrarModulos } from "./contenedor.js";
 
 /**

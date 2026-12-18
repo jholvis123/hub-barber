@@ -1,0 +1,113 @@
+import type { CanalWhatsapp } from "../contratos/canal-whatsapp.js";
+import type { MensajeSaliente } from "../reglas/mensaje-saliente.js";
+
+export interface ConfigWhatsappCloud {
+  /** Token de acceso permanente (usuario del sistema de Meta). */
+  token: string;
+  /** Ej. "v23.0" */
+  versionApi: string;
+  /** Solo para pruebas. */
+  urlBase?: string;
+}
+
+/** Error devuelto por la API de WhatsApp (código de Meta incluido para diagnosticar). */
+export class ErrorWhatsapp extends Error {
+  constructor(
+    readonly estadoHttp: number,
+    readonly codigoMeta: number | null,
+    mensaje: string,
+  ) {
+    super(`WhatsApp respondió ${estadoHttp}${codigoMeta ? ` (código ${codigoMeta})` : ""}: ${mensaje}`);
+    this.name = "ErrorWhatsapp";
+  }
+}
+
+/** WhatsApp Cloud API de Meta. Docs: developers.facebook.com/docs/whatsapp/cloud-api */
+export class CanalWhatsappCloud implements CanalWhatsapp {
+  private readonly base: string;
+
+  constructor(private readonly config: ConfigWhatsappCloud) {
+    this.base = `${config.urlBase ?? "https://graph.facebook.com"}/${config.versionApi}`;
+  }
+
+  async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente): Promise<{ waMessageId: string | null }> {
+    const contenido = await this.armar(phoneNumberId, mensaje);
+    const respuesta = await this.pedir<{ messages?: { id: string }[] }>(`${phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: para.replace(/^\+/, ""),
+        ...contenido,
+      }),
+    });
+    return { waMessageId: respuesta.messages?.[0]?.id ?? null };
+  }
+
+  private async armar(phoneNumberId: string, m: MensajeSaliente): Promise<Record<string, unknown>> {
+    switch (m.tipo) {
+      case "texto":
+        return { type: "text", text: { body: m.texto, preview_url: false } };
+      case "enlace":
+        return {
+          type: "interactive",
+          interactive: {
+            type: "cta_url",
+            body: { text: m.cuerpo },
+            ...(m.pie ? { footer: { text: m.pie } } : {}),
+            action: { name: "cta_url", parameters: { display_text: m.textoBoton, url: m.url } },
+          },
+        };
+      case "botones": {
+        const encabezado = m.imagen
+          ? { header: { type: "image", image: { id: await this.subirImagen(phoneNumberId, m.imagen) } } }
+          : {};
+        return {
+          type: "interactive",
+          interactive: {
+            type: "button",
+            ...encabezado,
+            body: { text: m.cuerpo },
+            ...(m.pie ? { footer: { text: m.pie } } : {}),
+            action: {
+              buttons: m.botones.map((b) => ({ type: "reply", reply: { id: b.id, title: b.titulo.slice(0, 20) } })),
+            },
+          },
+        };
+      }
+      case "plantilla":
+        return {
+          type: "template",
+          template: {
+            name: m.nombre,
+            language: { code: m.idioma },
+            components: [{ type: "body", parameters: m.parametros.map((text) => ({ type: "text", text })) }],
+          },
+        };
+    }
+  }
+
+  /** Sube la imagen a Meta y devuelve su id (así no hace falta publicarla en una URL). */
+  private async subirImagen(phoneNumberId: string, png: Uint8Array): Promise<string> {
+    const formulario = new FormData();
+    formulario.append("messaging_product", "whatsapp");
+    formulario.append("type", "image/png");
+    formulario.append("file", new Blob([new Uint8Array(png)], { type: "image/png" }), "tarjeta.png");
+    const { id } = await this.pedir<{ id: string }>(`${phoneNumberId}/media`, { method: "POST", body: formulario });
+    return id;
+  }
+
+  private async pedir<T>(ruta: string, init: RequestInit): Promise<T> {
+    const respuesta = await fetch(`${this.base}/${ruta}`, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${this.config.token}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    const cuerpo = (await respuesta.json().catch(() => ({}))) as { error?: { code?: number; message?: string } } & T;
+    if (!respuesta.ok) {
+      throw new ErrorWhatsapp(respuesta.status, cuerpo.error?.code ?? null, cuerpo.error?.message ?? respuesta.statusText);
+    }
+    return cuerpo;
+  }
+}

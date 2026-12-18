@@ -1,15 +1,15 @@
 import fastifyCookie from "@fastify/cookie";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { ErrorNoAutenticado } from "../../../src/compartido/dominio/errores/error-dominio.js";
-import { manejadorErrores } from "../../../src/compartido/presentacion/http/errores/manejador-errores.js";
-import type { ValidarSesion } from "../../../src/modulos/identidad/aplicacion/casos-uso/validar-sesion.js";
-import type { Rol } from "../../../src/modulos/identidad/dominio/objetos-valor/rol.js";
+import { ErrorNoAutenticado } from "../../../src/compartido/reglas/error-dominio.js";
+import { manejadorErrores } from "../../../src/compartido/http/manejador-errores.js";
+import type { ValidarSesion } from "../../../src/modulos/sesiones/casos/validar-sesion.js";
+import type { Rol } from "../../../src/modulos/sesiones/reglas/rol.js";
 import {
   exigirCabeceraPanel,
   requerirRol,
   requerirSesion,
-} from "../../../src/modulos/identidad/presentacion/middlewares/requerir-administrador.js";
+} from "../../../src/modulos/sesiones/entrada/requerir-administrador.js";
 
 /** Servidor mínimo con los mismos ganchos que /api/admin. Tokens válidos: "super" y "dueno". */
 async function servidor() {
