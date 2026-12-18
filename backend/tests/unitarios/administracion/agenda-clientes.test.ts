@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ErrorReglaNegocio, ErrorValidacion } from "../../../src/compartido/dominio/errores/error-dominio.js";
-import { Dinero } from "../../../src/compartido/dominio/objetos-valor/dinero.js";
-import { RangoTiempo } from "../../../src/compartido/dominio/objetos-valor/rango-tiempo.js";
-import { resumir } from "../../../src/modulos/clientes/aplicacion/casos-uso/admin/administrar-clientes.js";
-import { AdministrarAgenda } from "../../../src/modulos/reservas/aplicacion/casos-uso/admin/administrar-agenda.js";
-import type { CitaAgendaLeida } from "../../../src/modulos/reservas/aplicacion/puertos/consultas-agenda.js";
-import { Reserva } from "../../../src/modulos/reservas/dominio/entidades/reserva.js";
-import type { EstadoReserva } from "../../../src/modulos/reservas/dominio/objetos-valor/estado-reserva.js";
+import { ErrorReglaNegocio, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { Dinero } from "../../../src/compartido/reglas/dinero.js";
+import { RangoTiempo } from "../../../src/compartido/reglas/rango-tiempo.js";
+import { resumir } from "../../../src/modulos/clientes/casos/administrar-clientes.js";
+import { AdministrarAgenda } from "../../../src/modulos/reservas/casos/administrar-agenda.js";
+import type { CitaAgendaLeida } from "../../../src/modulos/reservas/contratos/consultas-agenda.js";
+import { Reserva } from "../../../src/modulos/reservas/reglas/reserva.js";
+import type { EstadoReserva } from "../../../src/modulos/reservas/reglas/estado-reserva.js";
 
 const AHORA = new Date("2026-12-14T15:00:00Z");
 const actor = { administradorId: "a1", ip: null };

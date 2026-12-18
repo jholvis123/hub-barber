@@ -1,4 +1,4 @@
-/** Valores por defecto del mercado inicial (Bolivia). Cada barbería puede sobrescribirlos. */
+/** Valores por defecto del mercado inicial (Bolivia). */
 export const MERCADO_POR_DEFECTO = {
   pais: "BO",
   moneda: "BOB",

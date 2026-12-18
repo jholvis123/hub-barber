@@ -1,6 +1,6 @@
 import type { AccionCita } from "@bar/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { agendaApi, clientesApi } from "../api/endpoints/agenda";
+import { agendaApi, clientesApi } from "../api/agenda";
 
 export const useAgenda = (barberiaId: string, filtro: { desde: string; hasta: string; barberoId?: string }) =>
   useQuery({

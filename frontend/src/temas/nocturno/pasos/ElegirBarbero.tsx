@@ -1,24 +1,20 @@
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useState } from "react";
-import { usePrecargarFotos } from "../../../core/barberia/hooks/use-precargar-fotos";
+import { usePrecargarFotos } from "../../../core/barberia/use-precargar-fotos";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
 import { useMovimientoReducido } from "../../../motion/hooks/use-movimiento-reducido";
-import { mayusculas } from "../../../core/utilidades/texto/texto";
+import { mayusculas } from "../../../core/utilidades/texto";
 import { PantallaCompleta } from "../../../motion/efectos/PantallaCompleta";
-import { TextoPorLetras } from "../../../motion/primitivas/TextoPorLetras";
+import { TextoPorLetras } from "../../../motion/efectos/TextoPorLetras";
 import { Avatar } from "../../../ui/componentes/Avatar";
 import { Boton } from "../../../ui/componentes/Boton";
-import { IconoFlecha } from "../../../ui/iconos/iconos";
+import { IconoFlecha } from "../../../ui/iconos";
 import { BarraAccion } from "../../base/componentes/BarraAccion";
 
 /** Curva ease-out suave: arranca con decisión y se posa sin rebote. */
 const EASE_SALIDA = [0.22, 1, 0.36, 1] as const;
 
-/**
- * Cambio de barbero tipo diapositiva. `d` es la dirección: 1 avanza (el nuevo entra por la derecha),
- * -1 retrocede (entra por la izquierda). El que sale se desplaza menos y se desvanece debajo,
- * así el nuevo parece entrar al escenario por encima. Solo transform y opacity.
- */
+/** Cambio de barbero tipo diapositiva. */
 const deslizar: Variants = {
   entrar: (d: number) => ({ x: `${d * 100}%`, opacity: 0, zIndex: 1 }),
   centro: { x: "0%", opacity: 1, zIndex: 1, transition: { duration: 0.6, ease: EASE_SALIDA } },

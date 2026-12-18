@@ -11,7 +11,7 @@ import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { useBarberiaActual } from "./MarcoBarberia";
 
-/** Agenda de un día en la hora de la barbería. Fecha y barbero van en la URL (?fecha=&barbero=). */
+/** Agenda de un día en la hora de la barbería. */
 export function PestanaAgenda() {
   const b = useBarberiaActual();
   const zona = b.zonaHoraria;

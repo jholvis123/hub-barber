@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
-import { useEntrar, useSesion } from "../../core/sesion/use-sesion";
+import { useEntrar, useSesion } from "../../core/consultas/use-sesion";
 import { Boton } from "../../ui/componentes/Boton";
 import { Campo } from "../../ui/componentes/Campo";
 

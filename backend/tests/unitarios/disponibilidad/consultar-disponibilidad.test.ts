@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Reloj } from "../../../src/compartido/aplicacion/puertos/reloj.js";
-import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/compartido/dominio/errores/error-dominio.js";
-import { ConsultarDisponibilidad } from "../../../src/modulos/disponibilidad/aplicacion/casos-uso/consultar-disponibilidad.js";
+import type { Reloj } from "../../../src/compartido/contratos/reloj.js";
+import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { ConsultarDisponibilidad } from "../../../src/modulos/disponibilidad/casos/consultar-disponibilidad.js";
 import type {
   ContextoDisponibilidad,
   FranjaGuardada,
   FuenteDatosDisponibilidad,
   TramoOcupado,
-} from "../../../src/modulos/disponibilidad/aplicacion/puertos/fuente-datos-disponibilidad.js";
+} from "../../../src/modulos/disponibilidad/contratos/fuente-datos-disponibilidad.js";
 
 class FuenteEnMemoria implements FuenteDatosDisponibilidad {
   consultasOcupados: { desde: Date; hasta: Date }[] = [];

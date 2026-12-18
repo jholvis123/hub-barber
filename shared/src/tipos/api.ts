@@ -1,7 +1,4 @@
-/**
- * Contrato de la API pública (lo que el backend responde y el frontend consume).
- * Si cambia una respuesta del backend, se cambia aquí y TypeScript avisa en ambos lados.
- */
+/** Contrato de la API pública (lo que el backend responde y el frontend consume). */
 
 export type PasoReserva = "barbero" | "servicio" | "hora";
 
@@ -93,7 +90,7 @@ export interface ReservaPublica {
   barbero: { id: string; nombre: string; fotoUrl: string | null };
   servicio: { id: string; nombre: string; duracionMin: number };
   cliente: { nombre: string | null };
-  /** Solo al crearla: permite confirmar o cancelar esta reserva desde la web. Guardarlo, no mostrarlo. */
+  /** Solo al crearla: permite confirmar o cancelar esta reserva desde la web. */
   tokenGestion?: string;
 }
 

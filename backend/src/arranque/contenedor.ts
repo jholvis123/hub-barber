@@ -3,122 +3,122 @@ import fastifyCookie from "@fastify/cookie";
 import fastifyMultipart from "@fastify/multipart";
 import type { FastifyInstance } from "fastify";
 import type { Logger } from "pino";
-import type { ColaTareas } from "../compartido/aplicacion/puertos/cola-tareas.js";
-import type { BaseDatos } from "../compartido/infraestructura/base-datos/prisma.js";
-import type { Entorno } from "../compartido/infraestructura/config/entorno.js";
-import { AlmacenArchivosDisco } from "../compartido/infraestructura/almacenamiento/almacen-archivos-disco.js";
-import { CARPETA_ARCHIVOS_PUBLICOS } from "../compartido/infraestructura/almacenamiento/carpetas.js";
-import { RegistroAuditoriaPrisma } from "../compartido/infraestructura/auditoria/registro-auditoria-prisma.js";
-import { GeneradorUuid } from "../compartido/infraestructura/identificadores/generador-uuid.js";
-import { registrarArchivosPublicos } from "../compartido/presentacion/http/plugins/archivos-publicos.js";
-import { RelojSistema } from "../compartido/infraestructura/reloj/reloj-sistema.js";
-import { FirmadorEnlacesJose } from "../compartido/infraestructura/seguridad/firmador-enlaces-jose.js";
+import type { ColaTareas } from "../compartido/contratos/cola-tareas.js";
+import type { BaseDatos } from "../compartido/infra/base-datos/prisma.js";
+import type { Entorno } from "../compartido/infra/entorno.js";
+import { AlmacenArchivosDisco } from "../compartido/infra/almacen-archivos-disco.js";
+import { CARPETA_ARCHIVOS_PUBLICOS } from "../compartido/infra/carpetas.js";
+import { RegistroAuditoriaPrisma } from "../compartido/infra/registro-auditoria-prisma.js";
+import { GeneradorUuid } from "../compartido/infra/generador-uuid.js";
+import { registrarArchivosPublicos } from "../compartido/http/archivos-publicos.js";
+import { RelojSistema } from "../compartido/infra/reloj-sistema.js";
+import { FirmadorEnlacesJose } from "../compartido/infra/firmador-enlaces-jose.js";
 
-import { AdministrarBarberias } from "../modulos/barberias/aplicacion/casos-uso/admin/administrar-barberias.js";
-import { RepositorioBarberiasAdminPrisma } from "../modulos/barberias/infraestructura/repositorios/repositorio-barberias-admin-prisma.js";
-import { BarberiaAdminControlador } from "../modulos/barberias/presentacion/controladores/barberia-admin.controlador.js";
-import { registrarRutasBarberiaAdmin } from "../modulos/barberias/presentacion/rutas/barberia-admin.rutas.js";
-import { ObtenerBarberiaPublica } from "../modulos/barberias/aplicacion/casos-uso/obtener-barberia-publica.js";
-import { ResolverBarberia } from "../modulos/barberias/aplicacion/casos-uso/resolver-barberia.js";
-import { ConsultasBarberiaPrisma } from "../modulos/barberias/infraestructura/repositorios/consultas-barberia-prisma.js";
-import { BarberiaControlador } from "../modulos/barberias/presentacion/controladores/barberia.controlador.js";
-import { registrarRutasBarberia } from "../modulos/barberias/presentacion/rutas/barberia.rutas.js";
+import { AdministrarBarberias } from "../modulos/barberias/casos/administrar-barberias.js";
+import { RepositorioBarberiasAdminPrisma } from "../modulos/barberias/infra/repositorio-barberias-admin-prisma.js";
+import { BarberiaAdminControlador } from "../modulos/barberias/entrada/barberia-admin.controlador.js";
+import { registrarRutasBarberiaAdmin } from "../modulos/barberias/entrada/barberia-admin.rutas.js";
+import { ObtenerBarberiaPublica } from "../modulos/barberias/casos/obtener-barberia-publica.js";
+import { ResolverBarberia } from "../modulos/barberias/casos/resolver-barberia.js";
+import { ConsultasBarberiaPrisma } from "../modulos/barberias/infra/consultas-barberia-prisma.js";
+import { BarberiaControlador } from "../modulos/barberias/entrada/barberia.controlador.js";
+import { registrarRutasBarberia } from "../modulos/barberias/entrada/barberia.rutas.js";
 
-import { ActualizarFotoBarbero } from "../modulos/barberos/aplicacion/casos-uso/actualizar-foto-barbero.js";
-import { AdministrarBarberos } from "../modulos/barberos/aplicacion/casos-uso/admin/administrar-barberos.js";
-import { EliminarFotoBarbero } from "../modulos/barberos/aplicacion/casos-uso/eliminar-foto-barbero.js";
-import { BYTES_MAX_FOTO_ORIGINAL } from "../modulos/barberos/dominio/objetos-valor/tipo-foto.js";
-import { OptimizadorImagenesSharp } from "../modulos/barberos/infraestructura/imagenes/optimizador-imagenes-sharp.js";
-import { RepositorioBarberosAdminPrisma } from "../modulos/barberos/infraestructura/repositorios/repositorio-barberos-admin-prisma.js";
-import { RepositorioFotosBarberoPrisma } from "../modulos/barberos/infraestructura/repositorios/repositorio-fotos-barbero-prisma.js";
-import { BarberoAdminControlador } from "../modulos/barberos/presentacion/controladores/barbero-admin.controlador.js";
-import { registrarRutasBarberoAdmin } from "../modulos/barberos/presentacion/rutas/barbero-admin.rutas.js";
+import { ActualizarFotoBarbero } from "../modulos/barberos/casos/actualizar-foto-barbero.js";
+import { AdministrarBarberos } from "../modulos/barberos/casos/administrar-barberos.js";
+import { EliminarFotoBarbero } from "../modulos/barberos/casos/eliminar-foto-barbero.js";
+import { BYTES_MAX_FOTO_ORIGINAL } from "../modulos/barberos/reglas/tipo-foto.js";
+import { OptimizadorImagenesSharp } from "../modulos/barberos/infra/optimizador-imagenes-sharp.js";
+import { RepositorioBarberosAdminPrisma } from "../modulos/barberos/infra/repositorio-barberos-admin-prisma.js";
+import { RepositorioFotosBarberoPrisma } from "../modulos/barberos/infra/repositorio-fotos-barbero-prisma.js";
+import { BarberoAdminControlador } from "../modulos/barberos/entrada/barbero-admin.controlador.js";
+import { registrarRutasBarberoAdmin } from "../modulos/barberos/entrada/barbero-admin.rutas.js";
 
-import { AdministrarServicios } from "../modulos/servicios/aplicacion/casos-uso/admin/administrar-servicios.js";
-import { RepositorioServiciosAdminPrisma } from "../modulos/servicios/infraestructura/repositorios/repositorio-servicios-admin-prisma.js";
-import { ServicioAdminControlador } from "../modulos/servicios/presentacion/controladores/servicio-admin.controlador.js";
-import { registrarRutasServicioAdmin } from "../modulos/servicios/presentacion/rutas/servicio-admin.rutas.js";
+import { AdministrarServicios } from "../modulos/servicios/casos/administrar-servicios.js";
+import { RepositorioServiciosAdminPrisma } from "../modulos/servicios/infra/repositorio-servicios-admin-prisma.js";
+import { ServicioAdminControlador } from "../modulos/servicios/entrada/servicio-admin.controlador.js";
+import { registrarRutasServicioAdmin } from "../modulos/servicios/entrada/servicio-admin.rutas.js";
 
-import { AdministrarHorarios } from "../modulos/horarios/aplicacion/casos-uso/admin/administrar-horarios.js";
-import { RepositorioHorariosAdminPrisma } from "../modulos/horarios/infraestructura/repositorios/repositorio-horarios-admin-prisma.js";
-import { HorarioAdminControlador } from "../modulos/horarios/presentacion/controladores/horario-admin.controlador.js";
-import { registrarRutasHorarioAdmin } from "../modulos/horarios/presentacion/rutas/horario-admin.rutas.js";
+import { AdministrarHorarios } from "../modulos/horarios/casos/administrar-horarios.js";
+import { RepositorioHorariosAdminPrisma } from "../modulos/horarios/infra/repositorio-horarios-admin-prisma.js";
+import { HorarioAdminControlador } from "../modulos/horarios/entrada/horario-admin.controlador.js";
+import { registrarRutasHorarioAdmin } from "../modulos/horarios/entrada/horario-admin.rutas.js";
 
-import { CambiarContrasena } from "../modulos/identidad/aplicacion/casos-uso/cambiar-contrasena.js";
-import { CerrarSesion } from "../modulos/identidad/aplicacion/casos-uso/cerrar-sesion.js";
-import { IniciarSesion } from "../modulos/identidad/aplicacion/casos-uso/iniciar-sesion.js";
-import { ValidarSesion } from "../modulos/identidad/aplicacion/casos-uso/validar-sesion.js";
-import { BLOQUEO_INTENTOS_MS, INTENTOS_FALLIDOS_MAXIMOS } from "../modulos/identidad/dominio/objetos-valor/duracion-sesion.js";
-import { ROLES } from "../modulos/identidad/dominio/objetos-valor/rol.js";
-import { RepositorioAdministradoresPrisma } from "../modulos/identidad/infraestructura/repositorios/repositorio-administradores-prisma.js";
-import { RepositorioSesionesPrisma } from "../modulos/identidad/infraestructura/repositorios/repositorio-sesiones-prisma.js";
-import { GeneradorTokensCripto } from "../modulos/identidad/infraestructura/seguridad/generador-tokens-cripto.js";
-import { HasheadorScrypt } from "../modulos/identidad/infraestructura/seguridad/hasheador-scrypt.js";
-import { LimitadorIntentosMemoria } from "../modulos/identidad/infraestructura/seguridad/limitador-intentos-memoria.js";
-import { SesionControlador } from "../modulos/identidad/presentacion/controladores/sesion.controlador.js";
-import { exigirCabeceraPanel, requerirRol, requerirSesion } from "../modulos/identidad/presentacion/middlewares/requerir-administrador.js";
-import { registrarRutaInicioSesion, registrarRutasSesion } from "../modulos/identidad/presentacion/rutas/sesion.rutas.js";
+import { CambiarContrasena } from "../modulos/sesiones/casos/cambiar-contrasena.js";
+import { CerrarSesion } from "../modulos/sesiones/casos/cerrar-sesion.js";
+import { IniciarSesion } from "../modulos/sesiones/casos/iniciar-sesion.js";
+import { ValidarSesion } from "../modulos/sesiones/casos/validar-sesion.js";
+import { BLOQUEO_INTENTOS_MS, INTENTOS_FALLIDOS_MAXIMOS } from "../modulos/sesiones/reglas/duracion-sesion.js";
+import { ROLES } from "../modulos/sesiones/reglas/rol.js";
+import { RepositorioAdministradoresPrisma } from "../modulos/sesiones/infra/repositorio-administradores-prisma.js";
+import { RepositorioSesionesPrisma } from "../modulos/sesiones/infra/repositorio-sesiones-prisma.js";
+import { GeneradorTokensCripto } from "../modulos/sesiones/infra/generador-tokens-cripto.js";
+import { HasheadorScrypt } from "../modulos/sesiones/infra/hasheador-scrypt.js";
+import { LimitadorIntentosMemoria } from "../modulos/sesiones/infra/limitador-intentos-memoria.js";
+import { SesionControlador } from "../modulos/sesiones/entrada/sesion.controlador.js";
+import { exigirCabeceraPanel, requerirRol, requerirSesion } from "../modulos/sesiones/entrada/requerir-administrador.js";
+import { registrarRutaInicioSesion, registrarRutasSesion } from "../modulos/sesiones/entrada/sesion.rutas.js";
 
-import { ListarAuditoria } from "../modulos/auditoria/aplicacion/casos-uso/listar-auditoria.js";
-import { ConsultasAuditoriaPrisma } from "../modulos/auditoria/infraestructura/repositorios/consultas-auditoria-prisma.js";
-import { AuditoriaControlador } from "../modulos/auditoria/presentacion/controladores/auditoria.controlador.js";
-import { registrarRutasAuditoria } from "../modulos/auditoria/presentacion/rutas/auditoria.rutas.js";
+import { ListarAuditoria } from "../modulos/auditoria/casos/listar-auditoria.js";
+import { ConsultasAuditoriaPrisma } from "../modulos/auditoria/infra/consultas-auditoria-prisma.js";
+import { AuditoriaControlador } from "../modulos/auditoria/entrada/auditoria.controlador.js";
+import { registrarRutasAuditoria } from "../modulos/auditoria/entrada/auditoria.rutas.js";
 
-import { AdministrarAgenda } from "../modulos/reservas/aplicacion/casos-uso/admin/administrar-agenda.js";
-import { ConsultasAgendaPrisma } from "../modulos/reservas/infraestructura/repositorios/consultas-agenda-prisma.js";
-import { AgendaAdminControlador } from "../modulos/reservas/presentacion/controladores/agenda-admin.controlador.js";
-import { registrarRutasAgendaAdmin } from "../modulos/reservas/presentacion/rutas/agenda-admin.rutas.js";
-import { AdministrarClientes } from "../modulos/clientes/aplicacion/casos-uso/admin/administrar-clientes.js";
-import { ConsultasClientesAdminPrisma } from "../modulos/clientes/infraestructura/repositorios/consultas-clientes-admin-prisma.js";
-import { ClienteAdminControlador } from "../modulos/clientes/presentacion/controladores/cliente-admin.controlador.js";
-import { registrarRutasClienteAdmin } from "../modulos/clientes/presentacion/rutas/cliente-admin.rutas.js";
+import { AdministrarAgenda } from "../modulos/reservas/casos/administrar-agenda.js";
+import { ConsultasAgendaPrisma } from "../modulos/reservas/infra/consultas-agenda-prisma.js";
+import { AgendaAdminControlador } from "../modulos/reservas/entrada/agenda-admin.controlador.js";
+import { registrarRutasAgendaAdmin } from "../modulos/reservas/entrada/agenda-admin.rutas.js";
+import { AdministrarClientes } from "../modulos/clientes/casos/administrar-clientes.js";
+import { ConsultasClientesAdminPrisma } from "../modulos/clientes/infra/consultas-clientes-admin-prisma.js";
+import { ClienteAdminControlador } from "../modulos/clientes/entrada/cliente-admin.controlador.js";
+import { registrarRutasClienteAdmin } from "../modulos/clientes/entrada/cliente-admin.rutas.js";
 
-import { ConsultarDisponibilidad } from "../modulos/disponibilidad/aplicacion/casos-uso/consultar-disponibilidad.js";
-import { FuenteDatosDisponibilidadPrisma } from "../modulos/disponibilidad/infraestructura/repositorios/fuente-datos-disponibilidad-prisma.js";
-import { DisponibilidadControlador } from "../modulos/disponibilidad/presentacion/controladores/disponibilidad.controlador.js";
-import { registrarRutasDisponibilidad } from "../modulos/disponibilidad/presentacion/rutas/disponibilidad.rutas.js";
+import { ConsultarDisponibilidad } from "../modulos/disponibilidad/casos/consultar-disponibilidad.js";
+import { FuenteDatosDisponibilidadPrisma } from "../modulos/disponibilidad/infra/fuente-datos-disponibilidad-prisma.js";
+import { DisponibilidadControlador } from "../modulos/disponibilidad/entrada/disponibilidad.controlador.js";
+import { registrarRutasDisponibilidad } from "../modulos/disponibilidad/entrada/disponibilidad.rutas.js";
 
-import { AsegurarCliente } from "../modulos/clientes/aplicacion/casos-uso/asegurar-cliente.js";
-import { RepositorioClientesPrisma } from "../modulos/clientes/infraestructura/repositorios/repositorio-clientes-prisma.js";
+import { AsegurarCliente } from "../modulos/clientes/casos/asegurar-cliente.js";
+import { RepositorioClientesPrisma } from "../modulos/clientes/infra/repositorio-clientes-prisma.js";
 
-import { AccesoReserva } from "../modulos/reservas/aplicacion/casos-uso/acceso-reserva.js";
-import { CancelarReserva, ConfirmarReserva } from "../modulos/reservas/aplicacion/casos-uso/cambiar-estado-reserva.js";
-import { CrearReserva } from "../modulos/reservas/aplicacion/casos-uso/crear-reserva.js";
-import { LeerInvitacion } from "../modulos/reservas/aplicacion/casos-uso/leer-invitacion.js";
-import { ObtenerContactoReserva } from "../modulos/reservas/aplicacion/casos-uso/obtener-contacto-reserva.js";
-import { ObtenerReserva } from "../modulos/reservas/aplicacion/casos-uso/obtener-reserva.js";
-import { VerificadorHorarioDisponibilidad } from "../modulos/reservas/infraestructura/adaptadores/verificador-horario-disponibilidad.js";
-import { CatalogoReservasPrisma } from "../modulos/reservas/infraestructura/repositorios/catalogo-reservas-prisma.js";
-import { ConsultasReservaPrisma } from "../modulos/reservas/infraestructura/repositorios/consultas-reserva-prisma.js";
-import { RepositorioReservasPrisma } from "../modulos/reservas/infraestructura/repositorios/repositorio-reservas-prisma.js";
-import { NotificadorReservasCola } from "../modulos/reservas/infraestructura/tareas/notificador-reservas-cola.js";
-import { ReservaControlador } from "../modulos/reservas/presentacion/controladores/reserva.controlador.js";
-import { registrarRutasReserva } from "../modulos/reservas/presentacion/rutas/reserva.rutas.js";
+import { AccesoReserva } from "../modulos/reservas/casos/acceso-reserva.js";
+import { CancelarReserva, ConfirmarReserva } from "../modulos/reservas/casos/cambiar-estado-reserva.js";
+import { CrearReserva } from "../modulos/reservas/casos/crear-reserva.js";
+import { LeerInvitacion } from "../modulos/reservas/casos/leer-invitacion.js";
+import { ObtenerContactoReserva } from "../modulos/reservas/casos/obtener-contacto-reserva.js";
+import { ObtenerReserva } from "../modulos/reservas/casos/obtener-reserva.js";
+import { VerificadorHorarioDisponibilidad } from "../modulos/reservas/infra/verificador-horario-disponibilidad.js";
+import { CatalogoReservasPrisma } from "../modulos/reservas/infra/catalogo-reservas-prisma.js";
+import { ConsultasReservaPrisma } from "../modulos/reservas/infra/consultas-reserva-prisma.js";
+import { RepositorioReservasPrisma } from "../modulos/reservas/infra/repositorio-reservas-prisma.js";
+import { NotificadorReservasCola } from "../modulos/reservas/infra/notificador-reservas-cola.js";
+import { ReservaControlador } from "../modulos/reservas/entrada/reserva.controlador.js";
+import { registrarRutasReserva } from "../modulos/reservas/entrada/reserva.rutas.js";
 
-import { GenerarTarjetaReserva } from "../modulos/tarjetas/aplicacion/casos-uso/generar-tarjeta-reserva.js";
-import { RenderizadorSatori } from "../modulos/tarjetas/infraestructura/generador/renderizador-satori.js";
-import { TarjetaControlador } from "../modulos/tarjetas/presentacion/controladores/tarjeta.controlador.js";
-import { registrarRutasTarjeta } from "../modulos/tarjetas/presentacion/rutas/tarjeta.rutas.js";
+import { GenerarTarjetaReserva } from "../modulos/tarjetas/casos/generar-tarjeta-reserva.js";
+import { RenderizadorSatori } from "../modulos/tarjetas/infra/renderizador-satori.js";
+import { TarjetaControlador } from "../modulos/tarjetas/entrada/tarjeta.controlador.js";
+import { registrarRutasTarjeta } from "../modulos/tarjetas/entrada/tarjeta.rutas.js";
 
-import { AtenderMensajeEntrante } from "../modulos/mensajeria/aplicacion/casos-uso/atender-mensaje-entrante.js";
-import { AvisarCancelacionBarberia } from "../modulos/mensajeria/aplicacion/casos-uso/avisar-cancelacion-barberia.js";
-import { AvisarEquipo } from "../modulos/mensajeria/aplicacion/casos-uso/avisar-equipo.js";
-import { EnviarRecordatorio } from "../modulos/mensajeria/aplicacion/casos-uso/enviar-recordatorio.js";
-import { NotificarReservaCreada } from "../modulos/mensajeria/aplicacion/casos-uso/notificar-reserva-creada.js";
-import type { ConfigMensajeria } from "../modulos/mensajeria/aplicacion/dto/config-mensajeria.js";
-import type { CanalWhatsapp } from "../modulos/mensajeria/aplicacion/puertos/canal-whatsapp.js";
-import { EnviadorMensajes } from "../modulos/mensajeria/aplicacion/servicios/enviador-mensajes.js";
-import { GeneradorTarjetasAdaptador } from "../modulos/mensajeria/infraestructura/adaptadores/generador-tarjetas-adaptador.js";
-import { ReservasClienteAdaptador } from "../modulos/mensajeria/infraestructura/adaptadores/reservas-cliente-adaptador.js";
-import { DirectorioBarberiasPrisma } from "../modulos/mensajeria/infraestructura/repositorios/directorio-barberias-prisma.js";
-import { RegistroMensajesPrisma } from "../modulos/mensajeria/infraestructura/repositorios/registro-mensajes-prisma.js";
-import { ProgramadorAvisosCola } from "../modulos/mensajeria/infraestructura/tareas/programador-avisos-cola.js";
-import { CanalWhatsappCloud } from "../modulos/mensajeria/infraestructura/whatsapp/canal-whatsapp-cloud.js";
-import { CanalWhatsappConsola } from "../modulos/mensajeria/infraestructura/whatsapp/canal-whatsapp-consola.js";
-import { firmaWebhookValida } from "../modulos/mensajeria/infraestructura/whatsapp/firma-webhook.js";
-import { WebhookControlador } from "../modulos/mensajeria/presentacion/controladores/webhook.controlador.js";
-import { registrarRutasWhatsapp } from "../modulos/mensajeria/presentacion/rutas/whatsapp.rutas.js";
-import { registrarTrabajadoresMensajeria } from "../modulos/mensajeria/presentacion/trabajadores/trabajadores-mensajeria.js";
+import { AtenderMensajeEntrante } from "../modulos/bot-whatsapp/casos/atender-mensaje-entrante.js";
+import { AvisarCancelacionBarberia } from "../modulos/bot-whatsapp/casos/avisar-cancelacion-barberia.js";
+import { AvisarEquipo } from "../modulos/bot-whatsapp/casos/avisar-equipo.js";
+import { EnviarRecordatorio } from "../modulos/bot-whatsapp/casos/enviar-recordatorio.js";
+import { NotificarReservaCreada } from "../modulos/bot-whatsapp/casos/notificar-reserva-creada.js";
+import type { ConfigMensajeria } from "../modulos/bot-whatsapp/contratos/config-mensajeria.js";
+import type { CanalWhatsapp } from "../modulos/bot-whatsapp/contratos/canal-whatsapp.js";
+import { EnviadorMensajes } from "../modulos/bot-whatsapp/casos/enviador-mensajes.js";
+import { GeneradorTarjetasAdaptador } from "../modulos/bot-whatsapp/infra/generador-tarjetas-adaptador.js";
+import { ReservasClienteAdaptador } from "../modulos/bot-whatsapp/infra/reservas-cliente-adaptador.js";
+import { DirectorioBarberiasPrisma } from "../modulos/bot-whatsapp/infra/directorio-barberias-prisma.js";
+import { RegistroMensajesPrisma } from "../modulos/bot-whatsapp/infra/registro-mensajes-prisma.js";
+import { ProgramadorAvisosCola } from "../modulos/bot-whatsapp/infra/programador-avisos-cola.js";
+import { CanalWhatsappCloud } from "../modulos/bot-whatsapp/infra/canal-whatsapp-cloud.js";
+import { CanalWhatsappConsola } from "../modulos/bot-whatsapp/infra/canal-whatsapp-consola.js";
+import { firmaWebhookValida } from "../modulos/bot-whatsapp/infra/firma-webhook.js";
+import { WebhookControlador } from "../modulos/bot-whatsapp/entrada/webhook.controlador.js";
+import { registrarRutasWhatsapp } from "../modulos/bot-whatsapp/entrada/whatsapp.rutas.js";
+import { registrarTrabajadoresMensajeria } from "../modulos/bot-whatsapp/entrada/trabajadores-mensajeria.js";
 
 export interface Infraestructura {
   db: BaseDatos;
@@ -127,10 +127,7 @@ export interface Infraestructura {
   logger: Logger;
 }
 
-/**
- * Composición de dependencias: el único lugar que conoce las implementaciones concretas.
- * Cada módulo nuevo agrega aquí su bloque: infraestructura -> casos de uso -> controlador -> rutas.
- */
+/** Composición de dependencias: el único lugar que conoce las implementaciones concretas. */
 export async function registrarModulos(servidor: FastifyInstance, { db, cola, entorno, logger }: Infraestructura): Promise<void> {
   const reloj = new RelojSistema();
   const ids = new GeneradorUuid();
@@ -297,7 +294,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       // Plugin aparte: su lector de JSON (que guarda los bytes para la firma) no afecta a las demás rutas.
       await api.register(async (webhook) => registrarRutasWhatsapp(webhook, webhookControlador));
 
-      // Panel: /api/admin/... Todo exige cookie de sesión, salvo entrar.
+      // Panel: /api/admin/...
       await api.register(
         async (admin) => {
           await admin.register(fastifyCookie);

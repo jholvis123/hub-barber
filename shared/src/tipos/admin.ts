@@ -1,4 +1,4 @@
-// Contrato de la API del panel (/api/admin). Debe coincidir con los DTO del backend.
+// Contrato de la API del panel (/api/admin).
 
 export type RolAdministrador = "SUPERADMIN" | "DUENO";
 

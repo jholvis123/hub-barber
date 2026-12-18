@@ -13,16 +13,13 @@ function partes(instante: Date, zona: string) {
   return { anio: Number(p.year), mes: Number(p.month), dia: Number(p.day), hora: Number(p.hour), minuto: Number(p.minute) };
 }
 
-/**
- * "2026-12-20T09:00" escrito en la hora de la barbería -> instante ISO.
- * Funciona con cualquier zona (no depende de la del navegador de quien usa el panel).
- */
+/** "2026-12-20T09:00" escrito en la hora de la barbería -> instante ISO. */
 export function localAInstante(fechaHora: string, zona: string): string {
   const [fecha, hora = "00:00"] = fechaHora.split("T");
   const [anio, mes, dia] = (fecha ?? "").split("-").map(Number);
   const [h, m] = hora.split(":").map(Number);
   const comoUtc = Date.UTC(anio!, mes! - 1, dia!, h!, m!);
-  // Diferencia entre lo que esa zona muestra para ese instante y lo que queríamos; se corrige dos veces por los cambios de horario.
+  // Corrige el desfase de la zona (dos pasadas por cambios de horario).
   let instante = comoUtc;
   for (let i = 0; i < 2; i++) {
     const v = partes(new Date(instante), zona);

@@ -6,6 +6,7 @@ Monorepo con pnpm workspaces:
 |-------------|--------------|
 | `backend/`  | API, lógica de negocio, WhatsApp, recordatorios, tarjetas. Clean Architecture. |
 | `frontend/` | Web de reserva animada. Núcleo sin diseño + temas intercambiables. |
+| `admin/`    | Panel de administración. |
 | `shared/`   | Esquemas Zod, tipos y constantes que usan backend y frontend. |
 
 ---
@@ -14,40 +15,32 @@ Monorepo con pnpm workspaces:
 
 ```
 backend/src/
-├── arranque/            # punto de entrada: arma dependencias y levanta el servidor
-├── compartido/          # código común a todos los módulos (mismas 4 capas)
+├── arranque/          # punto de entrada: arma dependencias y levanta el servidor
+├── compartido/
+│   ├── contratos/     # interfaces comunes (Reloj, ColaTareas, FirmadorEnlaces...) y tareas entre módulos
+│   ├── reglas/        # Dinero, Telefono, ZonaHoraria, errores base
+│   ├── infra/         # entorno (.env), cola pg-boss, logger, enlaces firmados, almacén de archivos
+│   │   └── base-datos/   # cliente Prisma y su código generado
+│   └── http/          # servidor Fastify, esquemas comunes, manejo de errores
 └── modulos/<modulo>/
-    ├── dominio/         # reglas de negocio puras
-    │   ├── entidades/
-    │   ├── objetos-valor/
-    │   ├── repositorios/   # SOLO interfaces
-    │   ├── errores/
-    │   └── calculos/      # funciones puras de negocio (ej. cálculo de horarios libres)
-    ├── aplicacion/      # casos de uso (orquestan el dominio)
-    │   ├── casos-uso/
-    │   ├── dto/
-    │   └── puertos/        # interfaces de servicios externos (WhatsApp, cola, reloj...)
-    ├── infraestructura/ # implementaciones concretas
-    │   ├── repositorios/   # Prisma
-    │   ├── mapeadores/     # fila de BD <-> entidad
-    │   └── adaptadores/    # implementan un puerto usando otro módulo (ej. reservas -> disponibilidad)
-    └── presentacion/    # HTTP
-        ├── rutas/
-        ├── controladores/
-        └── esquemas/       # validación de entrada/salida
+    ├── reglas/        # reglas de negocio puras
+    ├── contratos/     # interfaces (repositorios, servicios externos) y DTO
+    ├── casos/         # casos de uso
+    ├── infra/         # implementaciones: Prisma, WhatsApp, adaptadores a otros módulos
+    └── entrada/       # rutas HTTP, controladores, esquemas y trabajadores de la cola
 ```
 
 ### Regla de dependencias (obligatoria)
 
 ```
-presentacion  ──►  aplicacion  ──►  dominio
-infraestructura ─► aplicacion / dominio  (implementa sus interfaces)
+entrada  ──►  casos  ──►  reglas
+infra    ──►  contratos / reglas  (implementa sus interfaces)
 ```
 
-- `dominio` no importa nada de otras capas, ni Prisma, ni Fastify, ni librerías externas.
-- `aplicacion` solo conoce `dominio` y sus propios `puertos` (interfaces).
-- `infraestructura` y `presentacion` dependen hacia adentro, nunca al revés.
-- Un módulo usa a otro **solo a través de sus casos de uso o puertos**, nunca leyendo su infraestructura.
+- `reglas` no importa nada de otras carpetas, ni Prisma, ni Fastify, ni librerías externas.
+- `casos` solo conoce `reglas` y `contratos`.
+- `infra` y `entrada` dependen hacia adentro, nunca al revés.
+- Un módulo usa a otro **solo a través de sus casos de uso o contratos**, nunca leyendo su `infra`.
 - Las dependencias se conectan en `arranque/` (inyección manual).
 
 ### Módulos
@@ -60,27 +53,19 @@ infraestructura ─► aplicacion / dominio  (implementa sus interfaces)
 | `horarios`       | Horario laboral, descansos, bloqueos |
 | `clientes`       | Clientes identificados por teléfono (+591) |
 | `disponibilidad` | Cálculo de horas libres (lo más crítico: con pruebas) |
-| `reservas`       | Crear, confirmar, cancelar; enlaces de invitación y de gestión; publica "reserva creada" en la cola |
-| `mensajeria`     | Bot de WhatsApp (webhook), tarjeta de confirmación y recordatorios (`presentacion/trabajadores`) |
-| `identidad`      | Administradores del panel: inicio de sesión, sesiones, roles, contraseñas |
+| `reservas`       | Crear, confirmar, cancelar; enlaces de invitación y de gestión; publica tareas en la cola |
+| `bot-whatsapp`   | Webhook, enlace de reserva, tarjeta, recordatorios y avisos al barbero y al dueño |
+| `sesiones`       | Administradores del panel: inicio de sesión, sesiones, roles, contraseñas |
 | `auditoria`      | Consulta de la bitácora de cambios del panel |
-| `tarjetas`       | Imagen PNG de la cita; una plantilla por tema (`infraestructura/plantillas`) |
+| `tarjetas`       | Imagen PNG de la cita; una plantilla por tema (`infra/plantillas`) |
 
 ### Cómo se hablan los módulos
 
-- **Síncrono:** solo por casos de uso, a través de un *adaptador* en `infraestructura/adaptadores/` del módulo que pide
-  (ej. `mensajeria` usa `ReservasClienteAdaptador`, que llama a los casos de uso de `reservas`).
-- **Asíncrono:** por tareas en la cola (pg-boss). El contrato está en `compartido/aplicacion/tareas/`:
-  `reservas` publica `reserva-creada` y `mensajeria` la procesa. Ninguno importa al otro.
-- `presentacion/trabajadores/` es la puerta de entrada de las tareas, como `presentacion/rutas/` lo es de HTTP.
-
-### Compartido
-
-- `dominio/` — objetos de valor comunes: `Dinero`, `Telefono`, `ZonaHoraria`, errores base.
-- `aplicacion/puertos/` — `Reloj`, `GeneradorId`, `ColaTareas`, `FirmadorEnlaces`, `AlmacenArchivos`.
-- `aplicacion/tareas/` — nombres y datos de las tareas que cruzan módulos.
-- `infraestructura/` — `config` (variables .env), `base-datos` (Prisma), `cola` (pg-boss), `logger`, `seguridad` (enlaces cifrados y firmados, JWE), `almacenamiento` (fotos y tarjetas).
-- `presentacion/http/` — servidor Fastify, plugins, middlewares (resolver barbería), manejo de errores.
+- **Síncrono:** solo por casos de uso, a través de un *adaptador* en `infra/` del módulo que pide
+  (ej. `bot-whatsapp` usa `ReservasClienteAdaptador`, que llama a los casos de uso de `reservas`).
+- **Asíncrono:** por tareas en la cola (pg-boss). El contrato está en `compartido/contratos/tareas-reserva.ts`:
+  `reservas` publica y `bot-whatsapp` procesa. Ninguno importa al otro.
+- Los trabajadores de la cola viven en `entrada/`, igual que las rutas HTTP.
 
 ---
 
@@ -94,12 +79,11 @@ frontend/src/
 │   ├── api/         # cliente HTTP y endpoints
 │   ├── reserva/     # estado (Zustand), hooks y flujo de pasos
 │   ├── barberia/    # carga de la barbería y su tema
-│   ├── tipos/
 │   └── utilidades/  # fechas (America/La_Paz), moneda (Bs), teléfono (+591)
 ├── motion/       # piezas de animación reutilizables (GSAP / Motion)
 ├── ui/           # componentes neutros reutilizables (botón, icono...)
 ├── temas/
-│   ├── registro/    # mapa id-de-tema -> tema
+│   ├── registro.ts  # mapa id-de-tema -> tema
 │   ├── base/        # tema por defecto; los demás heredan y sobrescriben
 │   ├── editorial/   # tema claro
 │   └── nocturno/    # tema oscuro
@@ -108,10 +92,10 @@ frontend/src/
 
 Cada tema tiene la misma forma:
 
-| Carpeta        | Contenido |
-|----------------|-----------|
-| `tokens/`      | colores, tipografías, radios, sombras (variables CSS) |
-| `animaciones/` | intro, transición entre pasos, celebración |
+| Archivo o carpeta | Contenido |
+|-------------------|-----------|
+| `tokens.ts`       | colores, tipografías, radios, sombras (variables CSS) |
+| `animaciones.ts`  | intro, transición entre pasos, celebración |
 | `componentes/` | piezas visuales propias del tema |
 | `pasos/`       | Intro, ElegirBarbero, ElegirServicio, ElegirHora, Confirmado |
 
@@ -120,13 +104,13 @@ Cada tema tiene la misma forma:
 - `core/` nunca importa de `temas/`, `motion/` ni `ui/`.
 - Los temas usan `core/` (hooks) para datos y lógica; no llaman a la API directamente.
 - `motion/` no conoce colores ni marcas: recibe todo por props o tokens.
-- Un tema nuevo = copiar `base/`, cambiar `tokens/` y solo los pasos que cambian, y registrarlo en `temas/registro/`.
+- Un tema nuevo = copiar `base/`, cambiar `tokens.ts` y solo los pasos que cambian, y registrarlo en `temas/registro.ts`.
 
 ---
 
 ## Panel de administración (`/api/admin`)
 
-- Mismo backend; cada módulo suma sus casos de uso en `aplicacion/casos-uso/admin/` y sus rutas `*-admin.rutas.ts`.
+- Mismo backend; cada módulo suma sus casos de uso en `casos/` y sus rutas `*-admin.rutas.ts` en `entrada/`.
 - **Sesión:** cookie `sesion_admin` (HttpOnly, SameSite=Strict, Secure en producción) con un token aleatorio;
   la base guarda solo su hash. Vence tras 12 h sin uso y a los 7 días como máximo. Se puede cerrar en todos los equipos.
 - **Contraseñas:** scrypt con sal; mínimo 12 caracteres. 5 fallos seguidos bloquean 15 min (por cuenta y por IP).
@@ -166,13 +150,11 @@ o en un subdominio con `URL_PANEL_ADMIN` configurado.
 
 ```
 admin/src/
-├── app/          # arranque, proveedores, rutas
+├── app/          # arranque, proveedores, rutas y Marco (barra lateral + protección de rutas)
 ├── core/
 │   ├── api/      # cliente (cookie + cabecera X-Panel) y endpoints por recurso
-│   ├── consultas/# hooks de react-query (claves de caché en un solo lugar)
-│   ├── sesion/   # quién está conectado, entrar, salir
+│   ├── consultas/# hooks de react-query, incluida la sesión
 │   └── utilidades/ # horas, zona horaria, horario semanal, textos de actividad
-├── diseno/       # Marco: barra lateral + protección de rutas
 ├── paginas/      # entrar, barberias, barberia (pestañas), barbero, actividad, cuenta
 └── ui/           # componentes genéricos y avisos
 ```
@@ -192,4 +174,5 @@ admin/src/
 
 - Nombres de carpetas y archivos en español, `kebab-case` para carpetas.
 - Un archivo = una responsabilidad.
+- Comentarios cortos, de una línea, solo donde aportan.
 - Mercado: Bolivia — moneda BOB (precios en centavos), zona `America/La_Paz`, teléfonos `+591`.

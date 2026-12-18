@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
 import { Boton } from "../../../ui/componentes/Boton";
-import { IconoFlecha, IconoReloj } from "../../../ui/iconos/iconos";
+import { IconoFlecha, IconoReloj } from "../../../ui/iconos";
 import { BarraAccion } from "../componentes/BarraAccion";
 import { ResumenSeleccion } from "../componentes/ResumenSeleccion";
 import { Titulo } from "../componentes/Titulo";

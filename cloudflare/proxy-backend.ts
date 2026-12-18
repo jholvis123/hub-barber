@@ -1,12 +1,4 @@
-/**
- * Cloudflare Pages Functions: reenvía /api/* y /archivos/* al backend (Railway).
- *
- * Así la web de reservas y el panel hablan con la API en su MISMO dominio:
- * - la cookie de sesión del panel es de primera parte (SameSite=Strict funciona),
- * - no hace falta CORS ni configurar URLs en el frontend (usa rutas relativas, igual que en desarrollo).
- *
- * Variable de entorno en Cloudflare Pages: BACKEND_URL = https://<tu-servicio>.up.railway.app
- */
+/** Cloudflare Pages Functions: reenvía /api/* y /archivos/* al backend (Railway). */
 interface Contexto {
   request: Request;
   env: { BACKEND_URL?: string };

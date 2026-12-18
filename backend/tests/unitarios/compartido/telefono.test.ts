@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ErrorValidacion } from "../../../src/compartido/dominio/errores/error-dominio.js";
-import { Telefono } from "../../../src/compartido/dominio/objetos-valor/telefono.js";
+import { ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { Telefono } from "../../../src/compartido/reglas/telefono.js";
 
 describe("Telefono (Bolivia por defecto)", () => {
   it.each([

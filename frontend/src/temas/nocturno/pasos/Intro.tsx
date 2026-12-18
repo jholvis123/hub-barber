@@ -1,9 +1,9 @@
-import { useBarberia } from "../../../core/barberia/contexto/contexto-barberia";
-import { mayusculas } from "../../../core/utilidades/texto/texto";
+import { useBarberia } from "../../../core/barberia/contexto-barberia";
+import { mayusculas } from "../../../core/utilidades/texto";
 import { useLineaTiempo } from "../../../motion/hooks/use-linea-tiempo";
 import type { PropsIntro } from "../../contrato";
 
-/** El nombre entra deslizándose detrás de una máscara, una barra naranja lo subraya y la escena se abre. */
+/** Intro animada con el nombre de la barbería. */
 export function Intro({ alTerminar }: PropsIntro) {
   const barberia = useBarberia();
   const palabras = mayusculas(barberia.nombre).split(" ");
