@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { esFechaAgenda, fechasDeSemana, intervaloLocal, repartirBloques } from "../../src/core/utilidades/calendario-agenda";
 
 describe("calendario de citas", () => {
-  it("empieza la semana el lunes aunque cruce de mes", () => {
-    expect(fechasDeSemana("2027-01-03")).toEqual([
-      "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
+  it("muestra de domingo a sábado aunque la semana cruce de año", () => {
+    expect(fechasDeSemana("2027-01-01")).toEqual([
+      "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02",
     ]);
     expect(esFechaAgenda("2026-02-30")).toBe(false);
     expect(esFechaAgenda("2028-02-29")).toBe(true);

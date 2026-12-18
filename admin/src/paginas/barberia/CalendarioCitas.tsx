@@ -3,8 +3,9 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { intervaloLocal, repartirBloques } from "../../core/utilidades/calendario-agenda";
 import { ESTADOS_CITA } from "../../core/utilidades/citas";
 
-const ALTO_HORA = 80;
+const ALTO_HORA = 64;
 const ANCHO_HORA = 56;
+const horas = Array.from({ length: 24 }, (_, hora) => hora);
 const nombreDia = new Intl.DateTimeFormat("es-BO", { weekday: "short", timeZone: "UTC" });
 const diaCompleto = new Intl.DateTimeFormat("es-BO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -57,10 +58,8 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
     return [...columnas.entries()];
   }, [barberoId, barberos, dias, locales, semana]);
 
-  const inicio = Math.min(8, ...locales.map((c) => Math.floor(c.desde / 60)));
-  const fin = Math.max(20, ...locales.map((c) => Math.ceil(c.hasta / 60)));
   const primera = locales.find((c) => c.fecha === fecha) ?? locales[0];
-  const saltoInicial = primera ? Math.max(0, Math.floor(primera.desde / 60) - inicio - 1) : 0;
+  const saltoInicial = primera ? Math.max(0, Math.floor(primera.desde / 60) - 1) : 8;
 
   useLayoutEffect(() => {
     if (!contenedor.current || colocado.current) return;
@@ -72,8 +71,7 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
     }
   }, [saltoInicial]);
 
-  const columnasCSS = `${ANCHO_HORA}px repeat(${columnas.length}, minmax(${semana ? "7.4rem" : "9.5rem"}, 1fr))`;
-  const horas = Array.from({ length: fin - inicio }, (_, indice) => inicio + indice);
+  const columnasCSS = `${ANCHO_HORA}px repeat(${columnas.length}, minmax(${semana ? "6.75rem" : "9.5rem"}, 1fr))`;
   const cuadrilla = {
     height: horas.length * ALTO_HORA,
     backgroundImage: "linear-gradient(to bottom, var(--color-linea) 1px, transparent 1px)",
@@ -90,9 +88,11 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
             <button key={clave} type="button" ref={clave === fecha ? diaSeleccionado : undefined} aria-current={clave === hoy ? "date" : undefined}
               aria-label={`Abrir ${diaCompleto.format(new Date(`${clave}T12:00:00Z`))}`}
               onClick={() => abrirDia(clave)}
-              className={`sticky top-0 z-20 flex min-h-15 items-center justify-center gap-2 border-b border-linea px-2 hover:bg-acento-suave/60 ${clave === fecha ? "bg-acento-suave text-acento-oscuro" : "bg-papel text-tinta"}`}>
-              <span className="font-editorial text-xl">{Number(clave.slice(-2))}</span>
-              <span className="text-xs font-medium capitalize">{nombreDia.format(new Date(`${clave}T12:00:00Z`))}</span>
+              className="sticky top-0 z-20 flex min-h-18 flex-col items-center justify-center gap-1 border-r border-b border-linea bg-papel px-2 py-2 text-tinta hover:bg-acento-suave">
+              <span className="text-[0.65rem] font-semibold tracking-wide text-tinta-suave uppercase">{nombreDia.format(new Date(`${clave}T12:00:00Z`))}</span>
+              <span className={`grid size-9 place-items-center rounded-full text-xl leading-none tabular-nums ${clave === hoy ? "bg-acento font-semibold text-sobre-acento" : clave === fecha ? "bg-acento-suave font-semibold text-acento-oscuro" : ""}`}>
+                {Number(clave.slice(-2))}
+              </span>
             </button>
           ) : (
             <div key={clave} className="sticky top-0 z-20 flex min-h-15 min-w-0 items-center justify-between gap-2 border-b border-linea bg-papel px-3">
@@ -107,9 +107,9 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
         </div>
         {columnas.map(([clave, columna]) => (
           <div key={clave} className="relative min-w-0 border-r border-linea/65 last:border-r-0" style={cuadrilla}>
-            {repartirBloques(columna.citas, 17).map(({ cita: local, carril, carriles, hastaVisual }) => (
+            {repartirBloques(columna.citas, 20).map(({ cita: local, carril, carriles, hastaVisual }) => (
               <BloqueCita key={local.cita.id} local={local} carril={carril} carriles={carriles}
-                origen={inicio * 60} hastaVisual={hastaVisual} mostrarBarbero={semana} abrirCita={abrirCita} />
+                hastaVisual={hastaVisual} mostrarBarbero={semana} abrirCita={abrirCita} />
             ))}
           </div>
         ))}
@@ -118,11 +118,10 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
   );
 }
 
-function BloqueCita({ local, carril, carriles, origen, hastaVisual, mostrarBarbero, abrirCita }: {
+function BloqueCita({ local, carril, carriles, hastaVisual, mostrarBarbero, abrirCita }: {
   local: CitaLocal;
   carril: number;
   carriles: number;
-  origen: number;
   hastaVisual: number;
   mostrarBarbero: boolean;
   abrirCita: Props["abrirCita"];
@@ -132,7 +131,7 @@ function BloqueCita({ local, carril, carriles, origen, hastaVisual, mostrarBarbe
   const alto = (hastaVisual - desde) * ALTO_HORA / 60;
   const detalle = `${horaInicio} a ${horaFin}, ${nombre}, ${cita.servicio.nombre}, con ${cita.barbero.nombre}, ${ESTADOS_CITA[cita.estado].texto}`;
   const posicion: CSSProperties = {
-    insetBlockStart: (desde - origen) * ALTO_HORA / 60,
+    insetBlockStart: desde * ALTO_HORA / 60,
     blockSize: alto - 1,
     insetInlineStart: `calc(${carril * 100 / carriles}% + 2px)`,
     inlineSize: `calc(${100 / carriles}% - 4px)`,

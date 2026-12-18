@@ -4,8 +4,8 @@ import { instanteALocal } from "./zona-horaria";
 
 export function fechasDeSemana(fecha: string): string[] {
   const dia = new Date(`${fecha}T12:00:00Z`).getUTCDay();
-  const lunes = sumarDias(fecha, -((dia + 6) % 7));
-  return Array.from({ length: 7 }, (_, indice) => sumarDias(lunes, indice));
+  const domingo = sumarDias(fecha, -dia);
+  return Array.from({ length: 7 }, (_, indice) => sumarDias(domingo, indice));
 }
 
 export function esFechaAgenda(fecha: string | null): fecha is string {
