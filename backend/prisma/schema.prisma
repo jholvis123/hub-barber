@@ -59,6 +59,9 @@ model Barberia {
   acuerdos        AcuerdoPago[]
   cobros          Cobro[]
   cajas           Caja[]
+  cierresPeriodo  CierrePeriodo[]
+  liquidaciones   Liquidacion[]
+  devoluciones    Devolucion[]
 
   @@map("barberias")
 }
@@ -81,15 +84,17 @@ model Barbero {
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
-  barberia  Barberia          @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
-  servicios BarberoServicio[]
-  horarios  HorarioLaboral[]
-  bloqueos  Bloqueo[]
-  reservas  Reserva[]
-  accesoPanel Administrador?
-  acuerdos  AcuerdoPago[]
-  cobros    Cobro[]
-  salidas   SalidaCaja[]
+  barberia      Barberia          @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  servicios     BarberoServicio[]
+  horarios      HorarioLaboral[]
+  bloqueos      Bloqueo[]
+  reservas      Reserva[]
+  accesoPanel   Administrador?
+  acuerdos      AcuerdoPago[]
+  cobros        Cobro[]
+  salidas       SalidaCaja[]
+  liquidaciones Liquidacion[]
+  devoluciones  Devolucion[]
 
   @@index([barberiaId, activo, orden])
   @@map("barberos")
@@ -277,11 +282,15 @@ model Cobro {
   comisionCentavos     Int      @default(0) @map("comision_centavos")
   registradoPorId      String?  @map("registrado_por_id") @db.Uuid
   creadoEn             DateTime @default(now()) @map("creado_en")
+  /// Liquidación del barbero en la que ya se pagó esta comisión (null = periodo abierto).
+  liquidacionId        String?  @map("liquidacion_id") @db.Uuid
 
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
-  reserva  Reserva  @relation(fields: [reservaId], references: [id], onDelete: Cascade)
-  barbero  Barbero  @relation(fields: [barberoId], references: [id])
-  caja     Caja?    @relation(fields: [cajaId], references: [id])
+  barberia     Barberia     @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  reserva      Reserva      @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+  barbero      Barbero      @relation(fields: [barberoId], references: [id])
+  caja         Caja?        @relation(fields: [cajaId], references: [id])
+  liquidacion  Liquidacion? @relation(fields: [liquidacionId], references: [id], onDelete: SetNull)
+  devoluciones Devolucion[]
 
   @@index([barberiaId, creadoEn])
   @@index([barberoId, creadoEn])
@@ -312,7 +321,7 @@ model Caja {
 model SalidaCaja {
   id              String   @id @default(uuid()) @db.Uuid
   cajaId          String   @map("caja_id") @db.Uuid
-  /// adelanto | insumos | otro
+  /// adelanto | insumos | otro | devolucion
   motivo          String
   /// Solo en adelantos: se descuenta en su liquidación.
   barberoId       String?  @map("barbero_id") @db.Uuid
@@ -320,12 +329,104 @@ model SalidaCaja {
   nota            String?
   registradoPorId String?  @map("registrado_por_id") @db.Uuid
   creadoEn        DateTime @default(now()) @map("creado_en")
+  /// Adelantos: liquidación en la que ya se descontó (null = periodo abierto).
+  liquidacionId   String?  @map("liquidacion_id") @db.Uuid
 
-  caja    Caja     @relation(fields: [cajaId], references: [id], onDelete: Cascade)
-  barbero Barbero? @relation(fields: [barberoId], references: [id])
+  caja        Caja         @relation(fields: [cajaId], references: [id], onDelete: Cascade)
+  barbero     Barbero?     @relation(fields: [barberoId], references: [id])
+  liquidacion Liquidacion? @relation(fields: [liquidacionId], references: [id], onDelete: SetNull)
+  devolucion  Devolucion?
 
   @@index([cajaId])
   @@map("salidas_caja")
+}
+
+/// Dinero devuelto a un cliente después de cobrar (total o en parte).
+model Devolucion {
+  id                      String   @id @default(uuid()) @db.Uuid
+  barberiaId              String   @map("barberia_id") @db.Uuid
+  cobroId                 String   @map("cobro_id") @db.Uuid
+  /// Quién atendió la cita (el del cobro).
+  barberoId               String   @map("barbero_id") @db.Uuid
+  montoCentavos           Int      @map("monto_centavos")
+  /// Si la falla fue del barbero, pierde la comisión de lo devuelto.
+  culpaBarbero            Boolean  @map("culpa_barbero")
+  comisionPerdidaCentavos Int      @default(0) @map("comision_perdida_centavos")
+  /// EFECTIVO | QR (cómo se le devolvió)
+  metodo                  String
+  /// En efectivo: la salida que registró en la caja.
+  salidaId                String?  @unique @map("salida_id") @db.Uuid
+  nota                    String?
+  registradoPorId         String?  @map("registrado_por_id") @db.Uuid
+  creadoEn                DateTime @default(now()) @map("creado_en")
+  /// Liquidación en la que ya se descontó (null = periodo abierto).
+  liquidacionId           String?  @map("liquidacion_id") @db.Uuid
+
+  barberia    Barberia     @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  cobro       Cobro        @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+  barbero     Barbero      @relation(fields: [barberoId], references: [id])
+  salida      SalidaCaja?  @relation(fields: [salidaId], references: [id], onDelete: SetNull)
+  liquidacion Liquidacion? @relation(fields: [liquidacionId], references: [id], onDelete: SetNull)
+
+  @@index([cobroId])
+  @@index([barberiaId, creadoEn])
+  @@map("devoluciones")
+}
+
+/// Cierre de un periodo de pago: congela la liquidación de cada barbero.
+model CierrePeriodo {
+  id           String   @id @default(uuid()) @db.Uuid
+  barberiaId   String   @map("barberia_id") @db.Uuid
+  /// mensual | quincenal | semanal (el que regía al cerrar)
+  periodo      String
+  desde        DateTime
+  /// Fin del periodo (excluido).
+  hasta        DateTime
+  cerradoEn    DateTime @default(now()) @map("cerrado_en")
+  cerradoPorId String?  @map("cerrado_por_id") @db.Uuid
+
+  barberia      Barberia      @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  liquidaciones Liquidacion[]
+
+  @@unique([barberiaId, desde])
+  @@map("cierres_periodo")
+}
+
+/// Lo que se le paga a un barbero por un periodo cerrado. No se edita: las correcciones entran en el siguiente.
+model Liquidacion {
+  id                    String    @id @default(uuid()) @db.Uuid
+  barberiaId            String    @map("barberia_id") @db.Uuid
+  cierreId              String    @map("cierre_id") @db.Uuid
+  barberoId             String    @map("barbero_id") @db.Uuid
+  /// Texto del acuerdo al cerrar (ej. "Comisión fija 40 %").
+  acuerdoTexto          String    @map("acuerdo_texto")
+  servicios             Int       @default(0)
+  faltas                Int       @default(0)
+  sueldoCentavos        Int       @default(0) @map("sueldo_centavos")
+  faltasCentavos        Int       @default(0) @map("faltas_centavos")
+  comisionesCentavos    Int       @default(0) @map("comisiones_centavos")
+  devolucionesCentavos  Int       @default(0) @map("devoluciones_centavos")
+  adelantosCentavos     Int       @default(0) @map("adelantos_centavos")
+  /// Lo que quedó debiendo del periodo anterior (≤ 0).
+  saldoAnteriorCentavos Int       @default(0) @map("saldo_anterior_centavos")
+  totalCentavos         Int       @map("total_centavos")
+  /// Detalle congelado: [{ tipo, concepto, nota, montoCentavos }].
+  lineas                Json      @default("[]")
+  pagadaEn              DateTime? @map("pagada_en")
+  pagadaPorId           String?   @map("pagada_por_id") @db.Uuid
+  /// efectivo | transferencia | qr
+  metodoPago            String?   @map("metodo_pago")
+
+  barberia     Barberia      @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  cierre       CierrePeriodo @relation(fields: [cierreId], references: [id], onDelete: Cascade)
+  barbero      Barbero       @relation(fields: [barberoId], references: [id], onDelete: Cascade)
+  cobros       Cobro[]
+  salidas      SalidaCaja[]
+  devoluciones Devolucion[]
+
+  @@unique([cierreId, barberoId])
+  @@index([barberoId, cierreId])
+  @@map("liquidaciones")
 }
 
 // ─── Mensajería WhatsApp ─────────────────────────────────────────────

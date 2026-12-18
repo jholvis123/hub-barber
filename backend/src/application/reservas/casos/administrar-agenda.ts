@@ -39,8 +39,8 @@ export class AdministrarAgenda {
     const contar = (...estados: string[]) => citas.filter((c) => estados.includes(c.estado)).length;
     const ingreso = citas
       .filter((c) => c.estado !== "CANCELADA" && c.estado !== "NO_ASISTIO")
-      .reduce((total, c) => total + (c.cobro?.cobradoCentavos ?? c.precioCentavos), 0);
-    const cobrado = citas.reduce((total, c) => total + (c.cobro?.cobradoCentavos ?? 0), 0);
+      .reduce((total, c) => total + (c.cobro ? c.cobro.cobradoCentavos - c.cobro.devueltoCentavos : c.precioCentavos), 0);
+    const cobrado = citas.reduce((total, c) => total + (c.cobro ? c.cobro.cobradoCentavos - c.cobro.devueltoCentavos : 0), 0);
 
     return {
       desde: filtro.desde.toISOString(),
@@ -112,6 +112,7 @@ function aDto(f: CitaAgendaLeida, moneda: string): CitaAgendaDto {
           ...f.cobro,
           cobradoTexto: Dinero.deCentavos(f.cobro.cobradoCentavos, moneda).formatear(),
           comisionTexto: Dinero.deCentavos(f.cobro.comisionCentavos, moneda).formatear(),
+          devueltoTexto: f.cobro.devueltoCentavos > 0 ? Dinero.deCentavos(f.cobro.devueltoCentavos, moneda).formatear() : null,
         }
       : null,
   };

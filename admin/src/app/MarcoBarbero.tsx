@@ -9,6 +9,7 @@ import { useTemaPanel } from "./usar-tema-panel";
 
 const enlaces: EnlacePanel[] = [
   { a: "/mis-citas", texto: "Mis citas", fin: true, icono: "agenda" },
+  { a: "/mis-citas/pagos", texto: "Mis pagos", icono: "caja" },
   { a: "/mis-citas/cuenta", texto: "Mi cuenta", icono: "cuenta" },
 ];
 

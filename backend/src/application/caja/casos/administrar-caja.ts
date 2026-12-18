@@ -1,4 +1,4 @@
-import { diferenciaAlContar, efectivoEsperado, type MotivoSalida } from "../../../domain/caja/caja.js";
+import { diferenciaAlContar, efectivoEsperado, type MotivoSalida, type MotivoSalidaManual } from "../../../domain/caja/caja.js";
 import { Dinero } from "../../../domain/compartido/dinero.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { etiquetaHora, minutoLocal } from "../../../domain/compartido/zona-horaria.js";
@@ -14,7 +14,12 @@ import type { RepositorioCobros } from "../puertos/repositorio-cobros.js";
 const DIAS_POR_COBRAR = 7;
 /** Tope de un monto de caja: Bs 100 000. */
 const MONTO_MAX_CENTAVOS = 10_000_000;
-const TITULOS_SALIDA: Record<MotivoSalida, string> = { adelanto: "Adelanto", insumos: "Compra de insumos", otro: "Otra salida" };
+const TITULOS_SALIDA: Record<MotivoSalida, string> = {
+  adelanto: "Adelanto",
+  insumos: "Compra de insumos",
+  otro: "Otra salida",
+  devolucion: "Devolución a cliente",
+};
 
 export interface DependenciasCaja {
   caja: RepositorioCaja;
@@ -25,7 +30,7 @@ export interface DependenciasCaja {
 }
 
 export interface DatosSalida {
-  motivo: MotivoSalida;
+  motivo: MotivoSalidaManual;
   barberoId: string | null;
   montoCentavos: number;
   nota: string | null;
@@ -105,6 +110,14 @@ export class AdministrarCaja {
     await this.d.caja.reabrir(caja.id);
     await this.auditar(actor, barberiaId, caja.id, "caja.reabrir", {});
     return this.ver(barberiaId);
+  }
+
+  /** La caja abierta y el efectivo que debería tener (null si está cerrada). */
+  async efectivoEnCaja(barberiaId: string): Promise<{ cajaId: string; esperadoCentavos: number } | null> {
+    const caja = await this.d.caja.abierta(barberiaId);
+    if (!caja) return null;
+    const { esperadoCentavos } = await this.cuentas(caja);
+    return { cajaId: caja.id, esperadoCentavos };
   }
 
   private async abiertaOError(barberiaId: string): Promise<CajaLeida> {

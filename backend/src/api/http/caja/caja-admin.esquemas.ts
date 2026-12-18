@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MOTIVOS_SALIDA } from "../../../domain/caja/caja.js";
+import { MOTIVOS_SALIDA_MANUAL } from "../../../domain/caja/caja.js";
 import { METODOS_COBRO, QUIENES_DESCUENTAN } from "../../../domain/pagos/comision.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 
@@ -17,7 +17,7 @@ export const esquemaCerrarCita = z.strictObject({
 export const esquemaAbrirCaja = z.strictObject({ inicialCentavos: centavos });
 
 export const esquemaSalida = z.strictObject({
-  motivo: z.enum(MOTIVOS_SALIDA),
+  motivo: z.enum(MOTIVOS_SALIDA_MANUAL),
   barberoId: z.uuid().nullable().default(null),
   montoCentavos: centavos,
   nota: z.string().max(120).nullable().default(null),
