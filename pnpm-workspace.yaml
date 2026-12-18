@@ -1,8 +1,8 @@
 packages:
   - backend
+  - backend/contratos-api
   - frontend
   - admin
-  - shared
 allowBuilds:
   '@prisma/engines': true
   esbuild: true

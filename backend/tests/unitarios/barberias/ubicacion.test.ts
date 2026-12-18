@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
-import { AlmacenArchivosDisco } from "../../../src/compartido/infra/almacen-archivos-disco.js";
-import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
-import { OptimizadorImagenesSharp } from "../../../src/modulos/barberos/infra/optimizador-imagenes-sharp.js";
-import { FotoEntrada } from "../../../src/modulos/barberias/casos/foto-entrada.js";
-import { aUbicacion, validarUbicacion } from "../../../src/modulos/barberias/reglas/ubicacion.js";
+import { AlmacenArchivosDisco } from "../../../src/infrastructure/archivos/almacen-archivos-disco.js";
+import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/domain/compartido/error-dominio.js";
+import { OptimizadorImagenesSharp } from "../../../src/infrastructure/multimedia/optimizador-imagenes-sharp.js";
+import { FotoEntrada } from "../../../src/application/barberias/casos/foto-entrada.js";
+import { aUbicacion, validarUbicacion } from "../../../src/domain/barberias/ubicacion.js";
 
 describe("ubicación de la barbería", () => {
   it("redondea a 6 decimales", () => {

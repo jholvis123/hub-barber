@@ -1,16 +1,16 @@
 import fastifyCookie from "@fastify/cookie";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { ErrorNoAutenticado } from "../../../src/compartido/reglas/error-dominio.js";
-import { manejadorErrores } from "../../../src/compartido/http/manejador-errores.js";
-import type { ValidarSesion } from "../../../src/modulos/sesiones/casos/validar-sesion.js";
-import type { Rol } from "../../../src/modulos/sesiones/reglas/rol.js";
+import { ErrorNoAutenticado } from "../../../src/domain/compartido/error-dominio.js";
+import { manejadorErrores } from "../../../src/api/http/compartido/manejador-errores.js";
+import type { ValidarSesion } from "../../../src/application/sesiones/casos/validar-sesion.js";
+import type { Rol } from "../../../src/domain/sesiones/rol.js";
 import {
   exigirCabeceraPanel,
   requerirBarberiaPropia,
   requerirRol,
   requerirSesion,
-} from "../../../src/modulos/sesiones/entrada/requerir-administrador.js";
+} from "../../../src/api/http/sesiones/requerir-administrador.js";
 
 const MIA = "11111111-1111-4111-8111-111111111111";
 const OTRA = "22222222-2222-4222-8222-222222222222";

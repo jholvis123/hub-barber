@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { idBoton, interpretarMensaje } from "../../../src/modulos/bot-whatsapp/reglas/interpretar-mensaje.js";
-import { dentroDeVentana } from "../../../src/modulos/bot-whatsapp/reglas/ventana-conversacion.js";
-import { fechaParaMensaje } from "../../../src/modulos/bot-whatsapp/reglas/aviso-reserva.js";
-import { confirmacionReserva, parametrosPlantilla } from "../../../src/modulos/bot-whatsapp/reglas/textos.js";
+import { idBoton, interpretarMensaje } from "../../../src/application/bot-whatsapp/mensajes/interpretar-mensaje.js";
+import { dentroDeVentana } from "../../../src/application/bot-whatsapp/mensajes/ventana-conversacion.js";
+import { fechaParaMensaje } from "../../../src/application/bot-whatsapp/mensajes/aviso-reserva.js";
+import { confirmacionReserva, parametrosPlantilla } from "../../../src/application/bot-whatsapp/mensajes/textos.js";
 
 const ID = "3f2b8c1e-9a4d-4e6f-b1c2-0d9e8f7a6b5c";
 

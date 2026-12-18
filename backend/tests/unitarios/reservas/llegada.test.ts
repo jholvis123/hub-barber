@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
-import { AvisarLlegada } from "../../../src/modulos/reservas/casos/avisar-llegada.js";
-import type { LlegadaLeida } from "../../../src/modulos/reservas/contratos/repositorio-llegadas.js";
-import type { EstadoLlegada } from "../../../src/modulos/reservas/reglas/llegada.js";
-import { aEstadoLlegada } from "../../../src/modulos/reservas/reglas/llegada.js";
+import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/domain/compartido/error-dominio.js";
+import { AvisarLlegada } from "../../../src/application/reservas/casos/avisar-llegada.js";
+import type { LlegadaLeida } from "../../../src/application/reservas/puertos/repositorio-llegadas.js";
+import type { EstadoLlegada } from "../../../src/domain/reservas/llegada.js";
+import { aEstadoLlegada } from "../../../src/domain/reservas/llegada.js";
 
 function armar(inicial: LlegadaLeida | null) {
   const guardados: { llegada: EstadoLlegada; en: Date }[] = [];
