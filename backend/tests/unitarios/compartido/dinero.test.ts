@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
-import { Dinero } from "../../../src/compartido/reglas/dinero.js";
+import { ErrorValidacion } from "../../../src/domain/compartido/error-dominio.js";
+import { Dinero } from "../../../src/domain/compartido/dinero.js";
 
 describe("Dinero", () => {
   it("convierte unidades a centavos sin errores de redondeo", () => {

@@ -4,8 +4,8 @@ Plataforma multi-barbería: el cliente escribe por WhatsApp, recibe un enlace,
 reserva en una web animada con el diseño de su barbería y recibe la confirmación
 como tarjeta por WhatsApp.
 
-- Arquitectura y reglas: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
-- Publicar en internet (Railway + Cloudflare Pages): [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)
+- [Arquitectura y organización del código](backend/ARQUITECTURA.md)
+- [Despliegue en Railway y Cloudflare Pages](frontend/despliegue/DESPLIEGUE.md)
 
 ## Requisitos
 
@@ -15,9 +15,36 @@ como tarjeta por WhatsApp.
 
 ## Estructura
 
-- `backend/`  — API (Fastify + Prisma), Clean Architecture
-- `frontend/` — web de reserva (Vite + React), núcleo + temas
-- `shared/`   — tipos y esquemas compartidos
+```text
+frontend/
+├── src/             Web pública para reservar citas
+└── despliegue/      Configuración del proxy de Cloudflare para ambas webs
+admin/
+└── src/             Panel de administración y de dueños de barbería
+backend/
+├── src/
+│   ├── domain/          Entidades y reglas de negocio
+│   ├── application/     Casos de uso, puertos y DTO
+│   ├── infrastructure/  Persistencia e integraciones externas
+│   └── api/             HTTP, workers, consola y arranque
+├── prisma/          Esquema, migraciones y datos de demostración
+├── contratos-api/   Tipos y constantes que usan las tres aplicaciones
+└── tests/           Pruebas del backend
+```
+
+En la raíz, `railway.json` configura el despliegue del backend en Railway.
+
+## Desarrollo local
+
+Desde la raíz, instala las dependencias con `pnpm install`. Configura
+`backend/.env` a partir de `backend/.env.example` y ejecuta
+`pnpm --filter backend db:generar` y `pnpm --filter backend db:migrar`.
+
+| Comando | Aplicación |
+|---|---|
+| `pnpm dev:backend` | API en `http://localhost:3000` |
+| `pnpm dev:frontend` | Web de reservas en `http://localhost:5173` |
+| `pnpm dev:admin` | Panel en `http://localhost:5174` |
 
 ## WhatsApp
 
@@ -86,12 +113,7 @@ Con `WHATSAPP_TOKEN` vacío, los mensajes salen en el log del backend y las tarj
 ## Panel de administración
 
 El panel lo usa el equipo de la plataforma para dar de alta barberías y cargar barberos, fotos, servicios y horarios.
-La API está en `/api/admin` (detalle en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)) y la web del panel es la app `admin/`:
-
-```
-pnpm dev:backend   # API en :3000
-pnpm dev:admin     # panel en http://localhost:5174
-```
+La API está en `/api/admin` (detalle en [backend/ARQUITECTURA.md](backend/ARQUITECTURA.md)) y la web del panel está en `admin/`.
 
 Crear el primer administrador (la contraseña se escribe en la terminal y no se muestra):
 

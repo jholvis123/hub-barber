@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorHex, conAlfa, textoSobre } from "../../../src/modulos/tarjetas/reglas/color.js";
+import { colorHex, conAlfa, textoSobre } from "../../../src/application/tarjetas/color.js";
 
 describe("colores de marca", () => {
   it("acepta solo hex de 6 dígitos", () => {

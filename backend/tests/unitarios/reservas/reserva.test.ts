@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ErrorReglaNegocio } from "../../../src/compartido/reglas/error-dominio.js";
-import { Dinero } from "../../../src/compartido/reglas/dinero.js";
-import { RangoTiempo } from "../../../src/compartido/reglas/rango-tiempo.js";
-import { Reserva } from "../../../src/modulos/reservas/reglas/reserva.js";
+import { ErrorReglaNegocio } from "../../../src/domain/compartido/error-dominio.js";
+import { Dinero } from "../../../src/domain/compartido/dinero.js";
+import { RangoTiempo } from "../../../src/domain/compartido/rango-tiempo.js";
+import { Reserva } from "../../../src/domain/reservas/reserva.js";
 
 const INICIO = new Date("2026-12-03T14:30:00.000Z"); // 10:30 en La Paz
 const ANTES = new Date("2026-12-02T12:00:00.000Z");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
+import { ErrorValidacion } from "../../../src/domain/compartido/error-dominio.js";
 import {
   diaSemana,
   etiquetaHora,
@@ -7,7 +7,7 @@ import {
   instanteDesdeHoraLocal,
   minutoLocal,
   sumarDias,
-} from "../../../src/compartido/reglas/zona-horaria.js";
+} from "../../../src/domain/compartido/zona-horaria.js";
 
 const LA_PAZ = "America/La_Paz";
 

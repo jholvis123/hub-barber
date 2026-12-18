@@ -4,16 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file=.env src/arranque/main.ts",
+    "dev": "tsx watch --env-file=.env src/api/composicion/main.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "prisma migrate deploy && tsx --env-file-if-exists=.env src/arranque/main.ts",
+    "start": "prisma migrate deploy && tsx --env-file-if-exists=.env src/api/composicion/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:migrar": "prisma migrate dev",
     "db:generar": "prisma generate",
     "db:semilla": "tsx --env-file=.env prisma/semillas/semilla.ts",
     "db:studio": "prisma studio",
-    "admin:crear": "tsx --env-file=.env src/modulos/sesiones/entrada/crear-administrador.ts",
+    "admin:crear": "tsx --env-file=.env src/api/cli/crear-administrador.ts",
     "start:railway": "pnpm start"
   },
   "dependencies": {

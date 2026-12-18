@@ -11,7 +11,7 @@ backend/almacenamiento/**/*
 !backend/almacenamiento/**/.gitkeep
 
 # Cliente Prisma generado
-backend/src/compartido/infra/base-datos/generado/
+backend/src/infrastructure/persistencia/generado/
 
 # Configuración local de herramientas
 .claude/settings.local.json

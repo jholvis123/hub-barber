@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ErrorValidacion } from "../../../src/compartido/reglas/error-dominio.js";
-import { RangoTiempo } from "../../../src/compartido/reglas/rango-tiempo.js";
-import { instanteDesdeHoraLocal } from "../../../src/compartido/reglas/zona-horaria.js";
+import { ErrorValidacion } from "../../../src/domain/compartido/error-dominio.js";
+import { RangoTiempo } from "../../../src/domain/compartido/rango-tiempo.js";
+import { instanteDesdeHoraLocal } from "../../../src/domain/compartido/zona-horaria.js";
 import {
   calcularHorarios,
   type ParametrosCalculoHorarios,
-} from "../../../src/modulos/disponibilidad/reglas/calcular-horarios.js";
-import { FranjaLaboral } from "../../../src/modulos/disponibilidad/reglas/franja-laboral.js";
+} from "../../../src/domain/disponibilidad/calcular-horarios.js";
+import { FranjaLaboral } from "../../../src/domain/disponibilidad/franja-laboral.js";
 
 const ZONA = "America/La_Paz";
 const FECHA = "2026-12-03";

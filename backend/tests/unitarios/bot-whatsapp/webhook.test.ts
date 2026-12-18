@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { firmaWebhookValida } from "../../../src/modulos/bot-whatsapp/infra/firma-webhook.js";
-import { esquemaWebhook } from "../../../src/modulos/bot-whatsapp/entrada/webhook.esquemas.js";
-import { mensajesDesdeWebhook } from "../../../src/modulos/bot-whatsapp/entrada/webhook.mapeador.js";
+import { firmaWebhookValida } from "../../../src/infrastructure/mensajeria/whatsapp/firma-webhook.js";
+import { esquemaWebhook } from "../../../src/api/http/bot-whatsapp/webhook.esquemas.js";
+import { mensajesDesdeWebhook } from "../../../src/api/http/bot-whatsapp/webhook.mapeador.js";
 
 function webhook(mensajes: object[], field = "messages") {
   return esquemaWebhook.parse({

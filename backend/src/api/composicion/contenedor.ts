@@ -1,0 +1,354 @@
+import { resolve } from "node:path";
+import fastifyCookie from "@fastify/cookie";
+import fastifyMultipart from "@fastify/multipart";
+import type { FastifyInstance } from "fastify";
+import type { Logger } from "pino";
+import type { ColaTareas } from "../../application/compartido/puertos/cola-tareas.js";
+import type { BaseDatos } from "../../infrastructure/persistencia/prisma.js";
+import type { Entorno } from "../../infrastructure/configuracion/entorno.js";
+import { AlmacenArchivosDisco } from "../../infrastructure/archivos/almacen-archivos-disco.js";
+import { CARPETA_ARCHIVOS_PUBLICOS } from "../../infrastructure/archivos/carpetas.js";
+import { RegistroAuditoriaPrisma } from "../../infrastructure/persistencia/auditoria/registro-auditoria-prisma.js";
+import { GeneradorUuid } from "../../infrastructure/sistema/generador-uuid.js";
+import { registrarArchivosPublicos } from "../http/compartido/archivos-publicos.js";
+import { RelojSistema } from "../../infrastructure/sistema/reloj-sistema.js";
+import { FirmadorEnlacesJose } from "../../infrastructure/seguridad/firmador-enlaces-jose.js";
+
+import { AdministrarBarberias } from "../../application/barberias/casos/administrar-barberias.js";
+import { RepositorioBarberiasAdminPrisma } from "../../infrastructure/persistencia/barberias/repositorio-barberias-admin-prisma.js";
+import { BarberiaAdminControlador } from "../http/barberias/barberia-admin.controlador.js";
+import { registrarRutasBarberiaAdmin, registrarRutasBarberiaPropia } from "../http/barberias/barberia-admin.rutas.js";
+import { ObtenerBarberiaPublica } from "../../application/barberias/casos/obtener-barberia-publica.js";
+import { ResolverBarberia } from "../../application/barberias/casos/resolver-barberia.js";
+import { ConsultasBarberiaPrisma } from "../../infrastructure/persistencia/barberias/consultas-barberia-prisma.js";
+import { BarberiaControlador } from "../http/barberias/barberia.controlador.js";
+import { registrarRutasBarberia } from "../http/barberias/barberia.rutas.js";
+
+import { ActualizarFotoBarbero } from "../../application/barberos/casos/actualizar-foto-barbero.js";
+import { AdministrarBarberos } from "../../application/barberos/casos/administrar-barberos.js";
+import { EliminarFotoBarbero } from "../../application/barberos/casos/eliminar-foto-barbero.js";
+import { BYTES_MAX_FOTO_ORIGINAL } from "../../domain/barberos/tipo-foto.js";
+import { OptimizadorImagenesSharp } from "../../infrastructure/multimedia/optimizador-imagenes-sharp.js";
+import { RepositorioBarberosAdminPrisma } from "../../infrastructure/persistencia/barberos/repositorio-barberos-admin-prisma.js";
+import { RepositorioFotosBarberoPrisma } from "../../infrastructure/persistencia/barberos/repositorio-fotos-barbero-prisma.js";
+import { BarberoAdminControlador } from "../http/barberos/barbero-admin.controlador.js";
+import { registrarRutasBarberoAdmin } from "../http/barberos/barbero-admin.rutas.js";
+
+import { AdministrarServicios } from "../../application/servicios/casos/administrar-servicios.js";
+import { RepositorioServiciosAdminPrisma } from "../../infrastructure/persistencia/servicios/repositorio-servicios-admin-prisma.js";
+import { MediaServicio } from "../../application/servicios/casos/media-servicio.js";
+import { ProcesadorVideoFfmpeg } from "../../infrastructure/multimedia/procesador-video-ffmpeg.js";
+import { RepositorioMediaServicioPrisma } from "../../infrastructure/persistencia/servicios/repositorio-media-servicio-prisma.js";
+import { BYTES_MAX_VIDEO_SERVICIO } from "../../domain/servicios/media-servicio.js";
+import { ServicioAdminControlador } from "../http/servicios/servicio-admin.controlador.js";
+import { registrarRutasServicioAdmin } from "../http/servicios/servicio-admin.rutas.js";
+
+import { AdministrarHorarios } from "../../application/horarios/casos/administrar-horarios.js";
+import { RepositorioHorariosAdminPrisma } from "../../infrastructure/persistencia/horarios/repositorio-horarios-admin-prisma.js";
+import { HorarioAdminControlador } from "../http/horarios/horario-admin.controlador.js";
+import { registrarRutasHorarioAdmin } from "../http/horarios/horario-admin.rutas.js";
+
+import { AdministrarDuenos } from "../../application/sesiones/casos/administrar-duenos.js";
+import { CambiarContrasena } from "../../application/sesiones/casos/cambiar-contrasena.js";
+import { CrearAdministrador } from "../../application/sesiones/casos/crear-administrador.js";
+import { DuenoAdminControlador } from "../http/sesiones/dueno-admin.controlador.js";
+import { CerrarSesion } from "../../application/sesiones/casos/cerrar-sesion.js";
+import { IniciarSesion } from "../../application/sesiones/casos/iniciar-sesion.js";
+import { ValidarSesion } from "../../application/sesiones/casos/validar-sesion.js";
+import { BLOQUEO_INTENTOS_MS, INTENTOS_FALLIDOS_MAXIMOS } from "../../domain/sesiones/duracion-sesion.js";
+import { ROLES } from "../../domain/sesiones/rol.js";
+import { RepositorioAdministradoresPrisma } from "../../infrastructure/persistencia/sesiones/repositorio-administradores-prisma.js";
+import { RepositorioSesionesPrisma } from "../../infrastructure/persistencia/sesiones/repositorio-sesiones-prisma.js";
+import { GeneradorTokensCripto } from "../../infrastructure/seguridad/generador-tokens-cripto.js";
+import { HasheadorScrypt } from "../../infrastructure/seguridad/hasheador-scrypt.js";
+import { LimitadorIntentosMemoria } from "../../infrastructure/seguridad/limitador-intentos-memoria.js";
+import { SesionControlador } from "../http/sesiones/sesion.controlador.js";
+import { exigirCabeceraPanel, requerirBarberiaPropia, requerirRol, requerirSesion } from "../http/sesiones/requerir-administrador.js";
+import { registrarRutaInicioSesion, registrarRutasDuenoAdmin, registrarRutasSesion } from "../http/sesiones/sesion.rutas.js";
+
+import { ListarAuditoria } from "../../application/auditoria/casos/listar-auditoria.js";
+import { ConsultasAuditoriaPrisma } from "../../infrastructure/persistencia/auditoria/consultas-auditoria-prisma.js";
+import { AuditoriaControlador } from "../http/auditoria/auditoria.controlador.js";
+import { registrarRutasAuditoria } from "../http/auditoria/auditoria.rutas.js";
+
+import { AdministrarAgenda } from "../../application/reservas/casos/administrar-agenda.js";
+import { ConsultasAgendaPrisma } from "../../infrastructure/persistencia/reservas/consultas-agenda-prisma.js";
+import { AgendaAdminControlador } from "../http/reservas/agenda-admin.controlador.js";
+import { registrarRutasAgendaAdmin } from "../http/reservas/agenda-admin.rutas.js";
+import { AdministrarClientes } from "../../application/clientes/casos/administrar-clientes.js";
+import { ConsultasClientesAdminPrisma } from "../../infrastructure/persistencia/clientes/consultas-clientes-admin-prisma.js";
+import { ClienteAdminControlador } from "../http/clientes/cliente-admin.controlador.js";
+import { registrarRutasClienteAdmin } from "../http/clientes/cliente-admin.rutas.js";
+
+import { ConsultarDisponibilidad } from "../../application/disponibilidad/casos/consultar-disponibilidad.js";
+import { FuenteDatosDisponibilidadPrisma } from "../../infrastructure/persistencia/disponibilidad/fuente-datos-disponibilidad-prisma.js";
+import { DisponibilidadControlador } from "../http/disponibilidad/disponibilidad.controlador.js";
+import { registrarRutasDisponibilidad } from "../http/disponibilidad/disponibilidad.rutas.js";
+
+import { AsegurarCliente } from "../../application/clientes/casos/asegurar-cliente.js";
+import { RepositorioClientesPrisma } from "../../infrastructure/persistencia/clientes/repositorio-clientes-prisma.js";
+
+import { AccesoReserva } from "../../application/reservas/casos/acceso-reserva.js";
+import { CancelarReserva, ConfirmarReserva } from "../../application/reservas/casos/cambiar-estado-reserva.js";
+import { CrearReserva } from "../../application/reservas/casos/crear-reserva.js";
+import { LeerInvitacion } from "../../application/reservas/casos/leer-invitacion.js";
+import { ObtenerContactoReserva } from "../../application/reservas/casos/obtener-contacto-reserva.js";
+import { ObtenerReserva } from "../../application/reservas/casos/obtener-reserva.js";
+import { VerificadorHorarioDisponibilidad } from "../../infrastructure/adaptadores/verificador-horario-disponibilidad.js";
+import { CatalogoReservasPrisma } from "../../infrastructure/persistencia/reservas/catalogo-reservas-prisma.js";
+import { ConsultasReservaPrisma } from "../../infrastructure/persistencia/reservas/consultas-reserva-prisma.js";
+import { RepositorioReservasPrisma } from "../../infrastructure/persistencia/reservas/repositorio-reservas-prisma.js";
+import { NotificadorReservasCola } from "../../infrastructure/mensajeria/notificador-reservas-cola.js";
+import { ReservaControlador } from "../http/reservas/reserva.controlador.js";
+import { registrarRutasReserva } from "../http/reservas/reserva.rutas.js";
+
+import { GenerarTarjetaReserva } from "../../application/tarjetas/casos/generar-tarjeta-reserva.js";
+import { RenderizadorSatori } from "../../infrastructure/tarjetas/renderizador-satori.js";
+import { TarjetaControlador } from "../http/tarjetas/tarjeta.controlador.js";
+import { registrarRutasTarjeta } from "../http/tarjetas/tarjeta.rutas.js";
+
+import { AtenderMensajeEntrante } from "../../application/bot-whatsapp/casos/atender-mensaje-entrante.js";
+import { AvisarCancelacionBarberia } from "../../application/bot-whatsapp/casos/avisar-cancelacion-barberia.js";
+import { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-equipo.js";
+import { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
+import { NotificarReservaCreada } from "../../application/bot-whatsapp/casos/notificar-reserva-creada.js";
+import type { ConfigMensajeria } from "../../application/bot-whatsapp/puertos/config-mensajeria.js";
+import type { CanalWhatsapp } from "../../application/bot-whatsapp/puertos/canal-whatsapp.js";
+import { EnviadorMensajes } from "../../application/bot-whatsapp/casos/enviador-mensajes.js";
+import { GeneradorTarjetasAdaptador } from "../../infrastructure/mensajeria/whatsapp/generador-tarjetas-adaptador.js";
+import { ReservasClienteAdaptador } from "../../infrastructure/mensajeria/whatsapp/reservas-cliente-adaptador.js";
+import { DirectorioBarberiasPrisma } from "../../infrastructure/persistencia/bot-whatsapp/directorio-barberias-prisma.js";
+import { RegistroMensajesPrisma } from "../../infrastructure/persistencia/bot-whatsapp/registro-mensajes-prisma.js";
+import { ProgramadorAvisosCola } from "../../infrastructure/mensajeria/whatsapp/programador-avisos-cola.js";
+import { CanalWhatsappCloud } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-cloud.js";
+import { CanalWhatsappConsola } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-consola.js";
+import { firmaWebhookValida } from "../../infrastructure/mensajeria/whatsapp/firma-webhook.js";
+import { WebhookControlador } from "../http/bot-whatsapp/webhook.controlador.js";
+import { registrarRutasWhatsapp } from "../http/bot-whatsapp/whatsapp.rutas.js";
+import { registrarTrabajadoresMensajeria } from "../workers/trabajadores-mensajeria.js";
+
+export interface Infraestructura {
+  db: BaseDatos;
+  cola: ColaTareas;
+  entorno: Entorno;
+  logger: Logger;
+}
+
+/** Composición de dependencias: el único lugar que conoce las implementaciones concretas. */
+export async function registrarModulos(servidor: FastifyInstance, { db, cola, entorno, logger }: Infraestructura): Promise<void> {
+  const reloj = new RelojSistema();
+  const ids = new GeneradorUuid();
+  const firmador = new FirmadorEnlacesJose(entorno.SECRETO_ENLACES);
+  const notificadorReservas = new NotificadorReservasCola(cola, logger);
+  const archivos = new AlmacenArchivosDisco(CARPETA_ARCHIVOS_PUBLICOS, entorno.URL_ARCHIVOS);
+
+  // ── barberias ──
+  const consultasBarberia = new ConsultasBarberiaPrisma(db);
+  const resolverBarberia = new ResolverBarberia(consultasBarberia);
+  const barberiaControlador = new BarberiaControlador(new ObtenerBarberiaPublica(consultasBarberia, archivos));
+
+  // ── disponibilidad ──
+  const consultarDisponibilidad = new ConsultarDisponibilidad(new FuenteDatosDisponibilidadPrisma(db), reloj);
+  const disponibilidadControlador = new DisponibilidadControlador(resolverBarberia, consultarDisponibilidad);
+
+  // ── clientes ──
+  const asegurarCliente = new AsegurarCliente(new RepositorioClientesPrisma(db));
+
+  // ── reservas ──
+  const repositorioReservas = new RepositorioReservasPrisma(db);
+  const consultasReserva = new ConsultasReservaPrisma(db);
+  const obtenerReserva = new ObtenerReserva(consultasReserva, archivos);
+  const confirmarReserva = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
+  const cancelarReserva = new CancelarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
+  const reservaControlador = new ReservaControlador({
+    resolverBarberia,
+    obtener: obtenerReserva,
+    crear: new CrearReserva({
+      catalogo: new CatalogoReservasPrisma(db),
+      verificador: new VerificadorHorarioDisponibilidad(consultarDisponibilidad),
+      asegurarCliente,
+      reservas: repositorioReservas,
+      obtenerReserva,
+      notificador: notificadorReservas,
+      reloj,
+      ids,
+    }),
+    confirmar: confirmarReserva,
+    cancelar: cancelarReserva,
+    acceso: new AccesoReserva(firmador),
+    leerInvitacion: new LeerInvitacion(firmador),
+  });
+
+  // ── tarjetas ──
+  const generarTarjeta = new GenerarTarjetaReserva(new RenderizadorSatori());
+
+  // ── mensajeria (WhatsApp) ──
+  const canal: CanalWhatsapp = entorno.WHATSAPP_TOKEN
+    ? new CanalWhatsappCloud({ token: entorno.WHATSAPP_TOKEN, versionApi: entorno.WHATSAPP_VERSION_API })
+    : new CanalWhatsappConsola(logger, resolve("almacenamiento", "whatsapp-simulado"));
+  if (!entorno.WHATSAPP_TOKEN) logger.warn("WhatsApp en modo simulado: los mensajes se muestran en el log (falta WHATSAPP_TOKEN)");
+  if (!entorno.WHATSAPP_APP_SECRET) logger.warn("Webhook de WhatsApp sin verificar firma (falta WHATSAPP_APP_SECRET)");
+
+  const configMensajeria: ConfigMensajeria = {
+    urlFrontend: entorno.URL_FRONTEND,
+    horasRecordatorio: entorno.RECORDATORIO_HORAS_ANTES,
+    plantillas: {
+      idioma: entorno.WHATSAPP_IDIOMA_PLANTILLAS,
+      confirmacion: entorno.WHATSAPP_PLANTILLA_CONFIRMACION || null,
+      recordatorio: entorno.WHATSAPP_PLANTILLA_RECORDATORIO || null,
+      cancelacion: entorno.WHATSAPP_PLANTILLA_CANCELACION || null,
+      equipo: entorno.WHATSAPP_PLANTILLA_EQUIPO || null,
+    },
+  };
+  const directorio = new DirectorioBarberiasPrisma(db);
+  const registroMensajes = new RegistroMensajesPrisma(db);
+  const enviador = new EnviadorMensajes(canal, registroMensajes);
+  const reservasCliente = new ReservasClienteAdaptador({
+    obtener: obtenerReserva,
+    obtenerContacto: new ObtenerContactoReserva(consultasReserva),
+    confirmar: confirmarReserva,
+    cancelar: cancelarReserva,
+  });
+
+  const appSecret = entorno.WHATSAPP_APP_SECRET;
+  const webhookControlador = new WebhookControlador(
+    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria }),
+    {
+      tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
+      verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : null,
+    },
+  );
+
+  await registrarTrabajadoresMensajeria(
+    cola,
+    {
+      notificar: new NotificarReservaCreada({
+        directorio,
+        reservas: reservasCliente,
+        registro: registroMensajes,
+        tarjetas: new GeneradorTarjetasAdaptador(generarTarjeta),
+        programador: new ProgramadorAvisosCola(cola),
+        enviador,
+        reloj,
+        config: configMensajeria,
+      }),
+      recordar: new EnviarRecordatorio({ directorio, reservas: reservasCliente, registro: registroMensajes, enviador, reloj, config: configMensajeria }),
+      avisarCancelacion: new AvisarCancelacionBarberia({
+        directorio,
+        reservas: reservasCliente,
+        registro: registroMensajes,
+        firmador,
+        enviador,
+        reloj,
+        config: configMensajeria,
+      }),
+      avisarEquipo: new AvisarEquipo({ directorio, reservas: reservasCliente, registro: registroMensajes, enviador, reloj, config: configMensajeria }),
+    },
+    logger,
+  );
+
+  // ── panel de administración ──
+  const auditoria = new RegistroAuditoriaPrisma(db, logger);
+  const administradores = new RepositorioAdministradoresPrisma(db);
+  const sesiones = new RepositorioSesionesPrisma(db);
+  const hasheador = new HasheadorScrypt();
+  const tokens = new GeneradorTokensCripto();
+  const validarSesion = new ValidarSesion({ administradores, sesiones, tokens, reloj });
+  const sesionControlador = new SesionControlador(
+    {
+      iniciar: new IniciarSesion({
+        administradores,
+        sesiones,
+        hasheador,
+        tokens,
+        limitador: new LimitadorIntentosMemoria(reloj, INTENTOS_FALLIDOS_MAXIMOS, BLOQUEO_INTENTOS_MS),
+        auditoria,
+        reloj,
+      }),
+      cerrar: new CerrarSesion(sesiones, auditoria),
+      cambiarContrasena: new CambiarContrasena({ administradores, sesiones, hasheador, auditoria }),
+    },
+    { segura: entorno.NODE_ENV === "production" },
+  );
+  const duenoAdminControlador = new DuenoAdminControlador(
+    new AdministrarDuenos({ administradores, sesiones, crear: new CrearAdministrador({ administradores, hasheador, auditoria }), auditoria }),
+  );
+  const fotosBarbero = new RepositorioFotosBarberoPrisma(db);
+  const barberiaAdminControlador = new BarberiaAdminControlador(
+    new AdministrarBarberias({ repositorio: new RepositorioBarberiasAdminPrisma(db), auditoria, reloj, urlFrontend: entorno.URL_FRONTEND }),
+  );
+  const servicioAdminControlador = new ServicioAdminControlador(
+    new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos),
+    new MediaServicio({
+      repositorio: new RepositorioMediaServicioPrisma(db),
+      optimizador: new OptimizadorImagenesSharp(),
+      video: new ProcesadorVideoFfmpeg(),
+      archivos,
+      ids,
+      auditoria,
+    }),
+  );
+  const barberoAdminControlador = new BarberoAdminControlador({
+    barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj }),
+    actualizarFoto: new ActualizarFotoBarbero({ fotos: fotosBarbero, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
+    eliminarFoto: new EliminarFotoBarbero({ fotos: fotosBarbero, archivos, auditoria }),
+  });
+  const horarioAdminControlador = new HorarioAdminControlador(
+    new AdministrarHorarios({ repositorio: new RepositorioHorariosAdminPrisma(db), auditoria, reloj }),
+  );
+  const auditoriaControlador = new AuditoriaControlador(new ListarAuditoria(new ConsultasAuditoriaPrisma(db)));
+  const agendaAdminControlador = new AgendaAdminControlador(
+    new AdministrarAgenda({ consultas: new ConsultasAgendaPrisma(db), reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj }),
+  );
+  const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj));
+
+  // Solo se publica la carpeta si la URL es local; con un CDN/S3 la sirve el proveedor.
+  if (entorno.URL_ARCHIVOS.startsWith("/")) await registrarArchivosPublicos(servidor, CARPETA_ARCHIVOS_PUBLICOS, entorno.URL_ARCHIVOS);
+
+  await servidor.register(
+    async (api) => {
+      registrarRutasBarberia(api, barberiaControlador);
+      registrarRutasDisponibilidad(api, disponibilidadControlador);
+      registrarRutasReserva(api, reservaControlador);
+      if (entorno.NODE_ENV !== "production") registrarRutasTarjeta(api, new TarjetaControlador(generarTarjeta));
+      // Plugin aparte: su lector de JSON (que guarda los bytes para la firma) no afecta a las demás rutas.
+      await api.register(async (webhook) => registrarRutasWhatsapp(webhook, webhookControlador));
+
+      // Panel: /api/admin/...
+      await api.register(
+        async (admin) => {
+          await admin.register(fastifyCookie);
+          admin.addHook("onRequest", exigirCabeceraPanel);
+          registrarRutaInicioSesion(admin, sesionControlador);
+
+          await admin.register(async (conSesion) => {
+            conSesion.addHook("onRequest", requerirSesion(validarSesion));
+            conSesion.addHook("onRequest", requerirRol(ROLES));
+            registrarRutasSesion(conSesion, sesionControlador);
+
+            await conSesion.register(async (superadmin) => {
+              superadmin.addHook("onRequest", requerirRol(["SUPERADMIN"]));
+              registrarRutasBarberiaAdmin(superadmin, barberiaAdminControlador);
+              registrarRutasAuditoria(superadmin, auditoriaControlador);
+              registrarRutasDuenoAdmin(superadmin, duenoAdminControlador);
+            });
+
+            // SUPERADMIN o el dueño de esa barbería.
+            await conSesion.register(async (barberia) => {
+              barberia.addHook("onRequest", requerirBarberiaPropia);
+              await barberia.register(fastifyMultipart, { limits: { fileSize: Math.max(BYTES_MAX_FOTO_ORIGINAL, BYTES_MAX_VIDEO_SERVICIO), files: 1, fields: 5 } });
+              registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
+              registrarRutasServicioAdmin(barberia, servicioAdminControlador);
+              registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
+              registrarRutasHorarioAdmin(barberia, horarioAdminControlador);
+              registrarRutasAgendaAdmin(barberia, agendaAdminControlador);
+              registrarRutasClienteAdmin(barberia, clienteAdminControlador);
+            });
+          });
+        },
+        { prefix: "/admin" },
+      );
+    },
+    { prefix: "/api" },
+  );
+}

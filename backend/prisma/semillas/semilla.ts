@@ -6,14 +6,14 @@
  */
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { AlmacenArchivosDisco } from "../../src/compartido/infra/almacen-archivos-disco.js";
-import { CARPETA_ARCHIVOS_PUBLICOS } from "../../src/compartido/infra/carpetas.js";
-import { crearBaseDatos } from "../../src/compartido/infra/base-datos/prisma.js";
-import { GeneradorUuid } from "../../src/compartido/infra/generador-uuid.js";
-import { ActualizarFotoBarbero } from "../../src/modulos/barberos/casos/actualizar-foto-barbero.js";
-import { TIPOS_FOTO } from "../../src/modulos/barberos/reglas/tipo-foto.js";
-import { OptimizadorImagenesSharp } from "../../src/modulos/barberos/infra/optimizador-imagenes-sharp.js";
-import { RepositorioFotosBarberoPrisma } from "../../src/modulos/barberos/infra/repositorio-fotos-barbero-prisma.js";
+import { AlmacenArchivosDisco } from "../../src/infrastructure/archivos/almacen-archivos-disco.js";
+import { CARPETA_ARCHIVOS_PUBLICOS } from "../../src/infrastructure/archivos/carpetas.js";
+import { crearBaseDatos } from "../../src/infrastructure/persistencia/prisma.js";
+import { GeneradorUuid } from "../../src/infrastructure/sistema/generador-uuid.js";
+import { ActualizarFotoBarbero } from "../../src/application/barberos/casos/actualizar-foto-barbero.js";
+import { TIPOS_FOTO } from "../../src/domain/barberos/tipo-foto.js";
+import { OptimizadorImagenesSharp } from "../../src/infrastructure/multimedia/optimizador-imagenes-sharp.js";
+import { RepositorioFotosBarberoPrisma } from "../../src/infrastructure/persistencia/barberos/repositorio-fotos-barbero-prisma.js";
 
 const SLUG = "demo";
 /** Fotos originales de la demo: "<foto>-retrato.webp" y "<foto>-cuerpo.webp". */

@@ -1,0 +1,19 @@
+import { fechaLocal } from "../../domain/compartido/zona-horaria.js";
+import type { ConsultarDisponibilidad } from "../../application/disponibilidad/casos/consultar-disponibilidad.js";
+import type { SolicitudHorario, VerificadorHorario } from "../../application/reservas/puertos/verificador-horario.js";
+
+/** Verifica con las mismas reglas que muestran los horarios. */
+export class VerificadorHorarioDisponibilidad implements VerificadorHorario {
+  constructor(private readonly consultarDisponibilidad: ConsultarDisponibilidad) {}
+
+  async estaDisponible(s: SolicitudHorario): Promise<boolean> {
+    const respuesta = await this.consultarDisponibilidad.ejecutar({
+      barberiaId: s.barberiaId,
+      barberoId: s.barberoId,
+      servicioId: s.servicioId,
+      fecha: fechaLocal(s.inicio, s.zonaHoraria),
+    });
+    const pedido = s.inicio.toISOString();
+    return respuesta.horarios.some((h) => h.inicio === pedido && h.disponible);
+  }
+}

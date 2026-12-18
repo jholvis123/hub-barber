@@ -12,7 +12,7 @@
         "--env-file=.env",
         "--import",
         "tsx",
-        "src/arranque/main.ts"
+        "src/api/composicion/main.ts"
       ],
       "port": 3000
     },
