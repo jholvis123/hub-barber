@@ -64,7 +64,7 @@ Por ejemplo, la entrada HTTP de reservas vive en `api/http/reservas/`, el caso
 | `sesiones`       | Administradores del panel: inicio de sesión, sesiones, roles, contraseñas |
 | `auditoria`      | Consulta de la bitácora de cambios del panel |
 | `tarjetas`       | Imagen PNG de la cita; una plantilla por tema (`infrastructure/tarjetas/plantillas/`) |
-| `pagos`          | Acuerdo de pago de cada barbero (sueldo, % fijo, % por servicio, mixta), cálculo de comisión y periodos |
+| `pagos`          | Acuerdo de pago de cada barbero (sueldo, % fijo, % por servicio, mixta), comisión, periodos y liquidación (cierre, pago, "Mis pagos") |
 | `caja`           | Cerrar cita con cobro (quién atendió, descuento, efectivo o QR) y caja de efectivo del día (salidas, cierre) |
 
 ### Cómo se hablan los módulos
@@ -132,7 +132,7 @@ Cada tema tiene la misma forma:
   (ver la barbería, agenda, lista de barberos, leer reglas); `requerirBarberiaPropia` (solo `DUENO`) protege el resto de `/barberias/:barberiaId/...`.
 - **Reglas de la barbería** (`domain/barberias/reglas-barberia.ts`, columna JSON `barberias.reglas`): modalidades de pago, base de la comisión,
   periodo, permisos por rol y tarjeta de sellos. Solo el superadmin las cambia. `leerReglas` completa lo que falte con los valores por defecto.
-  Hoy solo se aplica el permiso `cerrarCita` (en `AdministrarAgenda`); el resto entra con el cobro y los pagos.
+  Se aplican `cerrarCita`, `aplicarDescuento`, `registrarDevolucion`, `cambiarAcuerdos`, `verGananciasTodos` y `verGananciasPropias`.
 - **Auditoría:** cada cambio queda en la tabla `auditoria` (quién, qué, cuándo, desde qué IP).
 - Barberos y servicios no se borran, se desactivan: las reservas pasadas los siguen nombrando.
 - El primer administrador se crea en la terminal: `pnpm --dir backend admin:crear`.
@@ -168,6 +168,10 @@ Cada tema tiene la misma forma:
 | GET | `/barberias/:id/caja` | Caja abierta (o la última cerrada), movimientos y citas atendidas sin cobrar |
 | POST | `/barberias/:id/caja/abrir` · `/salidas` · `/cerrar` · `/reabrir` | Abrir con cambio, sacar efectivo (adelanto, insumos, otro), cerrar contando, volver a abrir |
 | GET / PUT | `/barberias/:id/barberos/:barberoId/acuerdo` | Acuerdo de pago (dueño con permiso `cambiarAcuerdos` y superadmin) |
+| POST | `/barberias/:id/reservas/:reservaId/devolucion` | Devolver dinero de una cita cobrada: `{montoCentavos, culpaBarbero, nota}` (permiso `registrarDevolucion`) |
+| GET | `/barberias/:id/pagos?desde=` | Liquidación del periodo abierto (o de uno cerrado) de cada barbero (dueño y superadmin) |
+| POST | `/barberias/:id/pagos/cerrar` · `/pagos/:liquidacionId/pagada` | Cerrar el periodo con las faltas `{desde, faltas}`; marcar pagada `{metodo}` |
+| GET | `/mis-pagos` | Lo que va ganando el barbero y sus liquidaciones anteriores (solo BARBERO, permiso `verGananciasPropias`) |
 | GET | `/mi-barberia` | Nombre, tema y color de la barbería de la sesión (para pintar el panel) |
 
 ### Web del panel (`admin/`)
@@ -181,6 +185,7 @@ o en un subdominio con `URL_PANEL_ADMIN` configurado.
 en la pestaña Datos de cada barbería.
 
 **Panel del cajero (`/caja`):** igual que el del dueño, con Hoy, Caja (`/caja/efectivo`), Agenda y Mi cuenta. El dueño tiene la caja en `/mi/caja`.
+Los pagos del equipo están dentro de Equipo (`/mi/barberos/pagos`). El barbero ve sus citas y sus pagos (`/mis-citas/pagos`).
 
 **Cobros y caja:**
 - Cerrar una cita es un solo paso (`CerrarCita`): si seguía vigente se marca atendida y se guarda el cobro en la misma transacción.
@@ -192,7 +197,17 @@ en la pestaña Datos de cada barbería.
 - Solo una caja abierta por barbería (índice parcial). Debe haber = cambio inicial + efectivo − salidas; el QR no se cuenta.
   Al cerrar se guarda lo esperado y lo contado, y se encola `caja-cerrada`: el dueño recibe el resumen por WhatsApp
   (texto dentro de las 24 h; fuera, la plantilla `WHATSAPP_PLANTILLA_CIERRE_CAJA` si está configurada).
-- Los adelantos se guardan con el barbero para descontarlos en la liquidación (fase 3).
+- Devolver (`RegistrarDevolucion`): total o una parte de lo cobrado. En efectivo sale de la caja abierta como salida `devolucion`;
+  por QR no toca la caja. Si fue falla del barbero pierde la comisión proporcional a lo devuelto; si no, la conserva.
+
+**Liquidación (`LiquidarPagos`):**
+- El periodo abierto empieza donde terminó el último cierre (o el periodo actual si nunca se cerró uno) y dura lo que dicen las reglas.
+- Mientras está abierto se calcula en vivo: sueldo (por los días que rigió cada acuerdo; proporcional si entró a mitad, según las reglas),
+  − faltas (un día de sueldo cada una, si las reglas lo piden), + comisiones congeladas, − comisión perdida en devoluciones,
+  − adelantos, − lo que quedó debiendo del periodo anterior.
+- El dueño lo cierra desde su último día anotando las faltas: se guardan `cierres_periodo` y una `liquidaciones` por barbero
+  (con sus líneas congeladas), y cada cobro, devolución y adelanto queda enlazado a su liquidación. Lo que llega después entra en el siguiente.
+- Después marca cada liquidación como pagada (efectivo, transferencia o QR). Un total negativo no se paga: pasa al periodo siguiente.
 
 **Colores:** el superadmin usa un panel blanco y negro, adaptado a escritorio, tablet y celular. Los paneles del dueño,
 cajero y barbero son oscuros, pensados para el celular, y toman el color de la web de su barbería (`marca.colorPrimario`).
@@ -208,7 +223,8 @@ admin/src/
 │   ├── consultas/# hooks de react-query, incluida la sesión
 │   └── utilidades/ # horas, zona horaria, horario semanal, textos de actividad
 ├── estilos/      # tokens del superadmin (global.css) y de los paneles con marca (tema-marca.css)
-├── paginas/      # entrar, barberias, barberia (pestañas, incluida Reglas), barbero (con su acuerdo de pago), caja, actividad, cuenta, usuarios, dueno (Hoy y Ajustes)
+├── paginas/      # entrar, barberias, barberia (pestañas, incluida Reglas), barbero (con su acuerdo de pago), caja (cobro, salidas, devolución),
+│                 # pagos (Pagos del equipo y Mis pagos), actividad, cuenta, usuarios, dueno (Hoy y Ajustes)
 └── ui/           # componentes genéricos y avisos
 ```
 

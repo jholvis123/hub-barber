@@ -8,6 +8,8 @@ export interface CobroCitaLeido {
   descuentoCentavos: number;
   comisionCentavos: number;
   metodo: MetodoCobro;
+  /** Devuelto después al cliente (0 si nada). */
+  devueltoCentavos: number;
   /** Quién atendió (puede no ser el reservado). */
   atendio: { id: string; nombre: string };
 }

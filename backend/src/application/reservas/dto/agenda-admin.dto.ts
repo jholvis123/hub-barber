@@ -26,6 +26,9 @@ export interface CitaAgendaDto {
     comisionCentavos: number;
     comisionTexto: string;
     metodo: MetodoCobro;
+    devueltoCentavos: number;
+    /** null si no se devolvió nada. */
+    devueltoTexto: string | null;
     atendio: { id: string; nombre: string };
   } | null;
 }

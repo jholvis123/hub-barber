@@ -8,11 +8,13 @@ import { Boton } from "../../ui/componentes/Boton";
 import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { HojaCerrarCita } from "../caja/HojaCerrarCita";
+import { HojaDevolucion } from "../caja/HojaDevolucion";
 
 /** Una cita con sus acciones; en móvil se apila. */
 export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barberiaId: string; cita: CitaAgenda; zona: string; moneda?: string }) {
   const cambiar = useCambiarEstadoCita(barberiaId);
   const [cerrando, setCerrando] = useState(false);
+  const [devolviendo, setDevolviendo] = useState(false);
   const hora = (iso: string) => instanteALocal(iso, zona).slice(11);
   const estado = ESTADOS_CITA[c.estado];
   const acciones = accionesPosibles(c, new Date());
@@ -58,10 +60,18 @@ export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barber
           </span>
         </div>
         {c.cobro && (
-          <p className="text-xs text-tinta-suave sm:w-full">
-            Cobrado {c.cobro.cobradoTexto} · {c.cobro.metodo === "QR" ? "QR" : "efectivo"}
-            {c.cobro.atendio.id !== c.barbero.id && ` · atendió ${c.cobro.atendio.nombre}`}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:w-full">
+            <p className="text-xs text-tinta-suave">
+              Cobrado {c.cobro.cobradoTexto} · {c.cobro.metodo === "QR" ? "QR" : "efectivo"}
+              {c.cobro.atendio.id !== c.barbero.id && ` · atendió ${c.cobro.atendio.nombre}`}
+              {c.cobro.devueltoTexto && <span className="text-peligro"> · devuelto {c.cobro.devueltoTexto}</span>}
+            </p>
+            {c.cobro.devueltoCentavos < c.cobro.cobradoCentavos && (
+              <button type="button" onClick={() => setDevolviendo(true)} className="text-xs font-semibold text-tinta-tenue underline-offset-2 hover:text-peligro hover:underline">
+                Devolver
+              </button>
+            )}
+          </div>
         )}
         {porCobrar && (
           <div className="sm:w-44 sm:text-right">
@@ -111,6 +121,15 @@ export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barber
           </div>
         )}
       </div>
+      {devolviendo && c.cobro && (
+        <HojaDevolucion
+          barberiaId={barberiaId}
+          moneda={moneda}
+          alCerrar={() => setDevolviendo(false)}
+          cita={{ reservaId: c.id, cliente: nombre, servicio: c.servicio.nombre, cobro: c.cobro }}
+        />
+      )}
+
       {cerrando && (
         <HojaCerrarCita
           barberiaId={barberiaId}

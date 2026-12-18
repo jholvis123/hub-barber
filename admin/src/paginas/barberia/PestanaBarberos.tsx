@@ -36,6 +36,13 @@ export function PestanaBarberos() {
     <>
       <Encabezado nivel={raiz === "/mi" ? "h1" : "h2"} titulo="Equipo"
         subtitulo="Organiza a tus barberos y gestiona su acceso al panel." acciones={nuevo} />
+      <Link to={`${raiz}/barberos/pagos`} className="panel-destacado mb-4 flex items-center justify-between gap-3 rounded-2xl px-5 py-4">
+        <span>
+          <span className="block font-bold">Pagos del equipo</span>
+          <span className="block text-xs font-semibold opacity-85">Lo que lleva cada barbero, cierre del periodo y pagos</span>
+        </span>
+        <span aria-hidden="true" className="text-2xl">›</span>
+      </Link>
       {data.length === 0 ? (
         <Vacio titulo="Sin barberos">
           Agrega un barbero y asígnale una cuenta para que pueda consultar sus citas.

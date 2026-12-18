@@ -1,4 +1,4 @@
-import type { CajaPanel, MotivoSalida } from "@bar/shared";
+import type { CajaPanel, MotivoSalidaManual } from "@bar/shared";
 import { useState } from "react";
 import { useBarberos } from "../../core/consultas/barberos";
 import { useSalidaCaja } from "../../core/consultas/caja";
@@ -12,7 +12,7 @@ import { Opciones } from "../../ui/componentes/Opciones";
 export function HojaSalida({ barberiaId, caja, moneda, alCerrar }: { barberiaId: string; caja: CajaPanel; moneda: string; alCerrar: () => void }) {
   const salida = useSalidaCaja(barberiaId);
   const barberos = useBarberos(barberiaId);
-  const [motivo, setMotivo] = useState<MotivoSalida>("insumos");
+  const [motivo, setMotivo] = useState<MotivoSalidaManual>("insumos");
   const [barberoId, setBarberoId] = useState<string | null>(null);
   const [monto, setMonto] = useState("");
   const [nota, setNota] = useState("");
@@ -46,7 +46,7 @@ export function HojaSalida({ barberiaId, caja, moneda, alCerrar }: { barberiaId:
       }
     >
       <div className="flex flex-col gap-5">
-        <Opciones<MotivoSalida>
+        <Opciones<MotivoSalidaManual>
           etiqueta="¿Para qué?"
           valor={motivo}
           alCambiar={setMotivo}

@@ -16,7 +16,14 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
         servicio: { select: { id: true, nombre: true } },
         cliente: { select: { id: true, nombre: true, telefono: true } },
         cobro: {
-          select: { cobradoCentavos: true, descuentoCentavos: true, comisionCentavos: true, metodo: true, barbero: { select: { id: true, nombre: true } } },
+          select: {
+            cobradoCentavos: true,
+            descuentoCentavos: true,
+            comisionCentavos: true,
+            metodo: true,
+            barbero: { select: { id: true, nombre: true } },
+            devoluciones: { select: { montoCentavos: true } },
+          },
         },
       },
     });
@@ -39,6 +46,7 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
             descuentoCentavos: r.cobro.descuentoCentavos,
             comisionCentavos: r.cobro.comisionCentavos,
             metodo: r.cobro.metodo === "QR" ? "QR" : "EFECTIVO",
+            devueltoCentavos: r.cobro.devoluciones.reduce((total, d) => total + d.montoCentavos, 0),
             atendio: r.cobro.barbero,
           }
         : null,

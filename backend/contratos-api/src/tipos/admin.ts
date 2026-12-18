@@ -215,6 +215,9 @@ export interface CobroCita {
   comisionCentavos: number;
   comisionTexto: string;
   metodo: MetodoCobro;
+  /** Devuelto después al cliente. */
+  devueltoCentavos: number;
+  devueltoTexto: string | null;
   /** Quién atendió (puede no ser el reservado). */
   atendio: { id: string; nombre: string };
 }
@@ -316,7 +319,9 @@ export type DatosUsuarioPanel =
 
 export type MetodoCobro = "EFECTIVO" | "QR";
 export type QuienDescuenta = "dueno" | "barbero";
-export type MotivoSalida = "adelanto" | "insumos" | "otro";
+export type MotivoSalida = "adelanto" | "insumos" | "otro" | "devolucion";
+/** Las que se registran a mano desde la caja. */
+export type MotivoSalidaManual = Exclude<MotivoSalida, "devolucion">;
 
 export interface DatosCerrarCita {
   /** Quién atendió. */
@@ -387,7 +392,7 @@ export interface VistaCaja {
 }
 
 export interface DatosSalidaCaja {
-  motivo: MotivoSalida;
+  motivo: MotivoSalidaManual;
   barberoId: string | null;
   montoCentavos: number;
   nota: string | null;

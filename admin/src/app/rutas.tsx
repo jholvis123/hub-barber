@@ -41,6 +41,8 @@ const fichaBarbero = pantalla(() => import("../paginas/barbero/PaginaBarbero").t
 const misCitas = pantalla(() => import("../paginas/barbero/PaginaMisCitas").then((m) => m.PaginaMisCitas));
 const reglas = pantalla(() => import("../paginas/barberia/PestanaReglas").then((m) => m.PestanaReglas));
 const caja = pantalla(() => import("../paginas/caja/PaginaCaja").then((m) => m.PaginaCaja));
+const pagos = pantalla(() => import("../paginas/pagos/PaginaPagos").then((m) => m.PaginaPagos));
+const misPagos = pantalla(() => import("../paginas/pagos/PaginaMisPagos").then((m) => m.PaginaMisPagos));
 const usuarios = pantalla(() => import("../paginas/usuarios/PaginaUsuarios").then((m) => m.PaginaUsuarios));
 const cuenta = pantalla(() => import("../paginas/cuenta/PaginaCuenta").then((m) => m.PaginaCuenta));
 const noEncontrado = pantalla(() => import("../paginas/no-encontrado/PaginaNoEncontrado").then((m) => m.PaginaNoEncontrado));
@@ -52,6 +54,7 @@ const rutas: RouteObject[] = [
     element: <MarcoBarbero />,
     children: [
       { index: true, ...misCitas },
+      { path: "pagos", ...misPagos },
       { path: "cuenta", ...cuenta },
     ],
   },
@@ -75,6 +78,7 @@ const rutas: RouteObject[] = [
       { path: "caja", ...caja },
       { path: "agenda", ...agenda },
       { path: "barberos", ...equipo },
+      { path: "barberos/pagos", ...pagos },
       { path: "barberos/:barberoId", ...fichaBarbero },
       { path: "servicios", ...servicios },
       { path: "clientes", ...clientes },
@@ -94,6 +98,7 @@ const rutas: RouteObject[] = [
           { index: true, ...datos },
           { path: "servicios", ...servicios },
           { path: "barberos", ...equipo },
+          { path: "barberos/pagos", ...pagos },
           { path: "barberos/:barberoId", ...fichaBarbero },
           { path: "agenda", ...agenda },
           { path: "clientes", ...clientes },

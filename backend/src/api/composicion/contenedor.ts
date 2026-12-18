@@ -153,6 +153,14 @@ import { RepositorioCobrosPrisma } from "../../infrastructure/persistencia/caja/
 import { NotificadorCajaCola } from "../../infrastructure/mensajeria/notificador-caja-cola.js";
 import { AvisarCierreCaja } from "../../application/bot-whatsapp/casos/avisar-cierre-caja.js";
 import { ResumenesCajaAdaptador } from "../../infrastructure/mensajeria/whatsapp/resumenes-caja-adaptador.js";
+import { RegistrarDevolucion } from "../../application/caja/casos/registrar-devolucion.js";
+import { RepositorioDevolucionesPrisma } from "../../infrastructure/persistencia/caja/repositorio-devoluciones-prisma.js";
+import { DevolucionAdminControlador } from "../http/caja/devolucion-admin.controlador.js";
+import { registrarRutasDevolucionAdmin } from "../http/caja/devolucion-admin.rutas.js";
+import { LiquidarPagos } from "../../application/pagos/casos/liquidar-pagos.js";
+import { RepositorioLiquidacionesPrisma } from "../../infrastructure/persistencia/pagos/repositorio-liquidaciones-prisma.js";
+import { PagosAdminControlador } from "../http/pagos/pagos-admin.controlador.js";
+import { registrarRutaMisPagos, registrarRutasPagosAdmin } from "../http/pagos/pagos-admin.rutas.js";
 
 export interface Infraestructura {
   db: BaseDatos;
@@ -275,6 +283,19 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   });
   const acuerdoAdminControlador = new AcuerdoAdminControlador(
     new AdministrarAcuerdos({ repositorio: repositorioAcuerdos, reglas, auditoria, reloj }),
+  );
+  const devolucionAdminControlador = new DevolucionAdminControlador(
+    new RegistrarDevolucion({
+      devoluciones: new RepositorioDevolucionesPrisma(db),
+      caja: administrarCaja,
+      reglas,
+      monedaDe: async (id) => (await repositorioCaja.barberia(id))?.moneda ?? null,
+      auditoria,
+      reloj,
+    }),
+  );
+  const pagosAdminControlador = new PagosAdminControlador(
+    new LiquidarPagos({ repositorio: new RepositorioLiquidacionesPrisma(db), reglas, auditoria, reloj }),
   );
 
   await registrarTrabajadoresMensajeria(
@@ -401,6 +422,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
             conSesion.addHook("onRequest", requerirRol(ROLES));
              registrarRutasSesion(conSesion, sesionControlador);
              registrarRutaAgendaBarbero(conSesion, agendaBarbero);
+            registrarRutaMisPagos(conSesion, pagosAdminControlador);
             registrarRutaMiBarberia(conSesion, barberiaAdminControlador);
 
             await conSesion.register(async (superadmin) => {
@@ -420,6 +442,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasAgendaAdmin(equipo, agendaAdminControlador);
               registrarRutaListarBarberos(equipo, barberoAdminControlador);
               registrarRutasCajaAdmin(equipo, cajaAdminControlador);
+              registrarRutasDevolucionAdmin(equipo, devolucionAdminControlador);
             });
 
             // SUPERADMIN o el dueño de esa barbería.
@@ -433,6 +456,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasHorarioAdmin(barberia, horarioAdminControlador);
               registrarRutasClienteAdmin(barberia, clienteAdminControlador);
               registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
+              registrarRutasPagosAdmin(barberia, pagosAdminControlador);
             });
           });
         },

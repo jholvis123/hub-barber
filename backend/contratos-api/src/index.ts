@@ -2,3 +2,4 @@
 export * from "./constantes/mercado.js";
 export type * from "./tipos/api.js";
 export type * from "./tipos/admin.js";
+export type * from "./tipos/pagos.js";

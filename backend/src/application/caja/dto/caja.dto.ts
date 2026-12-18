@@ -69,3 +69,22 @@ export interface VistaCajaDto {
   caja: CajaDto | null;
   porCobrar: CitaPorCobrarDto[];
 }
+
+export interface DatosDevolucionDto {
+  montoCentavos: number;
+  /** La falla fue del barbero: pierde la comisión de lo devuelto. */
+  culpaBarbero: boolean;
+  nota: string | null;
+}
+
+export interface DevolucionRegistradaDto {
+  reservaId: string;
+  /** Total devuelto de la cita (con esta). */
+  devueltoCentavos: number;
+  devueltoTexto: string;
+  comisionPerdidaCentavos: number;
+  comisionPerdidaTexto: string;
+  metodo: MetodoCobro;
+  /** Salió de la caja abierta (efectivo). */
+  deCaja: boolean;
+}
