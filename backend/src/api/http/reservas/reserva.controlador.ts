@@ -5,9 +5,11 @@ import type { CancelarReserva, ConfirmarReserva } from "../../../application/res
 import type { CrearReserva } from "../../../application/reservas/casos/crear-reserva.js";
 import type { LeerInvitacion } from "../../../application/reservas/casos/leer-invitacion.js";
 import type { ObtenerReserva } from "../../../application/reservas/casos/obtener-reserva.js";
+import type { AvisarLlegada } from "../../../application/reservas/casos/avisar-llegada.js";
 import {
   esquemaCuerpoGestion,
   esquemaCuerpoInvitacion,
+  esquemaCuerpoLlegada,
   esquemaCuerpoNuevaReserva,
   esquemaParamsBarberia,
   esquemaParamsReserva,
@@ -21,6 +23,7 @@ export interface CasosUsoReserva {
   cancelar: CancelarReserva;
   acceso: AccesoReserva;
   leerInvitacion: LeerInvitacion;
+  avisarLlegada: AvisarLlegada;
 }
 
 export class ReservaControlador {
@@ -66,6 +69,14 @@ export class ReservaControlador {
     const barberiaId = await this.autorizar(peticion);
     const { id } = esquemaParamsReserva.parse(peticion.params);
     return respuesta.send(await this.casos.cancelar.ejecutar(barberiaId, id));
+  };
+
+  /** "Voy en camino" / "Ya llegué", desde la página Cómo llegar. */
+  llegada = async (peticion: FastifyRequest, respuesta: FastifyReply) => {
+    const barberiaId = await this.autorizar(peticion);
+    const { id } = esquemaParamsReserva.parse(peticion.params);
+    const { estado } = esquemaCuerpoLlegada.parse(peticion.body);
+    return respuesta.send(await this.casos.avisarLlegada.ejecutar(barberiaId, id, estado));
   };
 
   /** Cambiar una reserva exige el enlace de gestión que se entregó al crearla. */

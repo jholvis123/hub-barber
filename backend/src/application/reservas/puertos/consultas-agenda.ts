@@ -1,4 +1,5 @@
 import type { EstadoReserva } from "../../../domain/reservas/estado-reserva.js";
+import type { EstadoLlegada } from "../../../domain/reservas/llegada.js";
 
 export interface CitaAgendaLeida {
   id: string;
@@ -7,6 +8,8 @@ export interface CitaAgendaLeida {
   estado: EstadoReserva;
   precioCentavos: number;
   notas: string | null;
+  llegada: EstadoLlegada | null;
+  llegadaEn: Date | null;
   creadoEn: Date;
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };

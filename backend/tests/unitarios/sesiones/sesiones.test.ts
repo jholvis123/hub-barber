@@ -228,6 +228,8 @@ describe("cuentas de dueño", () => {
 
   it("el dueño no puede cambiar slug, tema, estilos, WhatsApp de Meta ni el estado", () => {
     expect(esquemaCambiosBarberiaDueno.safeParse({ nombre: "Nuevo nombre", whatsappDueno: "+59171234567" }).success).toBe(true);
+    expect(esquemaCambiosBarberiaDueno.safeParse({ ubicacion: { lat: -17.39, lng: -66.15 } }).success).toBe(true);
+    expect(esquemaCambiosBarberiaDueno.safeParse({ ubicacion: null }).success).toBe(true);
     for (const campo of [{ slug: "otra" }, { temaId: "editorial" }, { whatsappPhoneNumberId: "1" }, { activa: false }, { zonaHoraria: "UTC" }, { estiloServicios: "miniatura" }, { estiloBarberos: "anillo" }]) {
       expect(esquemaCambiosBarberiaDueno.safeParse(campo).success).toBe(false);
     }

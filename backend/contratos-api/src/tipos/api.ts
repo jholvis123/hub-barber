@@ -29,6 +29,15 @@ export type EstiloServicios = "desplegable" | "miniatura";
 /** Fondo de "Elige tu barbero" (tema Nocturno). */
 export type EstiloBarberos = "clasico" | "marquesina" | "cintas" | "anillo";
 
+/** Punto en el mapa, en grados decimales. */
+export interface Ubicacion {
+  lat: number;
+  lng: number;
+}
+
+/** Aviso del cliente desde "Cómo llegar". */
+export type EstadoLlegada = "en_camino" | "llego";
+
 /** Foto o video corto (5 s, sin sonido) de un servicio. */
 export interface MediaServicio {
   tipo: "foto" | "video";
@@ -52,6 +61,10 @@ export interface BarberiaPublica {
   slug: string;
   nombre: string;
   direccion: string | null;
+  /** Punto en el mapa para "Cómo llegar"; null si la barbería no lo marcó. */
+  ubicacion: Ubicacion | null;
+  /** Foto de la entrada, para reconocer el local al llegar. */
+  fotoEntradaUrl: string | null;
   /** Número público de WhatsApp (+591...). null si la barbería no lo configuró. */
   whatsappNumero: string | null;
   zonaHoraria: string;

@@ -31,6 +31,11 @@ model Barberia {
   estiloServicios       String   @default("desplegable") @map("estilo_servicios")
   /// Fondo de "Elige tu barbero": "clasico", "marquesina", "cintas" o "anillo".
   estiloBarberos        String   @default("clasico") @map("estilo_barberos")
+  /// Punto exacto de la barbería, para el mapa de "Cómo llegar".
+  latitud               Float?
+  longitud              Float?
+  /// Clave en el almacén de la foto de la entrada, para reconocerla al llegar.
+  fotoEntrada           String?  @map("foto_entrada")
   /// Ajustes de marca sobre el tema: colores, logo, tipografías.
   marca                 Json     @default("{}")
   /// Pasos activos del flujo de reserva, en orden (ej. ["barbero","servicio","hora"]).
@@ -198,6 +203,9 @@ model Reserva {
   notas          String?
   confirmadaEn   DateTime?     @map("confirmada_en")
   canceladaEn    DateTime?     @map("cancelada_en")
+  /// Aviso del cliente desde "Cómo llegar": "en_camino" o "llego".
+  llegada        String?
+  llegadaEn      DateTime?     @map("llegada_en")
   creadoEn       DateTime      @default(now()) @map("creado_en")
   actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
 

@@ -1,6 +1,6 @@
 // Contrato de la API del panel (/api/admin).
 
-import type { EstiloBarberos, EstiloServicios, MediaServicio } from "./api.js";
+import type { EstadoLlegada, EstiloBarberos, EstiloServicios, MediaServicio, Ubicacion } from "./api.js";
 
 export type RolAdministrador = "SUPERADMIN" | "DUENO" | "BARBERO";
 
@@ -49,7 +49,7 @@ export interface DatosDuenoAdmin {
 }
 
 /** Lo que el dueño puede cambiar de su barbería. */
-export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "marca" | "pedirServicio" | "whatsappDueno">;
+export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "ubicacion" | "marca" | "pedirServicio" | "whatsappDueno">;
 
 /** Colores y texto de marca que edita el panel. */
 export interface MarcaAdmin {
@@ -63,6 +63,9 @@ export interface BarberiaAdmin {
   slug: string;
   nombre: string;
   direccion: string | null;
+  /** Punto en el mapa para "Cómo llegar". */
+  ubicacion: Ubicacion | null;
+  fotoEntradaUrl: string | null;
   zonaHoraria: string;
   moneda: string;
   temaId: string;
@@ -84,6 +87,7 @@ export interface DatosBarberiaAdmin {
   slug: string;
   nombre: string;
   direccion?: string | null;
+  ubicacion?: Ubicacion | null;
   zonaHoraria?: string;
   temaId?: string;
   marca?: MarcaAdmin;
@@ -191,6 +195,9 @@ export interface CitaAgenda {
   precioCentavos: number;
   precioTexto: string;
   notas: string | null;
+  /** Aviso del cliente desde "Cómo llegar". */
+  llegada: EstadoLlegada | null;
+  llegadaEn: string | null;
   creadoEn: string;
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
