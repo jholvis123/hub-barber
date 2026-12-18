@@ -119,3 +119,22 @@ export function PantallaLlegada({ nombre, marca, fotoEntradaUrl, cita, aviso, li
     </div>
   );
 }
+
+/** Botón GPS: muestra o centra la ubicación del cliente. */
+export function BotonGps({ onClick, activo, buscando, etiqueta }: { onClick: () => void; activo: boolean; buscando: boolean; etiqueta: string }) {
+  const color = activo ? "#7DE2A6" : "#F4F1EE";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={etiqueta}
+      className={`grid size-12 place-items-center rounded-full border bg-[#0B0C10]/85 backdrop-blur-md ${activo ? "border-[#7DE2A6]" : "border-[#2B2D36]"}`}
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className={buscando ? "animate-pulse" : ""}>
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.6" fill={color} stroke="none" />
+        <path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" />
+      </svg>
+    </button>
+  );
+}
