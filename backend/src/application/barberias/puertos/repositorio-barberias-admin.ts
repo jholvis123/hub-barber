@@ -1,12 +1,16 @@
 import type { EstiloBarberos } from "../../../domain/barberos/estilo-barberos.js";
 import type { EstiloServicios } from "../../../domain/servicios/media-servicio.js";
 import type { Marca } from "../../../domain/barberias/configuracion-barberia.js";
+import type { Ubicacion } from "../../../domain/barberias/ubicacion.js";
 
 export interface BarberiaAdminLeida {
   id: string;
   slug: string;
   nombre: string;
   direccion: string | null;
+  ubicacion: Ubicacion | null;
+  /** Clave en el almacén, no URL. */
+  fotoEntrada: string | null;
   zonaHoraria: string;
   moneda: string;
   temaId: string;
@@ -27,6 +31,8 @@ export interface FilaBarberia {
   slug: string;
   nombre: string;
   direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
   zonaHoraria: string;
   temaId: string;
   marca: Marca;
@@ -47,4 +53,7 @@ export interface RepositorioBarberiasAdmin {
   numeroWhatsappEnUso(phoneNumberId: string, exceptoId?: string): Promise<boolean>;
   crear(datos: FilaBarberia): Promise<string>;
   actualizar(id: string, cambios: Partial<FilaBarberia>): Promise<void>;
+  /** undefined si la barbería no existe; null si no tiene foto. */
+  fotoEntrada(id: string): Promise<string | null | undefined>;
+  guardarFotoEntrada(id: string, clave: string | null): Promise<void>;
 }

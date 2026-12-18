@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { mapasDisponibles } from "../../../paginas/como-llegar/google-maps";
 import { enlaceChat } from "../../../core/utilidades/whatsapp";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
 import { fechaLarga, hora12 } from "../../../core/utilidades/fechas";
 import { CheckDibujado } from "../../../motion/efectos/CheckDibujado";
 import { Revelar } from "../../../motion/efectos/Revelar";
 import { Avatar } from "../../../ui/componentes/Avatar";
-import { IconoUbicacion, IconoWhatsapp } from "../../../ui/iconos";
+import { IconoFlecha, IconoUbicacion, IconoWhatsapp } from "../../../ui/iconos";
 
 export function Confirmado() {
   const { reserva, barberia, invitacion } = useFlujoReserva();
@@ -46,10 +48,26 @@ export function Confirmado() {
             </p>
           </div>
         </div>
-        {barberia.direccion && (
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-sm text-suave">
-            <IconoUbicacion width={16} height={16} /> {barberia.direccion}
-          </p>
+        {barberia.ubicacion && mapasDisponibles ? (
+          <Link
+            to={`/${barberia.slug}/como-llegar`}
+            className="mt-4 flex items-center gap-3 rounded-tema border border-borde bg-superficie p-3 text-left"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-tema bg-acento text-sobre-acento">
+              <IconoUbicacion width={20} height={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-texto">Cómo llegar</span>
+              <span className="block truncate text-sm text-suave">{barberia.direccion ?? "Te guiamos hasta la puerta"}</span>
+            </span>
+            <IconoFlecha width={18} height={18} className="shrink-0 text-suave" />
+          </Link>
+        ) : (
+          barberia.direccion && (
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-sm text-suave">
+              <IconoUbicacion width={16} height={16} /> {barberia.direccion}
+            </p>
+          )
         )}
       </Revelar>
 

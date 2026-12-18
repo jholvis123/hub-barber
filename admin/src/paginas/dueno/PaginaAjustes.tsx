@@ -9,6 +9,7 @@ import { Campo } from "../../ui/componentes/Campo";
 import { Interruptor } from "../../ui/componentes/Interruptor";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { useBarberiaActual } from "../barberia/MarcoBarberia";
+import { TarjetaUbicacion } from "../barberia/TarjetaUbicacion";
 import { SelectorColor } from "../barberias/FormularioBarberia";
 import { CambiarContrasena } from "../cuenta/PaginaCuenta";
 
@@ -24,6 +25,7 @@ export function PaginaAjustes() {
       <h1 className="text-2xl font-semibold tracking-tight">Ajustes</h1>
       <EnlaceReserva url={b.urlReserva} nombre={b.nombre} />
       <FormularioDueno key={JSON.stringify([b.nombre, b.direccion, b.marca, b.pedirServicio, b.whatsappDueno])} barberia={b} />
+      <TarjetaUbicacion barberia={b} />
       <CambiarContrasena />
       <Tarjeta titulo="Tu cuenta" descripcion={admin ? `${admin.nombre} · ${admin.correo}` : undefined}>
         <Boton variante="secundario" className="w-full sm:w-auto" onClick={() => salir.mutate(false, { onSettled: () => navegar("/entrar", { replace: true }) })}>
