@@ -2,7 +2,7 @@ import type { Actor } from "../../../../../compartido/aplicacion/dto/actor.js";
 import type { RegistroAuditoria } from "../../../../../compartido/aplicacion/puertos/registro-auditoria.js";
 import type { Reloj } from "../../../../../compartido/aplicacion/puertos/reloj.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../../../../compartido/dominio/errores/error-dominio.js";
-import { Telefono } from "../../../../../compartido/dominio/objetos-valor/telefono.js";
+import { telefonoOpcional } from "../../../../../compartido/dominio/objetos-valor/telefono.js";
 import {
   pasosReserva,
   pideServicio,
@@ -48,6 +48,7 @@ export class AdministrarBarberias {
       pasosReserva: pasosReserva(datos.pedirServicio ?? true),
       whatsappPhoneNumberId: textoOpcional(datos.whatsappPhoneNumberId, 40),
       whatsappNumero: telefonoOpcional(datos.whatsappNumero),
+      whatsappDueno: telefonoOpcional(datos.whatsappDueno),
       // Nace inactiva: se activa cuando tenga barberos, servicios y horarios.
       activa: false,
     };
@@ -71,6 +72,7 @@ export class AdministrarBarberias {
     if (cambios.pedirServicio !== undefined) fila.pasosReserva = pasosReserva(cambios.pedirServicio);
     if (cambios.whatsappPhoneNumberId !== undefined) fila.whatsappPhoneNumberId = textoOpcional(cambios.whatsappPhoneNumberId, 40);
     if (cambios.whatsappNumero !== undefined) fila.whatsappNumero = telefonoOpcional(cambios.whatsappNumero);
+    if (cambios.whatsappDueno !== undefined) fila.whatsappDueno = telefonoOpcional(cambios.whatsappDueno);
     if (cambios.activa !== undefined) {
       if (cambios.activa && !actual.activa && (actual.totales.barberosActivos === 0 || actual.totales.serviciosActivos === 0)) {
         throw new ErrorValidacion("Para activarla necesita al menos un barbero y un servicio activos");
@@ -114,8 +116,4 @@ function textoOpcional(valor: string | null | undefined, maximo: number): string
   const texto = valor?.trim() ?? "";
   if (texto.length > maximo) throw new ErrorValidacion(`Texto demasiado largo (máximo ${maximo})`);
   return texto === "" ? null : texto;
-}
-
-function telefonoOpcional(valor: string | null | undefined): string | null {
-  return valor?.trim() ? Telefono.crear(valor).valor : null;
 }

@@ -29,6 +29,8 @@ export interface BarberiaAdmin {
   pedirServicio: boolean;
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
+  /** WhatsApp del dueño: recibe los avisos de citas. */
+  whatsappDueno: string | null;
   activa: boolean;
   urlReserva: string;
   creadoEn: string;
@@ -45,6 +47,7 @@ export interface DatosBarberiaAdmin {
   pedirServicio?: boolean;
   whatsappPhoneNumberId?: string | null;
   whatsappNumero?: string | null;
+  whatsappDueno?: string | null;
 }
 
 export type CambiosBarberiaAdmin = Partial<DatosBarberiaAdmin> & { activa?: boolean };
@@ -76,6 +79,8 @@ export interface BarberoAdmin {
   id: string;
   nombre: string;
   especialidad: string | null;
+  /** Recibe los avisos de sus citas. */
+  whatsapp: string | null;
   activo: boolean;
   orden: number;
   fotoUrl: string | null;
@@ -88,6 +93,7 @@ export interface BarberoAdmin {
 export interface DatosBarberoAdmin {
   nombre: string;
   especialidad?: string | null;
+  whatsapp?: string | null;
   servicioIds?: string[];
 }
 

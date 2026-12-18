@@ -58,6 +58,8 @@ const NOMBRES_CAMPOS: Record<string, string> = {
   pedirServicio: "elección de servicio",
   whatsappNumero: "WhatsApp",
   whatsappPhoneNumberId: "ID de WhatsApp",
+  whatsappDueno: "WhatsApp del dueño",
+  whatsapp: "WhatsApp",
   especialidad: "especialidad",
   descripcion: "descripción",
   precioCentavos: "precio",

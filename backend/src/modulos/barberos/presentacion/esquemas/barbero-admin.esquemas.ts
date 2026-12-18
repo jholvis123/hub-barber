@@ -5,6 +5,7 @@ import { TIPOS_FOTO } from "../../dominio/objetos-valor/tipo-foto.js";
 export const esquemaNuevoBarbero = z.object({
   nombre: z.string().max(40),
   especialidad: textoBorrable(60),
+  whatsapp: textoBorrable(25),
   servicioIds: z.array(z.uuid()).max(100).optional(),
 });
 

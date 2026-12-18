@@ -14,6 +14,7 @@ export type ResultadoAtencion =
   | "barberia-desconocida"
   | "duplicado"
   | "invitacion-enviada"
+  | "equipo-saludado"
   | "confirmada"
   | "cancelada"
   | "reserva-no-encontrada"
@@ -32,6 +33,8 @@ export interface DependenciasAtender {
  * El bot: responde cada mensaje que llega al WhatsApp de una barbería.
  * - "Confirmar" / "Cancelar" (botones de la tarjeta) -> cambia la reserva, solo si es del mismo teléfono.
  * - Cualquier otra cosa -> envía el enlace personal para reservar.
+ *   Si escribe el barbero o el dueño, en cambio, se le confirma que recibe los avisos de citas.
+ *   Ese mensaje además abre la ventana de 24 h en la que se le puede escribir sin plantilla.
  */
 export class AtenderMensajeEntrante {
   constructor(private readonly d: DependenciasAtender) {}
@@ -44,7 +47,13 @@ export class AtenderMensajeEntrante {
     if (!esNuevo) return "duplicado";
 
     const intencion = interpretarMensaje(mensaje);
-    if (intencion.tipo === "reservar") return this.invitar(barberia, mensaje);
+    if (intencion.tipo === "reservar") {
+      if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
+        await this.d.enviador.enviar(barberia, mensaje.telefono, textos.bienvenidaEquipo(barberia.nombre));
+        return "equipo-saludado";
+      }
+      return this.invitar(barberia, mensaje);
+    }
     return this.cambiarReserva(barberia, mensaje, intencion.tipo, intencion.reservaId);
   }
 

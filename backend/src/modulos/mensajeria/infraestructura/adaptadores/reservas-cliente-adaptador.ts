@@ -28,6 +28,7 @@ export class ReservasClienteAdaptador implements ReservasCliente {
         telefono: contacto.telefono,
         nombreCliente: contacto.nombre,
         servicio: reserva.servicio.nombre,
+        barberoId: reserva.barbero.id,
         barbero: reserva.barbero.nombre,
         precioTexto: reserva.precioTexto,
       };
