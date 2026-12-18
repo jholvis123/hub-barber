@@ -1,6 +1,6 @@
 import type { ServicioAdmin } from "@bar/shared";
 import { useState, type FormEvent } from "react";
-import { useActualizarServicio, useCrearServicio, useOrdenarServicios, useServicios } from "../../core/consultas/servicios";
+import { type CambioMedia, useActualizarServicio, useCrearServicio, useMediaServicio, useOrdenarServicios, useServicios } from "../../core/consultas/servicios";
 import { centavosAEntrada, entradaAPrecio } from "../../core/utilidades/barberia";
 import { moverEnLista } from "../../core/utilidades/listas";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
@@ -12,6 +12,7 @@ import { Insignia } from "../../ui/componentes/Insignia";
 import { Interruptor } from "../../ui/componentes/Interruptor";
 import { BotonesOrden } from "../../ui/componentes/BotonesOrden";
 import { useBarberiaActual } from "./MarcoBarberia";
+import { SelectorMedia } from "./SelectorMedia";
 
 export function PestanaServicios() {
   const b = useBarberiaActual();
@@ -46,6 +47,7 @@ export function PestanaServicios() {
             {data.map((s, i) => (
               <li key={s.id} className={`flex items-center gap-3 border-b border-linea px-4 py-3 sm:gap-4 sm:px-5 last:border-0 ${s.activo ? "" : "bg-papel/60"}`}>
                 <BotonesOrden indice={i} total={data.length} alMover={(paso) => mover(i, paso)} deshabilitado={ordenar.isPending} />
+                <Miniatura servicio={s} />
                 <div className="min-w-0 flex-1">
                   <p className={`font-semibold ${s.activo ? "" : "text-tinta-tenue"}`}>
                     {s.nombre} {!s.activo && <Insignia>Desactivado</Insignia>}
@@ -86,7 +88,8 @@ function DialogoServicio({ barberiaId, servicio, alCerrar }: { barberiaId: strin
   const crear = useCrearServicio(barberiaId);
   const actualizar = useActualizarServicio(barberiaId);
   const existente = servicio && servicio !== "nuevo" ? servicio : null;
-  const ocupado = crear.isPending || actualizar.isPending;
+  const media = useMediaServicio(barberiaId);
+  const ocupado = crear.isPending || actualizar.isPending || media.isPending;
 
   return (
     <Dialogo abierto={servicio !== null} alCerrar={alCerrar} titulo={existente ? `Editar ${existente.nombre}` : "Nuevo servicio"}>
@@ -96,10 +99,22 @@ function DialogoServicio({ barberiaId, servicio, alCerrar }: { barberiaId: strin
           existente={existente}
           ocupado={ocupado}
           alCancelar={alCerrar}
-          alGuardar={(datos) => {
-            const listo = { onSuccess: () => (avisar("Servicio guardado"), alCerrar()), onError: avisarError };
-            if (existente) actualizar.mutate({ id: existente.id, cambios: datos }, listo);
-            else crear.mutate(datos, listo);
+          alGuardar={async (datos, cambio) => {
+            let guardado: ServicioAdmin;
+            try {
+              guardado = existente ? await actualizar.mutateAsync({ id: existente.id, cambios: datos }) : await crear.mutateAsync(datos);
+            } catch (e) {
+              return avisarError(e);
+            }
+            try {
+              if (cambio) await media.mutateAsync({ id: guardado.id, cambio });
+              avisar("Servicio guardado");
+              alCerrar();
+            } catch (e) {
+              // El servicio ya quedó guardado; solo falló la foto o el video.
+              avisar(`Servicio guardado, pero no la foto o el video: ${e instanceof Error ? e.message : "algo salió mal"}`, "error");
+              if (!existente) alCerrar();
+            }
           }}
         />
       )}
@@ -124,13 +139,14 @@ function FormularioServicio({
   existente: ServicioAdmin | null;
   ocupado: boolean;
   alCancelar: () => void;
-  alGuardar: (d: DatosFormulario) => void;
+  alGuardar: (d: DatosFormulario, cambio: CambioMedia) => void;
 }) {
   const [nombre, setNombre] = useState(existente?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(existente?.descripcion ?? "");
   const [precio, setPrecio] = useState(existente ? centavosAEntrada(existente.precioCentavos) : "");
   const [duracion, setDuracion] = useState(String(existente?.duracionMin ?? 30));
   const [asignarATodos, setAsignarATodos] = useState(true);
+  const [cambioMedia, setCambioMedia] = useState<CambioMedia>(null);
   const precioBs = entradaAPrecio(precio);
   const errorPrecio = precio && precioBs === null ? "Usa un número, con hasta 2 decimales (ej. 45 o 35,50)" : null;
 
@@ -143,7 +159,7 @@ function FormularioServicio({
       precio: precioBs,
       duracionMin: Number(duracion),
       ...(existente ? {} : { asignarATodos }),
-    });
+    }, cambioMedia);
   };
 
   return (
@@ -164,6 +180,7 @@ function FormularioServicio({
           ayuda="En bloques de 5"
         />
       </div>
+      <SelectorMedia actual={existente?.media ?? null} cambio={cambioMedia} alCambiar={setCambioMedia} />
       {!existente && (
         <Interruptor activo={asignarATodos} alCambiar={setAsignarATodos} etiqueta="Lo hacen todos los barberos" descripcion="Si no, asígnalo luego a cada barbero." />
       )}
@@ -176,5 +193,19 @@ function FormularioServicio({
         </Boton>
       </div>
     </form>
+  );
+}
+
+/** Foto o portada del video, o un hueco si no tiene. */
+function Miniatura({ servicio }: { servicio: ServicioAdmin }) {
+  const m = servicio.media;
+  const imagen = m ? (m.tipo === "foto" ? m.url : m.portadaUrl) : null;
+  return (
+    <span className="relative hidden size-11 shrink-0 overflow-hidden rounded-md border border-linea bg-papel min-[380px]:block" aria-hidden="true">
+      {imagen && <img src={imagen} alt="" loading="lazy" className="size-full object-cover" />}
+      {m?.tipo === "video" && (
+        <span className="absolute right-0.5 bottom-0.5 rounded bg-black/60 px-1 text-[9px] font-semibold text-white">5s</span>
+      )}
+    </span>
   );
 }

@@ -27,6 +27,8 @@ model Barberia {
   moneda                String   @default("BOB")
   /// Id del tema visual del frontend y de la tarjeta (ej. "editorial", "nocturno").
   temaId                String   @default("base") @map("tema_id")
+  /// Cómo ve el cliente la foto o el video de cada servicio: "desplegable" o "miniatura".
+  estiloServicios       String   @default("desplegable") @map("estilo_servicios")
   /// Ajustes de marca sobre el tema: colores, logo, tipografías.
   marca                 Json     @default("{}")
   /// Pasos activos del flujo de reserva, en orden (ej. ["barbero","servicio","hora"]).
@@ -88,6 +90,12 @@ model Servicio {
   duracionMin    Int      @map("duracion_min")
   orden          Int      @default(0)
   activo         Boolean  @default(true)
+  /// "foto" o "video"; null = sin muestra.
+  mediaTipo      String?  @map("media_tipo")
+  /// Clave del archivo en el almacén.
+  mediaClave     String?  @map("media_clave")
+  /// Portada del video (webp).
+  mediaPortada   String?  @map("media_portada")
   creadoEn       DateTime @default(now()) @map("creado_en")
   actualizadoEn  DateTime @updatedAt @map("actualizado_en")
 

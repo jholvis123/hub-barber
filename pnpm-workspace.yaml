@@ -7,3 +7,4 @@ allowBuilds:
   '@prisma/engines': true
   esbuild: true
   prisma: true
+  '@ffmpeg-installer/linux-x64': true

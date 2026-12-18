@@ -49,7 +49,7 @@ infra    ──►  contratos / reglas  (implementa sus interfaces)
 |------------------|-----------------|
 | `barberias`      | Tenants: datos, número de WhatsApp, tema y marca, zona horaria |
 | `barberos`       | Barberos de cada barbería, fotos (retrato y cuerpo entero), orden, estado |
-| `servicios`      | Servicios, precio (centavos BOB), duración |
+| `servicios`      | Servicios, precio (centavos BOB), duración, foto o video de 5 s |
 | `horarios`       | Horario laboral, descansos, bloqueos |
 | `clientes`       | Clientes identificados por teléfono (+591) |
 | `disponibilidad` | Cálculo de horas libres (lo más crítico: con pruebas) |
@@ -129,6 +129,7 @@ Cada tema tiene la misma forma:
 | GET / POST | `/barberias/:id/servicios` | Listar, crear |
 | PATCH | `/barberias/:id/servicios/:servicioId` | Editar, desactivar |
 | PUT | `/barberias/:id/servicios/orden` | Reordenar |
+| PUT / DELETE | `/barberias/:id/servicios/:servicioId/media` | Subir (multipart, campo `archivo`, `?inicio=` en segundos) o quitar la foto o el video |
 | GET / POST | `/barberias/:id/barberos` | Listar, crear |
 | GET / PATCH | `/barberias/:id/barberos/:barberoId` | Ver, editar, desactivar |
 | PUT | `/barberias/:id/barberos/orden` | Reordenar |
@@ -175,6 +176,8 @@ admin/src/
 - Cada barbero tiene dos fotos con fondo transparente: `retrato` (medio cuerpo) y `cuerpo` (entero).
   Cada tema elige cuál mostrar.
 - Las fotos originales de la demo están en `backend/prisma/semillas/fotos/` (`<nombre>-retrato.webp`, `<nombre>-cuerpo.webp`).
+- Cada servicio puede tener una foto o un video. El video se recorta en el servidor con ffmpeg (paquete `@ffmpeg-installer/ffmpeg`): 5 s desde `inicio`, sin sonido, H.264 de hasta 1080 px, más una portada webp.
+- `estiloServicios` de la barbería (solo el superadmin lo cambia) decide cómo lo ve el cliente: `desplegable` (se abre bajo el servicio elegido) o `miniatura` (miniatura y hoja inferior).
 
 ## Convenciones
 

@@ -1,3 +1,5 @@
+import type { MediaGuardada } from "../reglas/media-servicio.js";
+
 export interface ServicioAdminLeido {
   id: string;
   nombre: string;
@@ -7,6 +9,7 @@ export interface ServicioAdminLeido {
   orden: number;
   activo: boolean;
   barberosActivos: number;
+  media: MediaGuardada | null;
 }
 
 export interface FilaServicio {

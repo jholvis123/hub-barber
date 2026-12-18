@@ -46,6 +46,7 @@ export class AdministrarBarberias {
       temaId: validarTema(datos.temaId ?? "base"),
       marca: validarMarca(datos.marca ?? {}),
       pasosReserva: pasosReserva(datos.pedirServicio ?? true),
+      estiloServicios: datos.estiloServicios ?? "desplegable",
       whatsappPhoneNumberId: textoOpcional(datos.whatsappPhoneNumberId, 40),
       whatsappNumero: telefonoOpcional(datos.whatsappNumero),
       whatsappDueno: telefonoOpcional(datos.whatsappDueno),
@@ -70,6 +71,7 @@ export class AdministrarBarberias {
     if (cambios.temaId !== undefined) fila.temaId = validarTema(cambios.temaId);
     if (cambios.marca !== undefined) fila.marca = validarMarca({ ...actual.marca, ...cambios.marca });
     if (cambios.pedirServicio !== undefined) fila.pasosReserva = pasosReserva(cambios.pedirServicio);
+    if (cambios.estiloServicios !== undefined) fila.estiloServicios = cambios.estiloServicios;
     if (cambios.whatsappPhoneNumberId !== undefined) fila.whatsappPhoneNumberId = textoOpcional(cambios.whatsappPhoneNumberId, 40);
     if (cambios.whatsappNumero !== undefined) fila.whatsappNumero = telefonoOpcional(cambios.whatsappNumero);
     if (cambios.whatsappDueno !== undefined) fila.whatsappDueno = telefonoOpcional(cambios.whatsappDueno);

@@ -1,6 +1,7 @@
 import { ErrorNoEncontrado } from "../../../compartido/reglas/error-dominio.js";
 import { type AlmacenArchivos, urlOpcional } from "../../../compartido/contratos/almacen-archivos.js";
 import { Dinero } from "../../../compartido/reglas/dinero.js";
+import { aMediaDto } from "../../servicios/contratos/media-servicio.dto.js";
 import type { BarberiaPublicaDto } from "../contratos/barberia-publica.dto.js";
 import type { ConsultasBarberia } from "../contratos/consultas-barberia.js";
 
@@ -25,6 +26,7 @@ export class ObtenerBarberiaPublica {
       moneda: barberia.moneda,
       tema: { id: barberia.temaId, marca: barberia.marca },
       pasosReserva: barberia.pasosReserva,
+      estiloServicios: barberia.estiloServicios,
       barberos: barberia.barberos.map(({ fotoRetrato, fotoCuerpo, ...b }) => ({
         ...b,
         fotoUrl: urlOpcional(this.archivos, fotoRetrato),
@@ -33,6 +35,7 @@ export class ObtenerBarberiaPublica {
       servicios: barberia.servicios.map((s) => ({
         ...s,
         precioTexto: Dinero.deCentavos(s.precioCentavos, barberia.moneda).formatear(),
+        media: aMediaDto(s.media, this.archivos),
       })),
     };
   }

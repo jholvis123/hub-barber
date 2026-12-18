@@ -1,5 +1,6 @@
 import type { Actor } from "../../../compartido/contratos/actor.js";
 import type { RegistroAuditoria } from "../../../compartido/contratos/registro-auditoria.js";
+import type { AlmacenArchivos } from "../../../compartido/contratos/almacen-archivos.js";
 import { ErrorNoEncontrado } from "../../../compartido/reglas/error-dominio.js";
 import { validarOrden } from "../../../compartido/reglas/orden.js";
 import { Dinero } from "../../../compartido/reglas/dinero.js";
@@ -9,6 +10,7 @@ import {
   validarDuracion,
   validarNombreServicio,
 } from "../reglas/reglas-servicio.js";
+import { aMediaDto } from "../contratos/media-servicio.dto.js";
 import type { CambiosServicio, DatosServicio, ServicioAdminDto } from "../contratos/servicio-admin.dto.js";
 import type { FilaServicio, RepositorioServiciosAdmin, ServicioAdminLeido } from "../contratos/repositorio-servicios-admin.js";
 
@@ -17,11 +19,12 @@ export class AdministrarServicios {
   constructor(
     private readonly repositorio: RepositorioServiciosAdmin,
     private readonly auditoria: RegistroAuditoria,
+    private readonly archivos: AlmacenArchivos,
   ) {}
 
   async listar(barberiaId: string): Promise<ServicioAdminDto[]> {
     const { moneda } = await this.barberia(barberiaId);
-    return (await this.repositorio.listar(barberiaId)).map((s) => aDto(s, moneda));
+    return (await this.repositorio.listar(barberiaId)).map((s) => this.aDto(s, moneda));
   }
 
   async crear(actor: Actor, barberiaId: string, datos: DatosServicio): Promise<ServicioAdminDto> {
@@ -35,7 +38,7 @@ export class AdministrarServicios {
     };
     const id = await this.repositorio.crear(barberiaId, fila, datos.asignarATodos ?? true);
     await this.auditoria.registrar(actor, { accion: "servicio.crear", entidad: "servicio", entidadId: id, barberiaId, detalles: { ...fila } });
-    return aDto(await this.uno(barberiaId, id), moneda);
+    return this.aDto(await this.uno(barberiaId, id), moneda);
   }
 
   async actualizar(actor: Actor, barberiaId: string, servicioId: string, cambios: CambiosServicio): Promise<ServicioAdminDto> {
@@ -50,7 +53,12 @@ export class AdministrarServicios {
 
     await this.repositorio.actualizar(barberiaId, servicioId, fila);
     await this.auditoria.registrar(actor, { accion: "servicio.actualizar", entidad: "servicio", entidadId: servicioId, barberiaId, detalles: { cambios: fila } });
-    return aDto(await this.uno(barberiaId, servicioId), moneda);
+    return this.aDto(await this.uno(barberiaId, servicioId), moneda);
+  }
+
+  async obtener(barberiaId: string, servicioId: string): Promise<ServicioAdminDto> {
+    const { moneda } = await this.barberia(barberiaId);
+    return this.aDto(await this.uno(barberiaId, servicioId), moneda);
   }
 
   async ordenar(actor: Actor, barberiaId: string, ids: string[]): Promise<ServicioAdminDto[]> {
@@ -72,8 +80,8 @@ export class AdministrarServicios {
     if (!s) throw new ErrorNoEncontrado("El servicio no existe");
     return s;
   }
-}
 
-function aDto(s: ServicioAdminLeido, moneda: string): ServicioAdminDto {
-  return { ...s, precioTexto: Dinero.deCentavos(s.precioCentavos, moneda).formatear() };
+  private aDto(s: ServicioAdminLeido, moneda: string): ServicioAdminDto {
+    return { ...s, precioTexto: Dinero.deCentavos(s.precioCentavos, moneda).formatear(), media: aMediaDto(s.media, this.archivos) };
+  }
 }

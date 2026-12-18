@@ -1,3 +1,5 @@
+import type { MediaServicioDto } from "./media-servicio.dto.js";
+
 export interface ServicioAdminDto {
   id: string;
   nombre: string;
@@ -10,6 +12,7 @@ export interface ServicioAdminDto {
   activo: boolean;
   /** Cuántos barberos activos lo hacen. */
   barberosActivos: number;
+  media: MediaServicioDto | null;
 }
 
 export interface DatosServicio {

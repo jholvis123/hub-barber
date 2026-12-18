@@ -19,6 +19,12 @@ export const IconoFlecha = (p: SVGProps<SVGSVGElement>) => (
 export const IconoAtras = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M15 18l-6-6 6-6" /></svg>
 );
+export const IconoPlay = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ ...p, fill: "currentColor", stroke: "none" })}><path d="M8 5.5v13l10.5-6.5z" /></svg>
+);
+export const IconoCerrar = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M6 6l12 12M18 6L6 18" /></svg>
+);
 export const IconoReloj = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
 );

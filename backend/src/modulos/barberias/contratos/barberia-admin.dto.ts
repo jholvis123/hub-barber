@@ -1,3 +1,4 @@
+import type { EstiloServicios } from "../../servicios/reglas/media-servicio.js";
 import type { Marca, Tema } from "../reglas/configuracion-barberia.js";
 
 export interface BarberiaAdminDto {
@@ -10,6 +11,8 @@ export interface BarberiaAdminDto {
   temaId: string;
   marca: Marca;
   pedirServicio: boolean;
+  /** Cómo ve el cliente la foto o el video de cada servicio. */
+  estiloServicios: EstiloServicios;
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
   /** Recibe por WhatsApp los avisos de citas. */
@@ -29,6 +32,7 @@ export interface DatosBarberia {
   temaId?: Tema | string;
   marca?: Marca;
   pedirServicio?: boolean;
+  estiloServicios?: EstiloServicios;
   whatsappPhoneNumberId?: string | null;
   whatsappNumero?: string | null;
   whatsappDueno?: string | null;

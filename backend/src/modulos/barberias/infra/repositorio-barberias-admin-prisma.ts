@@ -1,6 +1,7 @@
 import type { Prisma } from "../../../compartido/infra/base-datos/generado/client.js";
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
 import { traducirUnicos } from "../../../compartido/infra/base-datos/errores-prisma.js";
+import { aEstiloServicios } from "../../servicios/reglas/media-servicio.js";
 import type { Marca } from "../reglas/configuracion-barberia.js";
 import type { BarberiaAdminLeida, FilaBarberia, RepositorioBarberiasAdmin } from "../contratos/repositorio-barberias-admin.js";
 
@@ -67,6 +68,7 @@ function aLeida(f: FilaConTotales): BarberiaAdminLeida {
     temaId: f.temaId,
     marca: esObjeto(f.marca) ? (f.marca as Marca) : {},
     pasosReserva: f.pasosReserva,
+    estiloServicios: aEstiloServicios(f.estiloServicios),
     whatsappPhoneNumberId: f.whatsappPhoneNumberId,
     whatsappNumero: f.whatsappNumero,
     whatsappDueno: f.whatsappDueno,

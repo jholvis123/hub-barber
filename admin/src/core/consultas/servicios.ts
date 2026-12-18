@@ -36,3 +36,15 @@ export function useOrdenarServicios(barberiaId: string) {
     onSuccess: (lista) => cliente.setQueryData(claves.servicios(barberiaId), lista),
   });
 }
+
+/** Cambio de foto o video pedido en el formulario. */
+export type CambioMedia = { archivo: File; inicio: number } | "quitar" | null;
+
+export function useMediaServicio(barberiaId: string) {
+  const refrescar = useRefrescar(barberiaId);
+  return useMutation({
+    mutationFn: ({ id, cambio }: { id: string; cambio: Exclude<CambioMedia, null> }) =>
+      cambio === "quitar" ? serviciosApi.quitarMedia(barberiaId, id) : serviciosApi.subirMedia(barberiaId, id, cambio.archivo, cambio.inicio),
+    onSuccess: refrescar,
+  });
+}
