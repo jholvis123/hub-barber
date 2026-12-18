@@ -1,6 +1,6 @@
 // Contrato de la API del panel (/api/admin).
 
-import type { EstiloServicios, MediaServicio } from "./api.js";
+import type { EstiloBarberos, EstiloServicios, MediaServicio } from "./api.js";
 
 export type RolAdministrador = "SUPERADMIN" | "DUENO";
 
@@ -49,6 +49,7 @@ export interface BarberiaAdmin {
   marca: MarcaAdmin;
   pedirServicio: boolean;
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
   /** WhatsApp del dueño: recibe los avisos de citas. */
@@ -68,6 +69,7 @@ export interface DatosBarberiaAdmin {
   marca?: MarcaAdmin;
   pedirServicio?: boolean;
   estiloServicios?: EstiloServicios;
+  estiloBarberos?: EstiloBarberos;
   whatsappPhoneNumberId?: string | null;
   whatsappNumero?: string | null;
   whatsappDueno?: string | null;

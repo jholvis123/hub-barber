@@ -217,9 +217,9 @@ describe("cuentas de dueño", () => {
     expect(m.sesionesMap.size).toBe(0);
   });
 
-  it("el dueño no puede cambiar slug, tema, WhatsApp de Meta ni el estado", () => {
+  it("el dueño no puede cambiar slug, tema, estilos, WhatsApp de Meta ni el estado", () => {
     expect(esquemaCambiosBarberiaDueno.safeParse({ nombre: "Nuevo nombre", whatsappDueno: "+59171234567" }).success).toBe(true);
-    for (const campo of [{ slug: "otra" }, { temaId: "editorial" }, { whatsappPhoneNumberId: "1" }, { activa: false }, { zonaHoraria: "UTC" }]) {
+    for (const campo of [{ slug: "otra" }, { temaId: "editorial" }, { whatsappPhoneNumberId: "1" }, { activa: false }, { zonaHoraria: "UTC" }, { estiloServicios: "miniatura" }, { estiloBarberos: "anillo" }]) {
       expect(esquemaCambiosBarberiaDueno.safeParse(campo).success).toBe(false);
     }
   });

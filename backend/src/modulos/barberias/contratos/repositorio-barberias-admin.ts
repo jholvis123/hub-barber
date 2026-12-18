@@ -1,3 +1,4 @@
+import type { EstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { EstiloServicios } from "../../servicios/reglas/media-servicio.js";
 import type { Marca } from "../reglas/configuracion-barberia.js";
 
@@ -12,6 +13,7 @@ export interface BarberiaAdminLeida {
   marca: Marca;
   pasosReserva: string[];
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
   whatsappDueno: string | null;
@@ -30,6 +32,7 @@ export interface FilaBarberia {
   marca: Marca;
   pasosReserva: string[];
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   whatsappPhoneNumberId: string | null;
   whatsappNumero: string | null;
   whatsappDueno: string | null;
