@@ -7,6 +7,7 @@ import { Foto } from "../../ui/componentes/Foto";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { useBarberiaActual } from "../barberia/MarcoBarberia";
 import { EditorHorario } from "./EditorHorario";
+import { SeccionAccesoBarbero } from "./SeccionAccesoBarbero";
 import { SeccionBloqueos } from "./SeccionBloqueos";
 import { SeccionDatos } from "./SeccionDatos";
 import { SeccionFotos } from "./SeccionFotos";
@@ -36,6 +37,7 @@ export function PaginaBarbero() {
         }
       />
       <div className="flex flex-col gap-5">
+        <SeccionAccesoBarbero key={barbero.id} barberiaId={barberia.id} barberoId={barbero.id} perfilActivo={barbero.activo} />
         <SeccionDatos barberiaId={barberia.id} barbero={barbero} />
         <SeccionFotos barberiaId={barberia.id} barbero={barbero} />
         <SeccionServicios barberiaId={barberia.id} barbero={barbero} />

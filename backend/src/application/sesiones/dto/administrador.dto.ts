@@ -7,6 +7,7 @@ export interface AdministradorAutenticado {
   nombre: string;
   rol: Rol;
   barberiaId: string | null;
+  barberoId?: string | null;
 }
 
 export interface SesionIniciada {

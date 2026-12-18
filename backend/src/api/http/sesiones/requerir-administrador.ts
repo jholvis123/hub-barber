@@ -37,7 +37,9 @@ export async function requerirBarberiaPropia(peticion: FastifyRequest) {
   const { rol, barberiaId } = sesionDe(peticion).administrador;
   if (rol === "SUPERADMIN") return;
   const pedida = (peticion.params as { barberiaId?: string } | undefined)?.barberiaId;
-  if (!barberiaId || pedida !== barberiaId) throw new ErrorNoAutorizado("No tienes permiso para esta barbería");
+  if (rol !== "DUENO" || !barberiaId || pedida !== barberiaId) {
+    throw new ErrorNoAutorizado("No tienes permiso para administrar esta barbería");
+  }
 }
 
 export const esDueno = (peticion: FastifyRequest) => sesionDe(peticion).administrador.rol === "DUENO";

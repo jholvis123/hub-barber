@@ -10,6 +10,8 @@ import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 
+const etiquetaRol = { SUPERADMIN: "Superadministrador", DUENO: "Dueño", BARBERO: "Barbero" };
+
 export function PaginaCuenta() {
   const { data: admin } = useSesion();
   const salir = useSalir();
@@ -17,10 +19,14 @@ export function PaginaCuenta() {
 
   return (
     <>
-      <Encabezado titulo="Mi cuenta" subtitulo={admin ? `${admin.nombre} · ${admin.correo} · ${admin.rol === "SUPERADMIN" ? "Superadministrador" : "Dueño"}` : undefined} />
+      <Encabezado titulo="Mi cuenta" subtitulo={admin ? `${admin.nombre} · ${admin.correo} · ${etiquetaRol[admin.rol]}` : undefined} />
       <div className="flex flex-col gap-5">
         <CambiarContrasena />
-        <Tarjeta titulo="Sesiones" descripcion="Si entraste desde otra computadora o crees que alguien más tiene acceso, cierra todas.">
+        <Tarjeta titulo="Sesiones" descripcion="Cierra tu sesión en este dispositivo o en todos los equipos.">
+          <Boton variante="secundario" className="mr-2 mb-2" cargando={salir.isPending}
+            onClick={() => void salir.mutateAsync(false).then(() => navegar("/entrar", { replace: true }), avisarError)}>
+            Cerrar sesión
+          </Boton>
           <ConfirmarAccion
             titulo="Cerrar sesión en todos los equipos"
             mensaje="Se cerrarán todas tus sesiones, incluida esta. Tendrás que volver a entrar."

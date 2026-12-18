@@ -34,13 +34,17 @@ export class ValidarSesion {
       await sesiones.eliminar(sesion.id);
       throw new ErrorNoAutenticado("Tu cuenta está desactivada");
     }
+    if ((admin.versionAcceso ?? 0) !== (sesion.versionAcceso ?? 0)) {
+      await sesiones.eliminar(sesion.id);
+      throw new ErrorNoAutenticado("Tu acceso cambió. Vuelve a iniciar sesión");
+    }
 
     if (ahora.getTime() - sesion.ultimoUsoEn.getTime() >= RENOVAR_CADA_MS) {
       const expiraEn = new Date(Math.min(ahora.getTime() + INACTIVIDAD_MAXIMA_MS, sesion.caducaEn.getTime()));
       await sesiones.renovar(sesion.id, expiraEn, ahora);
     }
 
-    const { hashContrasena: _h, activo: _a, ...administrador } = admin;
+    const { hashContrasena: _h, activo: _a, versionAcceso: _v, ...administrador } = admin;
     return { sesionId: sesion.id, administrador };
   }
 }

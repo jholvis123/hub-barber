@@ -13,7 +13,7 @@ export class RepositorioSesionesPrisma implements RepositorioSesiones {
   buscarPorHash(hashToken: string): Promise<SesionGuardada | null> {
     return this.db.sesionAdministrador.findUnique({
       where: { hashToken },
-      select: { id: true, administradorId: true, expiraEn: true, caducaEn: true, ultimoUsoEn: true },
+      select: { id: true, administradorId: true, expiraEn: true, caducaEn: true, ultimoUsoEn: true, versionAcceso: true },
     });
   }
 

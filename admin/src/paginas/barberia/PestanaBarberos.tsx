@@ -38,7 +38,7 @@ export function PestanaBarberos() {
       ) : (
         <div className="overflow-hidden rounded-xl border border-linea bg-tarjeta">
           <div className="flex items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
-            <p className="text-xs text-tinta-tenue">El orden es el mismo que verán los clientes.</p>
+            <p className="text-xs text-tinta-tenue">Abre la ficha de un barbero para darle acceso al panel.</p>
             {nuevo}
           </div>
           <ul>

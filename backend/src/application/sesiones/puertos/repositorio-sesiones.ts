@@ -4,11 +4,13 @@ export interface SesionGuardada {
   expiraEn: Date;
   caducaEn: Date;
   ultimoUsoEn: Date;
+  versionAcceso?: number;
 }
 
 export interface NuevaSesion {
   administradorId: string;
   hashToken: string;
+  versionAcceso?: number;
   expiraEn: Date;
   caducaEn: Date;
   ip: string | null;

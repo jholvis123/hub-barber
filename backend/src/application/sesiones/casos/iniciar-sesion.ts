@@ -74,6 +74,7 @@ export class IniciarSesion {
     await sesiones.crear({
       administradorId: admin.id,
       hashToken: tokens.hash(token),
+      versionAcceso: admin.versionAcceso ?? 0,
       expiraEn: new Date(ahora.getTime() + INACTIVIDAD_MAXIMA_MS),
       caducaEn,
       ip: datos.ip,
@@ -82,7 +83,7 @@ export class IniciarSesion {
     await administradores.registrarIngreso(admin.id, ahora);
     await auditoria.registrar({ administradorId: admin.id, ip: datos.ip }, { accion: "sesion.iniciar", entidad: "administrador", entidadId: admin.id });
 
-    const { hashContrasena: _h, activo: _a, ...administrador } = admin;
+    const { hashContrasena: _h, activo: _a, versionAcceso: _v, ...administrador } = admin;
     return { token, caducaEn, administrador };
   }
 }

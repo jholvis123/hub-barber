@@ -5,6 +5,8 @@ import { ErrorNoAutenticado } from "../../../src/domain/compartido/error-dominio
 import { manejadorErrores } from "../../../src/api/http/compartido/manejador-errores.js";
 import type { ValidarSesion } from "../../../src/application/sesiones/casos/validar-sesion.js";
 import type { Rol } from "../../../src/domain/sesiones/rol.js";
+import { registrarRutaAgendaBarbero } from "../../../src/api/http/reservas/agenda-barbero.rutas.js";
+import { ConsultarAgendaBarbero } from "../../../src/application/reservas/casos/consultar-agenda-barbero.js";
 import {
   exigirCabeceraPanel,
   requerirBarberiaPropia,
@@ -14,14 +16,19 @@ import {
 
 const MIA = "11111111-1111-4111-8111-111111111111";
 const OTRA = "22222222-2222-4222-8222-222222222222";
+const BARBERO = "33333333-3333-4333-8333-333333333333";
 
 /** Servidor mínimo con los mismos ganchos que /api/admin. */
 async function servidor() {
   const validar = {
     ejecutar: async (token?: string) => {
-      const rol: Rol | null = token === "super" ? "SUPERADMIN" : token === "dueno" ? "DUENO" : null;
+      const rol: Rol | null = token === "super" ? "SUPERADMIN" : token === "dueno" ? "DUENO" : token === "barbero" ? "BARBERO" : null;
       if (!rol) throw new ErrorNoAutenticado("Inicia sesión");
-      return { sesionId: "s", administrador: { id: "a", correo: "a@b.bo", nombre: "A", rol, barberiaId: rol === "DUENO" ? MIA : null } };
+      return { sesionId: "s", administrador: {
+        id: "a", correo: "a@b.bo", nombre: "A", rol,
+        barberiaId: rol === "SUPERADMIN" ? null : MIA,
+        barberoId: rol === "BARBERO" ? BARBERO : null,
+      } };
     },
   } as unknown as ValidarSesion;
 
@@ -32,6 +39,18 @@ async function servidor() {
   app.post("/sesion", async () => ({ ok: true }));
   await app.register(async (conSesion) => {
     conSesion.addHook("onRequest", requerirSesion(validar));
+    registrarRutaAgendaBarbero(conSesion, new ConsultarAgendaBarbero({
+      barberia: async () => ({ moneda: "BOB", zonaHoraria: "America/La_Paz" }),
+      listar: async (filtro) => {
+        expect(filtro).toEqual({ barberiaId: MIA, barberoId: BARBERO, desde: new Date("2026-12-14T04:00Z"), hasta: new Date("2026-12-15T04:00Z") });
+        return [{
+          id: "cita", inicio: new Date("2026-12-14T14:00Z"), fin: new Date("2026-12-14T14:30Z"),
+          estado: "CONFIRMADA", precioCentavos: 1000, notas: "Privadas", creadoEn: new Date("2026-12-13T18:00Z"),
+          barbero: { id: BARBERO, nombre: "Barbero" }, servicio: { id: "corte", nombre: "Corte" },
+          cliente: { id: "cliente", nombre: "Ana", telefono: "+59170000000" },
+        }];
+      },
+    }, { ahora: () => new Date("2026-12-15T02:00Z") }));
     await conSesion.register(async (superadmin) => {
       superadmin.addHook("onRequest", requerirRol(["SUPERADMIN"]));
       superadmin.get("/barberias", async () => ["ok"]);
@@ -71,5 +90,24 @@ describe("protección de /api/admin", () => {
     expect((await pedir(OTRA, "dueno")).statusCode).toBe(403);
     expect((await pedir(OTRA, "super")).statusCode).toBe(200);
     expect((await pedir(MIA, "inventado")).statusCode).toBe(401);
+  });
+
+  it("el barbero recibe solo su agenda del día local, sin datos administrativos", async () => {
+    const app = await servidor();
+    try {
+      const propia = await app.inject({ url: "/mi-agenda", cookies: { sesion_admin: "barbero" } });
+      expect(propia.statusCode).toBe(200);
+      expect(propia.json()).toEqual({
+        fecha: "2026-12-14", hoy: "2026-12-14", zonaHoraria: "America/La_Paz",
+        citas: [{ id: "cita", cliente: "Ana", servicio: "Corte", estado: "CONFIRMADA",
+          inicio: "2026-12-14T14:00:00.000Z", fin: "2026-12-14T14:30:00.000Z" }],
+      });
+      expect((await app.inject({ url: `/mi-agenda?barberoId=${OTRA}`, cookies: { sesion_admin: "barbero" } })).statusCode).toBe(400);
+      expect((await app.inject({ url: `/barberias/${MIA}/reservas`, cookies: { sesion_admin: "barbero" } })).statusCode).toBe(403);
+      expect((await app.inject({ url: "/mi-agenda", cookies: { sesion_admin: "dueno" } })).statusCode).toBe(403);
+      expect((await app.inject({ url: "/mi-agenda" })).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { Marco } from "./Marco";
 import { MarcoDueno } from "./MarcoDueno";
+import { MarcoBarbero } from "./MarcoBarbero";
 import { PaginaAjustes } from "../paginas/dueno/PaginaAjustes";
 import { PaginaHoy } from "../paginas/dueno/PaginaHoy";
 import { PaginaActividad } from "../paginas/actividad/PaginaActividad";
@@ -14,12 +15,21 @@ import { PestanaServicios } from "../paginas/barberia/PestanaServicios";
 import { PaginaBarberias } from "../paginas/barberias/PaginaBarberias";
 import { PaginaNuevaBarberia } from "../paginas/barberias/PaginaNuevaBarberia";
 import { PaginaBarbero } from "../paginas/barbero/PaginaBarbero";
+import { PaginaMisCitas } from "../paginas/barbero/PaginaMisCitas";
 import { PaginaCuenta } from "../paginas/cuenta/PaginaCuenta";
 import { PaginaEntrar } from "../paginas/entrar/PaginaEntrar";
 import { PaginaNoEncontrado } from "../paginas/no-encontrado/PaginaNoEncontrado";
 
 export const enrutador = createBrowserRouter([
   { path: "/entrar", element: <PaginaEntrar /> },
+  {
+    path: "/mis-citas",
+    element: <MarcoBarbero />,
+    children: [
+      { index: true, element: <PaginaMisCitas /> },
+      { path: "cuenta", element: <PaginaCuenta /> },
+    ],
+  },
   {
     // Panel del dueño (móvil): solo su barbería.
     path: "/mi",

@@ -4,6 +4,7 @@ import type { AdministradorAutenticado } from "../dto/administrador.dto.js";
 export interface AdministradorGuardado extends AdministradorAutenticado {
   hashContrasena: string;
   activo: boolean;
+  versionAcceso?: number;
 }
 
 export interface NuevoAdministrador {
@@ -12,6 +13,7 @@ export interface NuevoAdministrador {
   hashContrasena: string;
   rol: Rol;
   barberiaId: string | null;
+  barberoId?: string | null;
 }
 
 export interface DuenoResumen {

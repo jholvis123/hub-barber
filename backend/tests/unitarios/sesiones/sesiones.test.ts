@@ -47,7 +47,7 @@ function memoria() {
   const sesiones: RepositorioSesiones = {
     crear: async (d) => {
       const id = `sesion-${++n}`;
-      sesionesMap.set(id, { id, administradorId: d.administradorId, hashToken: d.hashToken, expiraEn: d.expiraEn, caducaEn: d.caducaEn, ultimoUsoEn: new Date(d.expiraEn.getTime() - 12 * HORA) });
+      sesionesMap.set(id, { ...d, id, ultimoUsoEn: new Date(d.expiraEn.getTime() - 12 * HORA) });
       return id;
     },
     buscarPorHash: async (h) => [...sesionesMap.values()].find((s) => s.hashToken === h) ?? null,
@@ -147,6 +147,15 @@ describe("sesiones del panel", () => {
     m.admins.get(adminId)!.activo = false;
     await expect(validar.ejecutar(s.token)).rejects.toThrow(ErrorNoAutenticado);
     await expect(entrar()).rejects.toThrow(ErrorNoAutenticado);
+  });
+
+  it("un cambio en el acceso invalida la versión anterior incluso si la sesión todavía existe", async () => {
+    const anterior = await entrar();
+    m.admins.get(adminId)!.versionAcceso = 1;
+    await expect(validar.ejecutar(anterior.token)).rejects.toThrow(ErrorNoAutenticado);
+    const nueva = await entrar();
+    const sesion = await validar.ejecutar(nueva.token);
+    expect(sesion.administrador).not.toHaveProperty("versionAcceso");
   });
 
   it("vence tras 12 h sin uso; con uso se alarga, pero no más de 7 días", async () => {

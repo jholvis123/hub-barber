@@ -25,6 +25,5 @@ export interface FiltroAgenda {
 export interface ConsultasAgenda {
   /** Ordenadas por hora de inicio. */
   listar(filtro: FiltroAgenda): Promise<CitaAgendaLeida[]>;
-  /** Moneda de la barbería; null si no existe. */
-  barberia(barberiaId: string): Promise<{ moneda: string } | null>;
+  barberia(barberiaId: string): Promise<{ moneda: string; zonaHoraria: string } | null>;
 }

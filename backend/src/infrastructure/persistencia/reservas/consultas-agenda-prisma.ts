@@ -30,7 +30,7 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
     }));
   }
 
-  async barberia(barberiaId: string): Promise<{ moneda: string } | null> {
-    return this.db.barberia.findUnique({ where: { id: barberiaId }, select: { moneda: true } });
+  async barberia(barberiaId: string): Promise<{ moneda: string; zonaHoraria: string } | null> {
+    return this.db.barberia.findUnique({ where: { id: barberiaId }, select: { moneda: true, zonaHoraria: true } });
   }
 }

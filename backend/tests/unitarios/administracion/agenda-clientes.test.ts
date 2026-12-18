@@ -47,7 +47,7 @@ function agenda(citas: CitaAgendaLeida[] = [], reserva: Reserva | null = null) {
   const guardadas: string[] = [];
   const avisados: string[] = [];
   const casos = new AdministrarAgenda({
-    consultas: { listar: async () => citas, barberia: async () => ({ moneda: "BOB" }) },
+    consultas: { listar: async () => citas, barberia: async () => ({ moneda: "BOB", zonaHoraria: "America/La_Paz" }) },
     reservas: {
       buscarPorId: async () => reserva,
       actualizar: async (r) => void guardadas.push(r.estado),

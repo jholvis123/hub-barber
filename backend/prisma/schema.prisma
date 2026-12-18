@@ -76,6 +76,7 @@ model Barbero {
   horarios  HorarioLaboral[]
   bloqueos  Bloqueo[]
   reservas  Reserva[]
+  accesoPanel Administrador?
 
   @@index([barberiaId, activo, orden])
   @@map("barberos")
@@ -242,8 +243,10 @@ model MensajeWhatsapp {
 enum RolAdministrador {
   /// Equipo de la plataforma: ve y gestiona todas las barberías.
   SUPERADMIN
-  /// Dueño de una barbería: solo la suya (reservado para más adelante).
+  /// Dueño de una barbería: solo la suya.
   DUENO
+  /// Miembro del equipo: consulta únicamente sus citas.
+  BARBERO
 
   @@map("rol_administrador")
 }
@@ -258,12 +261,15 @@ model Administrador {
   rol             RolAdministrador @default(SUPERADMIN)
   /// Solo para rol DUENO.
   barberiaId      String?          @map("barberia_id") @db.Uuid
+  barberoId       String?          @unique @map("barbero_id") @db.Uuid
+  versionAcceso   Int              @default(0) @map("version_acceso")
   activo          Boolean          @default(true)
   ultimoIngresoEn DateTime?        @map("ultimo_ingreso_en")
   creadoEn        DateTime         @default(now()) @map("creado_en")
   actualizadoEn   DateTime         @updatedAt @map("actualizado_en")
 
   barberia  Barberia?             @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barbero   Barbero?              @relation(fields: [barberoId], references: [id], onDelete: Cascade)
   sesiones  SesionAdministrador[]
   auditoria RegistroAuditoria[]
 
@@ -275,6 +281,7 @@ model SesionAdministrador {
   id              String   @id @default(uuid()) @db.Uuid
   administradorId String   @map("administrador_id") @db.Uuid
   hashToken       String   @unique @map("hash_token")
+  versionAcceso   Int      @default(0) @map("version_acceso")
   expiraEn        DateTime @map("expira_en")
   /// Tope absoluto: aunque se use, la sesión no pasa de esta fecha.
   caducaEn        DateTime @map("caduca_en")

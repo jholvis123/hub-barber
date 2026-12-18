@@ -2,7 +2,7 @@
 
 import type { EstiloBarberos, EstiloServicios, MediaServicio } from "./api.js";
 
-export type RolAdministrador = "SUPERADMIN" | "DUENO";
+export type RolAdministrador = "SUPERADMIN" | "DUENO" | "BARBERO";
 
 export interface AdministradorSesion {
   id: string;
@@ -10,6 +10,26 @@ export interface AdministradorSesion {
   nombre: string;
   rol: RolAdministrador;
   barberiaId: string | null;
+}
+
+export interface AccesoBarberoPanel {
+  id: string;
+  correo: string;
+  activo: boolean;
+}
+
+export interface AgendaBarberoPanel {
+  fecha: string;
+  hoy: string;
+  zonaHoraria: string;
+  citas: {
+    id: string;
+    inicio: string;
+    fin: string;
+    estado: EstadoCita;
+    cliente: string | null;
+    servicio: string;
+  }[];
 }
 
 /** Cuenta de dueño de una barbería. */

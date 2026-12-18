@@ -126,6 +126,10 @@ import { firmaWebhookValida } from "../../infrastructure/mensajeria/whatsapp/fir
 import { WebhookControlador } from "../http/bot-whatsapp/webhook.controlador.js";
 import { registrarRutasWhatsapp } from "../http/bot-whatsapp/whatsapp.rutas.js";
 import { registrarTrabajadoresMensajeria } from "../workers/trabajadores-mensajeria.js";
+import { AdministrarAccesoBarbero } from "../../application/sesiones/casos/administrar-acceso-barbero.js";
+import { ConsultarAgendaBarbero } from "../../application/reservas/casos/consultar-agenda-barbero.js";
+import { registrarRutasAccesoBarbero } from "../http/sesiones/acceso-barbero.rutas.js";
+import { registrarRutaAgendaBarbero } from "../http/reservas/agenda-barbero.rutas.js";
 
 export interface Infraestructura {
   db: BaseDatos;
@@ -252,6 +256,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const administradores = new RepositorioAdministradoresPrisma(db);
   const sesiones = new RepositorioSesionesPrisma(db);
   const hasheador = new HasheadorScrypt();
+  const crearAdministrador = new CrearAdministrador({ administradores, hasheador, auditoria });
+  const accesoBarbero = new AdministrarAccesoBarbero({ accesos: administradores, crearAdministrador, hasheador, auditoria });
   const tokens = new GeneradorTokensCripto();
   const validarSesion = new ValidarSesion({ administradores, sesiones, tokens, reloj });
   const sesionControlador = new SesionControlador(
@@ -271,7 +277,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     { segura: entorno.NODE_ENV === "production" },
   );
   const duenoAdminControlador = new DuenoAdminControlador(
-    new AdministrarDuenos({ administradores, sesiones, crear: new CrearAdministrador({ administradores, hasheador, auditoria }), auditoria }),
+    new AdministrarDuenos({ administradores, sesiones, crear: crearAdministrador, auditoria }),
   );
   const fotosBarbero = new RepositorioFotosBarberoPrisma(db);
   const barberiaAdminControlador = new BarberiaAdminControlador(
@@ -297,8 +303,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     new AdministrarHorarios({ repositorio: new RepositorioHorariosAdminPrisma(db), auditoria, reloj }),
   );
   const auditoriaControlador = new AuditoriaControlador(new ListarAuditoria(new ConsultasAuditoriaPrisma(db)));
+  const consultasAgenda = new ConsultasAgendaPrisma(db);
+  const agendaBarbero = new ConsultarAgendaBarbero(consultasAgenda, reloj);
   const agendaAdminControlador = new AgendaAdminControlador(
-    new AdministrarAgenda({ consultas: new ConsultasAgendaPrisma(db), reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj }),
+    new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj }),
   );
   const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj));
 
@@ -324,7 +332,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
           await admin.register(async (conSesion) => {
             conSesion.addHook("onRequest", requerirSesion(validarSesion));
             conSesion.addHook("onRequest", requerirRol(ROLES));
-            registrarRutasSesion(conSesion, sesionControlador);
+             registrarRutasSesion(conSesion, sesionControlador);
+             registrarRutaAgendaBarbero(conSesion, agendaBarbero);
 
             await conSesion.register(async (superadmin) => {
               superadmin.addHook("onRequest", requerirRol(["SUPERADMIN"]));
@@ -339,7 +348,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               await barberia.register(fastifyMultipart, { limits: { fileSize: Math.max(BYTES_MAX_FOTO_ORIGINAL, BYTES_MAX_VIDEO_SERVICIO), files: 1, fields: 5 } });
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);
-              registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
+               registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
+               registrarRutasAccesoBarbero(barberia, accesoBarbero);
               registrarRutasHorarioAdmin(barberia, horarioAdminControlador);
               registrarRutasAgendaAdmin(barberia, agendaAdminControlador);
               registrarRutasClienteAdmin(barberia, clienteAdminControlador);

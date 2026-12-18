@@ -14,6 +14,7 @@ export interface DatosNuevoAdministrador {
   contrasena: string;
   rol: Rol;
   barberiaId?: string | null;
+  barberoId?: string | null;
 }
 
 export class CrearAdministrador {
@@ -32,14 +33,16 @@ export class CrearAdministrador {
     const nombre = datos.nombre.trim();
     if (nombre.length < 2 || nombre.length > 80) throw new ErrorValidacion("El nombre debe tener entre 2 y 80 caracteres");
     if (datos.rol === "DUENO" && !datos.barberiaId) throw new ErrorValidacion("Un dueño debe tener una barbería");
+    if (datos.rol === "BARBERO" && !datos.barberoId) throw new ErrorValidacion("La cuenta debe estar vinculada a un barbero");
     validarContrasenaNueva(datos.contrasena, correo);
-    if (await administradores.buscarPorCorreo(correo)) throw new ErrorConflicto("Ya existe un administrador con ese correo");
+    if (await administradores.buscarPorCorreo(correo)) throw new ErrorConflicto("Ya existe una cuenta con ese correo");
 
     const creado = await administradores.crear({
       correo,
       nombre,
       rol: datos.rol,
       barberiaId: datos.rol === "DUENO" ? (datos.barberiaId ?? null) : null,
+      ...(datos.rol === "BARBERO" ? { barberoId: datos.barberoId } : {}),
       hashContrasena: await hasheador.hashear(datos.contrasena),
     });
     await auditoria.registrar(actor, { accion: "administrador.crear", entidad: "administrador", entidadId: creado.id, barberiaId: creado.barberiaId, detalles: { correo, rol: datos.rol } });

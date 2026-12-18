@@ -22,7 +22,7 @@ export function MarcoDueno() {
   const sesion = useSesion();
   const ubicacion = useLocation();
   const cliente = useQueryClient();
-  const barberiaId = sesion.data?.barberiaId ?? "";
+  const barberiaId = sesion.data?.rol === "DUENO" ? sesion.data.barberiaId ?? "" : "";
   const barberia = useBarberia(barberiaId, { enabled: barberiaId !== "" });
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function MarcoDueno() {
   if (sesion.isPending) return <div className="p-6"><Cargando /></div>;
   if (sesion.isError) return <div className="p-6"><ErrorCarga error={sesion.error} alReintentar={() => void sesion.refetch()} /></div>;
   if (!sesion.data) return <Navigate to="/entrar" replace state={{ desde: ubicacion.pathname }} />;
-  if (sesion.data.rol !== "DUENO") return <Navigate to="/" replace />;
+  if (sesion.data.rol !== "DUENO") return <Navigate to={sesion.data.rol === "BARBERO" ? "/mis-citas" : "/"} replace />;
   if (barberia.isPending) return <div className="p-6"><Cargando /></div>;
   if (barberia.error) return <div className="p-6"><ErrorCarga error={barberia.error} alReintentar={() => void barberia.refetch()} /></div>;
 
