@@ -127,10 +127,7 @@ export interface Infraestructura {
   logger: Logger;
 }
 
-/**
- * Composición de dependencias: el único lugar que conoce las implementaciones concretas.
- * Cada módulo nuevo agrega aquí su bloque: infraestructura -> casos de uso -> controlador -> rutas.
- */
+/** Composición de dependencias: el único lugar que conoce las implementaciones concretas. */
 export async function registrarModulos(servidor: FastifyInstance, { db, cola, entorno, logger }: Infraestructura): Promise<void> {
   const reloj = new RelojSistema();
   const ids = new GeneradorUuid();
@@ -297,7 +294,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       // Plugin aparte: su lector de JSON (que guarda los bytes para la firma) no afecta a las demás rutas.
       await api.register(async (webhook) => registrarRutasWhatsapp(webhook, webhookControlador));
 
-      // Panel: /api/admin/... Todo exige cookie de sesión, salvo entrar.
+      // Panel: /api/admin/...
       await api.register(
         async (admin) => {
           await admin.register(fastifyCookie);

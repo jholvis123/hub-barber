@@ -5,10 +5,7 @@ import type { Logger } from "pino";
 import type { CanalWhatsapp } from "../contratos/canal-whatsapp.js";
 import type { MensajeSaliente } from "../reglas/mensaje-saliente.js";
 
-/**
- * Canal de desarrollo: no envía nada. Muestra cada mensaje en el log y guarda las imágenes
- * en una carpeta, para probar todo el flujo sin una cuenta de Meta.
- */
+/** Canal de desarrollo: no envía nada. */
 export class CanalWhatsappConsola implements CanalWhatsapp {
   constructor(
     private readonly logger: Logger,

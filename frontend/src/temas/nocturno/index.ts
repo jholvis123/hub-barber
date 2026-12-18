@@ -7,7 +7,7 @@ import { ElegirBarbero } from "./pasos/ElegirBarbero";
 import { Intro } from "./pasos/Intro";
 import { tokensNocturno } from "./tokens";
 
-/** Oscuro y urbano. Hereda del base y cambia fondo, intro, selección de barbero y confirmación. */
+/** Oscuro y urbano. */
 export const temaNocturno = extenderTema(temaBase, {
   id: "nocturno",
   nombre: "Nocturno",

@@ -13,7 +13,7 @@ const enlaces = [
   { a: "/cuenta", texto: "Mi cuenta" },
 ];
 
-/** Estructura de todas las pantallas con sesión: barra lateral + contenido. Sin sesión, a /entrar. */
+/** Estructura de todas las pantallas con sesión: barra lateral + contenido. */
 export function Marco() {
   const sesion = useSesion();
   const salir = useSalir();

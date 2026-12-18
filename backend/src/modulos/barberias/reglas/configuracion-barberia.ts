@@ -1,6 +1,6 @@
 import { ErrorValidacion } from "../../../compartido/reglas/error-dominio.js";
 
-/** Temas que existen en la web y en las tarjetas. Al crear un tema nuevo, agregarlo aquí. */
+/** Temas que existen en la web y en las tarjetas. */
 export const TEMAS = ["base", "editorial", "nocturno"] as const;
 export type Tema = (typeof TEMAS)[number];
 
@@ -30,7 +30,7 @@ export function validarZonaHoraria(zona: string): string {
   }
 }
 
-/** Ajustes visuales sobre el tema. Todos opcionales. */
+/** Ajustes visuales sobre el tema. */
 export interface Marca {
   colorPrimario?: string;
   colorFondo?: string;

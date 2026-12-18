@@ -1,4 +1,4 @@
-/** Colores en hex "#RRGGBB". Reglas puras para que las tarjetas siempre sean legibles. */
+/** Colores en hex "#RRGGBB". */
 
 const PATRON_HEX = /^#[0-9a-f]{6}$/i;
 

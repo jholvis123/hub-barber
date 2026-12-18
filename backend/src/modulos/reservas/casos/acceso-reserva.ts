@@ -1,10 +1,7 @@
 import type { FirmadorEnlaces } from "../../../compartido/contratos/firmador-enlaces.js";
 import { ErrorNoAutorizado } from "../../../compartido/reglas/error-dominio.js";
 
-/**
- * Permiso para gestionar una reserva desde la web sin cuenta: un enlace firmado que solo
- * recibe quien la creó. Sin él, nadie puede confirmar ni cancelar reservas ajenas adivinando ids.
- */
+/** Permiso por enlace firmado para gestionar una reserva. */
 export class AccesoReserva {
   constructor(private readonly firmador: FirmadorEnlaces) {}
 

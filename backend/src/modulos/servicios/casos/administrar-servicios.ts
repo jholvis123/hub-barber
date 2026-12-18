@@ -12,7 +12,7 @@ import {
 import type { CambiosServicio, DatosServicio, ServicioAdminDto } from "../contratos/servicio-admin.dto.js";
 import type { FilaServicio, RepositorioServiciosAdmin, ServicioAdminLeido } from "../contratos/repositorio-servicios-admin.js";
 
-/** Catálogo de servicios de una barbería. Los servicios no se borran: se desactivan (las reservas viejas los nombran). */
+/** Catálogo de servicios de una barbería. */
 export class AdministrarServicios {
   constructor(
     private readonly repositorio: RepositorioServiciosAdmin,

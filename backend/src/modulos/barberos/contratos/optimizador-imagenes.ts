@@ -6,7 +6,7 @@ export interface ImagenOptimizada {
   alto: number;
 }
 
-/** Reduce y recomprime imágenes para la web. Conserva la transparencia. */
+/** Reduce y recomprime imágenes para la web. */
 export interface OptimizadorImagenes {
   /** Lanza ErrorValidacion si los bytes no son una imagen válida. */
   optimizar(datos: Uint8Array, medidas: { anchoMax: number; altoMax: number }): Promise<ImagenOptimizada>;

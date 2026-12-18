@@ -2,10 +2,7 @@ import { fechaLocal } from "../../../compartido/reglas/zona-horaria.js";
 import type { ConsultarDisponibilidad } from "../../disponibilidad/casos/consultar-disponibilidad.js";
 import type { SolicitudHorario, VerificadorHorario } from "../contratos/verificador-horario.js";
 
-/**
- * Implementa el puerto de reservas usando el caso de uso del módulo disponibilidad:
- * así crear una reserva aplica exactamente las mismas reglas que se usan para mostrar los horarios.
- */
+/** Verifica con las mismas reglas que muestran los horarios. */
 export class VerificadorHorarioDisponibilidad implements VerificadorHorario {
   constructor(private readonly consultarDisponibilidad: ConsultarDisponibilidad) {}
 

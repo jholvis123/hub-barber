@@ -12,11 +12,7 @@ const MENSAJE_OCUPADO = "Ese horario acaba de ser reservado por otra persona. El
 export class RepositorioReservasPrisma implements RepositorioReservas {
   constructor(private readonly db: BaseDatos) {}
 
-  /**
-   * Doble protección contra dobles reservas:
-   *  1. Bloqueo por barbero dentro de la transacción: los pedidos del mismo barbero se atienden de a uno.
-   *  2. Restricción EXCLUDE en PostgreSQL: aunque algo se saltara el paso 1, la base rechaza el solape.
-   */
+  /** Doble protección contra dobles reservas: 1. */
   async guardarNuevaSiLibre(reserva: Reserva): Promise<void> {
     const fila = reservaAFila(reserva);
     try {

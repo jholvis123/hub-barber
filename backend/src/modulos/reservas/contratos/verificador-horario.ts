@@ -6,10 +6,7 @@ export interface SolicitudHorario {
   zonaHoraria: string;
 }
 
-/**
- * Comprueba que el horario pedido es uno de los que se ofrecen y está libre
- * (dentro del horario laboral, alineado al intervalo, con anticipación suficiente, sin bloqueos).
- */
+/** Comprueba que el horario pedido se ofrece y está libre. */
 export interface VerificadorHorario {
   estaDisponible(solicitud: SolicitudHorario): Promise<boolean>;
 }

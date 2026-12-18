@@ -5,10 +5,7 @@ import { crearLogger } from "../compartido/infra/logger.js";
 import { crearServidor } from "../compartido/http/servidor.js";
 import { registrarModulos } from "./contenedor.js";
 
-/**
- * Punto de entrada. Aquí (y solo aquí) se crean las implementaciones concretas
- * y se inyectan en los casos de uso y rutas de cada módulo.
- */
+/** Punto de entrada. */
 async function iniciar() {
   const entorno = cargarEntorno();
   const logger = crearLogger(entorno);

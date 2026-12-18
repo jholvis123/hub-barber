@@ -4,7 +4,7 @@ import { ElegirBarbero } from "./pasos/ElegirBarbero";
 import { Intro } from "./pasos/Intro";
 import { tokensEditorial } from "./tokens";
 
-/** Claro y elegante. Hereda todo del base y cambia colores, tipografía, intro y selección de barbero. */
+/** Claro y elegante. */
 export const temaEditorial = extenderTema(temaBase, {
   id: "editorial",
   nombre: "Editorial",

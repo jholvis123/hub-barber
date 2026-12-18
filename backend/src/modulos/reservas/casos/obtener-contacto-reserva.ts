@@ -1,7 +1,7 @@
 import { ErrorNoEncontrado } from "../../../compartido/reglas/error-dominio.js";
 import type { ConsultasReserva, ContactoReservaLeido } from "../contratos/consultas-reserva.js";
 
-/** Teléfono y nombre del cliente de una reserva, para enviarle avisos. Uso interno. */
+/** Teléfono y nombre del cliente de una reserva, para enviarle avisos. */
 export class ObtenerContactoReserva {
   constructor(private readonly consultas: ConsultasReserva) {}
 

@@ -23,15 +23,7 @@ export interface DependenciasCrearReserva {
   ids: GeneradorId;
 }
 
-/**
- * Crea una reserva PENDIENTE (luego el cliente la confirma por WhatsApp).
- *
- * 1. El servicio debe existir en la barbería -> precio y duración salen de aquí, nunca del cliente.
- * 2. El horario debe ser uno de los ofrecidos y estar libre.
- * 3. Se registra al cliente por su teléfono.
- * 4. Se guarda con protección contra dobles reservas simultáneas.
- * 5. Se avisa (en segundo plano) para enviar la tarjeta de confirmación por WhatsApp.
- */
+/** Crea una reserva PENDIENTE (luego el cliente la confirma por WhatsApp). 1. */
 export class CrearReserva {
   constructor(private readonly d: DependenciasCrearReserva) {}
 

@@ -1,15 +1,11 @@
 import { ErrorValidacion } from "./error-dominio.js";
 
-/** Largo del número nacional (sin prefijo) por país. Si el país no está, solo se valida E.164. */
+/** Largo del número nacional (sin prefijo) por país. */
 const LARGO_NACIONAL: Record<string, number> = {
   "591": 8, // Bolivia: móviles 6xxxxxxx / 7xxxxxxx
 };
 
-/**
- * Teléfono normalizado en formato E.164 (+59171234567).
- * Acepta lo que escribe un humano ("7123 4567", "+591 712-34567")
- * y lo que envía WhatsApp ("59171234567").
- */
+/** Teléfono normalizado en formato E.164 (+59171234567). */
 export class Telefono {
   private constructor(readonly valor: string) {}
 

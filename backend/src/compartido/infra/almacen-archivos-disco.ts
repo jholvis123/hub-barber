@@ -6,10 +6,6 @@ import type { AlmacenArchivos } from "../contratos/almacen-archivos.js";
 export class AlmacenArchivosDisco implements AlmacenArchivos {
   private readonly raiz: string;
 
-  /**
-   * @param carpeta   carpeta raíz en disco (ej. "almacenamiento/publico")
-   * @param urlBase   prefijo público (ej. "/archivos" o "https://api.mibarberia.bo/archivos")
-   */
   constructor(carpeta: string, private readonly urlBase: string) {
     this.raiz = resolve(carpeta);
   }

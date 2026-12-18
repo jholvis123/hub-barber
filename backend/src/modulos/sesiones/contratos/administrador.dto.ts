@@ -1,6 +1,6 @@
 import type { Rol } from "../reglas/rol.js";
 
-/** Administrador con sesión válida. Lo que el panel puede ver de sí mismo. */
+/** Administrador con sesión válida. */
 export interface AdministradorAutenticado {
   id: string;
   correo: string;

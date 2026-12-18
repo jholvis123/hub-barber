@@ -14,7 +14,7 @@ export class ErrorApiCliente extends Error {
 
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
-/** Petición JSON a la API. Lanza ErrorApiCliente con el mensaje del backend si algo falla. */
+/** Petición JSON a la API. */
 export async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerpo?: unknown } = {}): Promise<T> {
   let respuesta: Response;
   try {

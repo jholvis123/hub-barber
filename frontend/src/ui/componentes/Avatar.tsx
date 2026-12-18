@@ -4,17 +4,11 @@ interface Props {
   nombre: string;
   fotoUrl: string | null;
   className?: string;
-  /**
-   * "cubrir": llena el marco y recorta, con la cabeza arriba (retratos).
-   * "completo": muestra la figura entera apoyada abajo (fotos de cuerpo entero).
-   */
+  /** "cubrir": llena el marco y recorta, con la cabeza arriba (retratos). */
   encuadre?: "cubrir" | "completo";
 }
 
-/**
- * Foto del barbero o, si no tiene, sus iniciales.
- * Las fotos tienen fondo transparente: el marco pone un degradado con el color del tema detrás.
- */
+/** Foto del barbero o, si no tiene, sus iniciales. */
 export function Avatar({ nombre, fotoUrl, className = "size-12", encuadre = "cubrir" }: Props) {
   if (fotoUrl) {
     return (

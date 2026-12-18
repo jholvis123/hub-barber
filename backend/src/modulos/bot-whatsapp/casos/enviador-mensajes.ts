@@ -3,7 +3,7 @@ import type { CanalWhatsapp } from "../contratos/canal-whatsapp.js";
 import type { BarberiaMensajeria } from "../contratos/directorio-barberias.js";
 import type { RegistroMensajes } from "../contratos/registro-mensajes.js";
 
-/** Envía y deja constancia en el historial. Devuelve false si la barbería no tiene WhatsApp conectado. */
+/** Envía y deja constancia en el historial. */
 export class EnviadorMensajes {
   constructor(
     private readonly canal: CanalWhatsapp,

@@ -19,7 +19,7 @@ export interface DependenciasAvisarEquipo {
   config: ConfigMensajeria;
 }
 
-/** Estados en los que el aviso todavía cuenta algo cierto (si la tarea llega tarde, la cita pudo cambiar). */
+/** Estados en los que el aviso sigue siendo cierto. */
 const ESTADOS_VALIDOS: Record<DatosTareaAvisoEquipo["evento"], EstadoReservaAviso[]> = {
   creada: ["PENDIENTE", "CONFIRMADA"],
   confirmada: ["CONFIRMADA"],
@@ -28,13 +28,7 @@ const ESTADOS_VALIDOS: Record<DatosTareaAvisoEquipo["evento"], EstadoReservaAvis
 
 type Resultado = ResultadoAviso["resultado"];
 
-/**
- * Avisa por WhatsApp al barbero de la cita y al dueño que una cita se creó, o que el cliente
- * la confirmó o la canceló. Sale del número de WhatsApp de la barbería.
- *
- * Regla de WhatsApp: a cada uno se le escribe libremente solo si escribió al número de la barbería
- * en las últimas 24 h; si no, hace falta la plantilla aprobada (WHATSAPP_PLANTILLA_EQUIPO).
- */
+/** Avisa al barbero y al dueño de una cita nueva, confirmada o cancelada. */
 export class AvisarEquipo {
   constructor(private readonly d: DependenciasAvisarEquipo) {}
 
@@ -53,8 +47,6 @@ export class AvisarEquipo {
     if (contactos.length === 0) return { resultado: "sin-equipo" };
 
     // Si fallan todos, se relanza para que la cola reintente (nadie recibió nada, no hay duplicados).
-    // Si falla solo uno, no se reintenta: el otro ya recibió su aviso y lo recibiría dos veces.
-    // El fallo queda en el log como advertencia.
     const destinatarios: NonNullable<ResultadoAviso["destinatarios"]> = [];
     let primerError: unknown = null;
     for (const contacto of contactos) {

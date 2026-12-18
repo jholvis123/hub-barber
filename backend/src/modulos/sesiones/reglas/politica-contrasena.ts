@@ -2,7 +2,7 @@ import { ErrorValidacion } from "../../../compartido/reglas/error-dominio.js";
 
 export const LARGO_MINIMO_CONTRASENA = 12;
 
-/** Reglas para contraseñas nuevas. Largo antes que símbolos raros: una frase es más segura y fácil de recordar. */
+/** Reglas para contraseñas nuevas. */
 export function validarContrasenaNueva(contrasena: string, correo: string): void {
   if (contrasena.length < LARGO_MINIMO_CONTRASENA) {
     throw new ErrorValidacion(`La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres`);

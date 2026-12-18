@@ -6,11 +6,7 @@ import { Cargando } from "../../ui/componentes/Cargando";
 import { PaginaNoEncontrado } from "../no-encontrado/PaginaNoEncontrado";
 import { EscenarioReserva } from "./EscenarioReserva";
 
-/**
- * /:slug — carga la barbería y elige su tema.
- * ?t=... es el enlace personal que envía el bot de WhatsApp.
- * ?tema=editorial permite previsualizar otro tema sin tocar la base de datos (útil para mostrar diseños a clientes).
- */
+/** /:slug: carga la barbería y su tema (?t= enlace del bot, ?tema= vista previa). */
 export function PaginaReserva() {
   const { slug = "" } = useParams();
   const [parametros] = useSearchParams();

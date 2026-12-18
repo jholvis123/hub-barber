@@ -9,7 +9,7 @@ interface Props {
   retraso?: number;
 }
 
-/** Check que se dibuja trazo a trazo. Color y tamaño los decide el tema. */
+/** Check que se dibuja trazo a trazo. */
 export function CheckDibujado({ tamano = 72, color = "currentColor", grosor = 3, conCirculo = true, retraso = 0 }: Props) {
   return (
     <svg width={tamano} height={tamano} viewBox="0 0 52 52" fill="none" aria-hidden>

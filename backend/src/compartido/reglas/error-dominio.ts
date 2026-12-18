@@ -1,7 +1,4 @@
-/**
- * Errores de negocio. El dominio solo lanza estos errores;
- * la capa de presentación decide cómo traducirlos a HTTP.
- */
+/** Errores de negocio. */
 export abstract class ErrorDominio extends Error {
   abstract readonly codigo: string;
 

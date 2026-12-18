@@ -1,7 +1,7 @@
 import { ErrorNoEncontrado } from "../../../compartido/reglas/error-dominio.js";
 import type { ConsultasBarberia } from "../contratos/consultas-barberia.js";
 
-/** Traduce el slug público (ej. "demo") al id interno. Lo usan otros módulos en sus rutas. */
+/** Traduce el slug público (ej. "demo") al id interno. */
 export class ResolverBarberia {
   constructor(private readonly consultas: ConsultasBarberia) {}
 

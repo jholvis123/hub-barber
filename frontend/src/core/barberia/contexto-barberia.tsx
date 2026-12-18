@@ -7,7 +7,7 @@ export function ProveedorBarberia({ barberia, children }: { barberia: BarberiaPu
   return <ContextoBarberia.Provider value={barberia}>{children}</ContextoBarberia.Provider>;
 }
 
-/** La barbería que se está mostrando. Solo se usa dentro de ProveedorBarberia. */
+/** La barbería que se está mostrando. */
 export function useBarberia(): BarberiaPublica {
   const barberia = useContext(ContextoBarberia);
   if (!barberia) throw new Error("useBarberia debe usarse dentro de ProveedorBarberia");

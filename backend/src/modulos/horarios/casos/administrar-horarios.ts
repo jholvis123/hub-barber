@@ -7,7 +7,7 @@ import { type FranjaSemanal, validarHorarioSemanal } from "../reglas/horario-sem
 import type { BloqueoCreadoDto, BloqueoDto, FranjaDto } from "../contratos/horario-admin.dto.js";
 import type { BloqueoLeido, RepositorioHorariosAdmin } from "../contratos/repositorio-horarios-admin.js";
 
-/** Horario semanal y bloqueos de cada barbero. La disponibilidad de la web se calcula con esto. */
+/** Horario semanal y bloqueos de cada barbero. */
 export class AdministrarHorarios {
   constructor(
     private readonly deps: { repositorio: RepositorioHorariosAdmin; auditoria: RegistroAuditoria; reloj: Reloj },

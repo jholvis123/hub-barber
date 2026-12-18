@@ -1,6 +1,6 @@
 import type { TokensTema } from "../contrato";
 
-/** Tema base: sobrio y neutro. Los demás temas heredan y cambian solo lo que necesitan. */
+/** Tema base: sobrio y neutro. */
 export const tokensBase: TokensTema = {
   fondo: "#f5f5f4",
   superficie: "#ffffff",

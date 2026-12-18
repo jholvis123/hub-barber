@@ -3,10 +3,7 @@ import type { Logger } from "pino";
 import { PgBoss } from "pg-boss";
 import type { ColaTareas, OpcionesTarea } from "../contratos/cola-tareas.js";
 
-/**
- * Cola sobre PostgreSQL (pg-boss): sin Redis ni servicios extra.
- * Guarda sus tablas en el esquema "cola", separado de las tablas de la app.
- */
+/** Cola sobre PostgreSQL (pg-boss): sin Redis ni servicios extra. */
 export class ColaPgBoss implements ColaTareas {
   private readonly colasListas = new Map<string, Promise<void>>();
 

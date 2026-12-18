@@ -1,7 +1,4 @@
-/**
- * Avisa al resto del sistema que pasó algo con una reserva (ej. enviar la tarjeta por WhatsApp).
- * La implementación nunca lanza: si avisar falla, la reserva ya está guardada y eso no se deshace.
- */
+/** Avisa al resto del sistema de cambios en una reserva. */
 export interface EventoReserva {
   barberiaId: string;
   reservaId: string;

@@ -18,7 +18,7 @@ export interface DatosBarbero {
   nombre: string;
   especialidad?: string | null;
   whatsapp?: string | null;
-  /** Servicios que hace. Si no se indica: todos los activos de la barbería. */
+  /** Servicios que hace. */
   servicioIds?: string[];
 }
 

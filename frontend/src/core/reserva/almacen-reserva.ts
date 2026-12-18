@@ -15,7 +15,7 @@ export interface DatosCliente {
 interface EstadoReserva {
   pasos: PasoFlujo[];
   indice: number;
-  /** 1 = avanzando, -1 = retrocediendo. Los temas lo usan para la dirección de la animación. */
+  /** 1 = avanzando, -1 = retrocediendo. */
   direccion: 1 | -1;
   barberoId: string | null;
   servicioId: string | null;
@@ -64,8 +64,7 @@ export const useAlmacenReserva = create<EstadoReserva & AccionesReserva>()((set)
   elegirBarbero: (barberoId, servicioPorDefecto) =>
     set((s) => ({
       barberoId,
-      // Si el barbero cambia, se conserva el servicio solo si lo eligió el cliente y el nuevo barbero lo ofrece
-      // (eso lo decide quien llama, pasando servicioPorDefecto).
+      // Al cambiar de barbero, conserva el servicio si lo ofrece.
       servicioId: servicioPorDefecto ?? (s.barberoId === barberoId ? s.servicioId : null),
       horario: null,
     })),

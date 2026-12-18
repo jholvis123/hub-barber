@@ -15,7 +15,7 @@ declare module "fastify" {
 }
 
 export const COOKIE_SESION = "sesion_admin";
-/** Cabecera que el panel manda siempre. Otro sitio no puede enviarla sin pasar por CORS: frena ataques CSRF. */
+/** Cabecera que el panel manda siempre. */
 export const CABECERA_PANEL = "x-panel";
 
 /** Rechaza la petición si no trae una sesión válida del panel. */

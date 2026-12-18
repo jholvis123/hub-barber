@@ -1,10 +1,7 @@
 import gsap from "gsap";
 import { useLayoutEffect, useRef, type DependencyList, type RefObject } from "react";
 
-/**
- * Crea una línea de tiempo GSAP limitada a un contenedor y la limpia al desmontar.
- * Los selectores dentro de `construir` solo buscan dentro del contenedor.
- */
+/** Crea una línea de tiempo GSAP limitada a un contenedor y la limpia al desmontar. */
 export function useLineaTiempo<T extends HTMLElement>(
   construir: (tl: gsap.core.Timeline, contenedor: T) => void,
   dependencias: DependencyList = [],

@@ -1,9 +1,6 @@
 import { ErrorConflicto } from "../../reglas/error-dominio.js";
 
-/**
- * Si dos peticiones a la vez chocan con un índice único (P2002), lo convierte en un ErrorConflicto
- * con un mensaje entendible. `mensajes` va por nombre de columna.
- */
+/** Convierte un choque de índice único (P2002) en ErrorConflicto. */
 export async function traducirUnicos<T>(mensajes: Record<string, string>, operacion: () => Promise<T>): Promise<T> {
   try {
     return await operacion();

@@ -1,10 +1,7 @@
 import type { DatosInvitacion, FirmadorEnlaces } from "../../../compartido/contratos/firmador-enlaces.js";
 import { ErrorNoAutorizado } from "../../../compartido/reglas/error-dominio.js";
 
-/**
- * Lee el enlace que el bot de WhatsApp envió al cliente. El teléfono que trae está verificado
- * (lo dio WhatsApp), así que reemplaza a cualquier teléfono escrito a mano en el formulario.
- */
+/** Lee el enlace que el bot de WhatsApp envió al cliente. */
 export class LeerInvitacion {
   constructor(private readonly firmador: FirmadorEnlaces) {}
 

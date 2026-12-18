@@ -4,10 +4,7 @@ import { obtenerInvitacion } from "../../api/barberias";
 import { useBarberia } from "../../barberia/contexto-barberia";
 import { useAlmacenReserva } from "../almacen-reserva";
 
-/**
- * Si el cliente llegó desde el enlace del bot (?t=...), lo valida y rellena su nombre y WhatsApp.
- * Debe usarse después de iniciar el flujo (iniciar limpia el estado).
- */
+/** Si el cliente llegó desde el enlace del bot (?t=...), lo valida y rellena su nombre y WhatsApp. */
 export function useInvitacion(token: string | null) {
   const { slug } = useBarberia();
   const listo = useAlmacenReserva((s) => s.pasos.length > 0);

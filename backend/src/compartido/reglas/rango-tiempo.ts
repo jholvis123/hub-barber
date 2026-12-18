@@ -2,7 +2,7 @@ import { ErrorValidacion } from "./error-dominio.js";
 
 const MS_POR_MINUTO = 60_000;
 
-/** Intervalo [inicio, fin) en el tiempo. El fin no se incluye: 10:00-10:30 y 10:30-11:00 no se solapan. */
+/** Intervalo [inicio, fin) en el tiempo. */
 export class RangoTiempo {
   private constructor(
     readonly inicio: Date,

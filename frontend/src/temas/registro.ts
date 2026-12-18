@@ -3,7 +3,7 @@ import type { Tema } from "./contrato";
 import { temaEditorial } from "./editorial";
 import { temaNocturno } from "./nocturno";
 
-/** Todos los temas disponibles. Un tema nuevo se agrega aquí con su id. */
+/** Todos los temas disponibles. */
 const temas: Record<string, Tema> = {
   [temaBase.id]: temaBase,
   [temaEditorial.id]: temaEditorial,

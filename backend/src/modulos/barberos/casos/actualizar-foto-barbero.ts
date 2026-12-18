@@ -14,11 +14,7 @@ export interface NuevaFotoBarbero {
   datos: Uint8Array;
 }
 
-/**
- * Optimiza la foto, la guarda en el almacén y anota su clave en el barbero.
- * Cada versión tiene un nombre nuevo (se puede cachear para siempre) y la anterior se borra.
- * Lo usa la semilla; el futuro panel de la barbería lo usará al subir fotos.
- */
+/** Optimiza la foto, la guarda en el almacén y anota su clave en el barbero. */
 export class ActualizarFotoBarbero {
   constructor(
     private readonly deps: {

@@ -19,7 +19,7 @@ export interface DependenciasRecordatorio {
   config: ConfigMensajeria;
 }
 
-/** Recordatorio antes de la cita. Se descarta si la reserva se canceló, se movió o ya pasó. */
+/** Recordatorio antes de la cita. */
 export class EnviarRecordatorio {
   constructor(private readonly d: DependenciasRecordatorio) {}
 

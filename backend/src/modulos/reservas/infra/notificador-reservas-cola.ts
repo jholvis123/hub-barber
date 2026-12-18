@@ -11,7 +11,7 @@ import {
 } from "../../../compartido/contratos/tareas-reserva.js";
 import type { EventoReserva, NotificadorReservas } from "../contratos/notificador-reservas.js";
 
-/** Publica los eventos de reservas como tareas en la cola. Un fallo se registra, no se propaga. */
+/** Publica los eventos de reservas como tareas en la cola. */
 export class NotificadorReservasCola implements NotificadorReservas {
   constructor(
     private readonly cola: ColaTareas,
@@ -20,7 +20,7 @@ export class NotificadorReservasCola implements NotificadorReservas {
 
   async reservaCreada(evento: EventoReserva): Promise<void> {
     const datos: DatosTareaReservaCreada = { barberiaId: evento.barberiaId, reservaId: evento.reservaId };
-    // Tareas separadas: si el aviso al cliente se reintenta, el equipo no recibe el suyo dos veces (y al revés).
+    // Tareas separadas para no duplicar avisos al reintentar.
     await this.encolar(TAREA_RESERVA_CREADA, datos, evento.reservaId, "No se pudo encolar el aviso de reserva creada");
     await this.avisarEquipo(evento, "creada");
   }

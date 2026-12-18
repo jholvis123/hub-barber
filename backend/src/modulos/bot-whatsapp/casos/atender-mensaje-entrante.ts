@@ -29,13 +29,7 @@ export interface DependenciasAtender {
   config: Pick<ConfigMensajeria, "urlFrontend">;
 }
 
-/**
- * El bot: responde cada mensaje que llega al WhatsApp de una barbería.
- * - "Confirmar" / "Cancelar" (botones de la tarjeta) -> cambia la reserva, solo si es del mismo teléfono.
- * - Cualquier otra cosa -> envía el enlace personal para reservar.
- *   Si escribe el barbero o el dueño, en cambio, se le confirma que recibe los avisos de citas.
- *   Ese mensaje además abre la ventana de 24 h en la que se le puede escribir sin plantilla.
- */
+/** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
 export class AtenderMensajeEntrante {
   constructor(private readonly d: DependenciasAtender) {}
 

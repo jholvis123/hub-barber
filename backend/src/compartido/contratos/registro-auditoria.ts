@@ -6,11 +6,11 @@ export interface EventoAuditoria {
   entidad: string;
   entidadId?: string | null;
   barberiaId?: string | null;
-  /** Lo que cambió. Nunca contraseñas ni tokens. */
+  /** Lo que cambió. */
   detalles?: Record<string, unknown>;
 }
 
-/** Bitácora de cambios del panel. Registrar nunca debe romper la operación principal. */
+/** Bitácora de cambios del panel. */
 export interface RegistroAuditoria {
   registrar(actor: Actor | null, evento: EventoAuditoria): Promise<void>;
 }

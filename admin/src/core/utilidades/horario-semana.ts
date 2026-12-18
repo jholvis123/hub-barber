@@ -24,7 +24,7 @@ export function aSemana(franjas: FranjaHorario[]): SemanaEditable {
   return semana;
 }
 
-/** Problema de cada franja (mismo índice), o null si está bien. Revisa formato, orden y cruces dentro del día. */
+/** Problema de cada franja (mismo índice), o null si está bien. */
 export function erroresDelDia(franjas: FranjaEditable[]): (string | null)[] {
   const minutos = franjas.map((f) => ({ inicio: horaAMinutos(f.inicio), fin: horaAMinutos(f.fin) }));
   return minutos.map((m, i) => {
@@ -40,7 +40,7 @@ export function semanaValida(semana: SemanaEditable): boolean {
   return Object.values(semana).every((dia) => erroresDelDia(dia).every((e) => e === null));
 }
 
-/** Semana editable -> franjas para la API. Solo llamar con una semana válida. */
+/** Semana editable -> franjas para la API. */
 export function aFranjas(semana: SemanaEditable): FranjaHorario[] {
   return Object.entries(semana).flatMap(([dia, franjas]) =>
     franjas.map((f) => ({ diaSemana: Number(dia), inicioMin: horaAMinutos(f.inicio)!, finMin: horaAMinutos(f.fin)! })),

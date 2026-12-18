@@ -1,7 +1,4 @@
-/**
- * Contrato entre módulos: el módulo de reservas publica estas tareas y el de mensajería las procesa.
- * Ninguno conoce al otro; ambos solo conocen este archivo.
- */
+/** Tareas que publica reservas y procesa el bot. */
 export const TAREA_RESERVA_CREADA = "reserva-creada";
 export const TAREA_RECORDATORIO_RESERVA = "reserva-recordatorio";
 export const TAREA_CANCELACION_BARBERIA = "reserva-cancelada-barberia";

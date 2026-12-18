@@ -8,7 +8,7 @@ import { ID_CAPA_SUPERIOR } from "../../motion/efectos/PantallaCompleta";
 import { TransicionPasos } from "../../motion/efectos/TransicionPasos";
 import { variablesCss, type Tema } from "../../temas/contrato";
 
-/** Monta el tema: aplica sus colores (más los de la marca), muestra la intro y luego los pasos animados. */
+/** Monta el tema: colores, intro y pasos. */
 export function EscenarioReserva({ tema, invitacion }: { tema: Tema; invitacion: string | null }) {
   const barberia = useBarberia();
   const iniciar = useAlmacenReserva((s) => s.iniciar);

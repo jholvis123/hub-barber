@@ -20,11 +20,7 @@ export function escucharPerdidaSesion(funcion: () => void) {
   alPerderSesion = funcion;
 }
 
-/**
- * Petición al panel (/api/admin...). Siempre:
- *  - con la cookie de sesión (credentials: "include"),
- *  - con la cabecera X-Panel que el backend exige para cambiar datos (protección CSRF).
- */
+/** Petición al panel (/api/admin...). */
 export async function pedirAdmin<T>(ruta: string, opciones: { metodo?: Metodo; cuerpo?: unknown; formulario?: FormData } = {}): Promise<T> {
   const esJson = opciones.cuerpo !== undefined;
   let respuesta: Response;

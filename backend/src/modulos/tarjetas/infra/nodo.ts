@@ -1,7 +1,4 @@
-/**
- * Árbol de elementos que entiende satori (mismo formato que React, sin necesitar React ni JSX).
- * h("div", { display: "flex" }, "hola", h("span", {...}, "mundo"))
- */
+/** Árbol de elementos para satori, sin React. */
 export type Estilo = Record<string, string | number>;
 
 export type Hijo = NodoTarjeta | string | null | false | undefined;
@@ -22,10 +19,7 @@ export function h(type: string, style: Estilo, ...hijos: Hijo[]): NodoTarjeta {
   };
 }
 
-/**
- * Lienzo de tamaño fijo con márgenes internos. En satori, el padding se suma al ancho fijado
- * (el contenido se correría y se cortaría), así que el padding va en un contenedor interno.
- */
+/** Lienzo de tamaño fijo con márgenes internos. */
 export function lienzo(ancho: number, alto: number, fondo: Estilo, interior: Estilo, ...hijos: Hijo[]): NodoTarjeta {
   return h(
     "div",

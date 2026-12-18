@@ -1,7 +1,7 @@
 import type { MensajeEntrante } from "../reglas/mensaje-entrante.js";
 import type { CuerpoWebhook, MensajeWebhook } from "./webhook.esquemas.js";
 
-/** Convierte el formato de Meta en mensajes del dominio. Un webhook puede traer varios. */
+/** Convierte el formato de Meta en mensajes del dominio. */
 export function mensajesDesdeWebhook(cuerpo: CuerpoWebhook): MensajeEntrante[] {
   const mensajes: MensajeEntrante[] = [];
   for (const entrada of cuerpo.entry) {

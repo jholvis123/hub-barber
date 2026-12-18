@@ -16,10 +16,7 @@ import type { EnviarRecordatorio } from "../casos/enviar-recordatorio.js";
 import type { NotificarReservaCreada } from "../casos/notificar-reserva-creada.js";
 import type { ResultadoAviso } from "../contratos/resultado-aviso.dto.js";
 
-/**
- * Puerta de entrada de las tareas en segundo plano (como las rutas lo son de HTTP).
- * Si un caso de uso lanza, la cola reintenta la tarea más tarde.
- */
+/** Puerta de entrada de las tareas en segundo plano (como las rutas lo son de HTTP). */
 export async function registrarTrabajadoresMensajeria(
   cola: ColaTareas,
   casos: {

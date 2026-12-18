@@ -12,7 +12,7 @@ export interface OpcionesServidor {
   verificarBaseDatos: () => Promise<boolean>;
 }
 
-/** Crea el servidor HTTP con lo común a todos los módulos. Las rutas de cada módulo se registran desde arranque/. */
+/** Crea el servidor HTTP con lo común a todos los módulos. */
 export async function crearServidor(opciones: OpcionesServidor): Promise<FastifyInstance> {
   const servidor = Fastify({ loggerInstance: opciones.logger, trustProxy: opciones.confiarProxy ?? false });
 

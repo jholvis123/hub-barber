@@ -2,10 +2,7 @@ import { idBoton } from "./interpretar-mensaje.js";
 import type { MensajeSaliente } from "./mensaje-saliente.js";
 import type { AvisoReserva } from "./aviso-reserva.js";
 
-/**
- * Todos los textos del bot en un solo lugar: cambiar el tono o traducir no toca la lógica.
- * Negritas con *asteriscos* (formato de WhatsApp).
- */
+/** Todos los textos del bot en un solo lugar: cambiar el tono o traducir no toca la lógica. */
 
 function saludo(nombre: string | null): string {
   return nombre ? `¡Hola ${primerNombre(nombre)}!` : "¡Hola!";
@@ -127,12 +124,12 @@ export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefono
   return { tipo: "texto", texto: lineas.join("\n") };
 }
 
-/** Parámetros de la plantilla del equipo: {{1}} qué pasó, {{2}} cliente, {{3}} servicio y barbero, {{4}} fecha y hora. */
+/** Parámetros de la plantilla del equipo. */
 export function parametrosPlantillaEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): string[] {
   return [TITULOS_EQUIPO[evento].titulo, clienteEquipo(a, telefonoCliente), `${a.servicio} con ${a.barbero}`, `${a.fechaTexto}, ${a.horaTexto}`];
 }
 
-/** Respuesta cuando escribe alguien del equipo: no se le ofrece reservar, se le confirma que recibe avisos. */
+/** Respuesta al equipo: confirma que recibe avisos. */
 export function bienvenidaEquipo(nombreBarberia: string): MensajeSaliente {
   return {
     tipo: "texto",

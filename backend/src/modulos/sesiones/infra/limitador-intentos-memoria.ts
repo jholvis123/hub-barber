@@ -7,10 +7,7 @@ interface Registro {
   hasta: number;
 }
 
-/**
- * En memoria: suficiente con un solo servidor. Si se usan varios, pasar a Postgres o Redis
- * implementando el mismo puerto.
- */
+/** En memoria: suficiente con un solo servidor. */
 export class LimitadorIntentosMemoria implements LimitadorIntentos {
   private readonly registros = new Map<string, Registro>();
 

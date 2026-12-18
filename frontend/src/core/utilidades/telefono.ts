@@ -4,10 +4,7 @@ export function formatearTelefono(e164: string): string {
   return m ? `+591 ${m[1]} ${m[2]}` : e164;
 }
 
-/**
- * Validación rápida en el navegador para dar feedback mientras el cliente escribe.
- * La validación definitiva la hace el backend.
- */
+/** Validación rápida en el navegador para dar feedback mientras el cliente escribe. */
 export function errorTelefono(texto: string): string | null {
   const limpio = texto.replace(/[\s\-().]/g, "");
   if (!limpio) return "Escribe tu número de WhatsApp";

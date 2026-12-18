@@ -4,10 +4,7 @@ import type { HasheadorContrasenas } from "../contratos/hasheador-contrasenas.js
 const derivar = (contrasena: string, sal: Buffer, largo: number, opciones: ScryptOptions) =>
   new Promise<Buffer>((ok, mal) => scrypt(contrasena.normalize("NFKC"), sal, largo, opciones, (e, clave) => (e ? mal(e) : ok(clave))));
 
-/**
- * scrypt (incluido en Node, sin dependencias nativas): lento a propósito y costoso en memoria,
- * para que probar millones de contraseñas sea impráctico. Formato: scrypt$N$r$p$sal$hash (base64).
- */
+/** Hash de contraseñas con scrypt. */
 export class HasheadorScrypt implements HasheadorContrasenas {
   constructor(private readonly parametros = { N: 2 ** 15, r: 8, p: 1 }) {}
 

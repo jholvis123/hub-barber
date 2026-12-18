@@ -1,7 +1,4 @@
-/**
- * Lo que el caso de uso necesita leer para calcular horarios.
- * La infraestructura lo implementa con Prisma; en las pruebas se usa una versión en memoria.
- */
+/** Lo que el caso de uso necesita leer para calcular horarios. */
 export interface ContextoDisponibilidad {
   zonaHoraria: string;
   /** Duración del servicio elegido. */
@@ -22,10 +19,7 @@ export interface TramoOcupado {
 }
 
 export interface FuenteDatosDisponibilidad {
-  /**
-   * Devuelve null si la barbería no existe, el barbero o el servicio no son de esa barbería,
-   * están inactivos, o el barbero no ofrece ese servicio.
-   */
+  /** Devuelve null si la combinación no es válida o está inactiva. */
   obtenerContexto(barberiaId: string, barberoId: string, servicioId: string): Promise<ContextoDisponibilidad | null>;
 
   /** Franjas laborales del barbero para un día de la semana (0 = domingo). */

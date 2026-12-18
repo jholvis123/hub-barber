@@ -9,7 +9,7 @@ export interface ConfigMensajeria {
     confirmacion: string | null;
     recordatorio: string | null;
     cancelacion: string | null;
-    /** Aviso al barbero y al dueño: {{1}} qué pasó, {{2}} cliente, {{3}} servicio y barbero, {{4}} fecha y hora. */
+    /** Plantilla del aviso al equipo. */
     equipo: string | null;
   };
 }

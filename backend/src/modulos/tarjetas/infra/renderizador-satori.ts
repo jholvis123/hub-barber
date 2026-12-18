@@ -5,7 +5,7 @@ import type { RenderizadorTarjetas } from "../contratos/renderizador-tarjetas.js
 import { obtenerPlantilla } from "./plantillas/registro.js";
 import { cargarFuentes } from "./fuentes.js";
 
-/** Dibuja la plantilla como SVG (satori) y la convierte en PNG (resvg). Sin navegador. */
+/** Dibuja la plantilla como SVG (satori) y la convierte en PNG (resvg). */
 export class RenderizadorSatori implements RenderizadorTarjetas {
   async renderizar(datos: DatosTarjetaDto): Promise<Uint8Array> {
     const plantilla = obtenerPlantilla(datos.temaId);

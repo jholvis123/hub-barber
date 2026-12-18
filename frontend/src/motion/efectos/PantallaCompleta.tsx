@@ -3,10 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMovimientoReducido } from "../hooks/use-movimiento-reducido";
 
-/**
- * Id del contenedor donde se pintan las pantallas completas. Debe estar dentro del tema (para heredar
- * sus colores) y fuera de las transiciones animadas (un transform rompe position: fixed).
- */
+/** Id del contenedor donde se pintan las pantallas completas. */
 export const ID_CAPA_SUPERIOR = "capa-superior";
 
 interface Props {
@@ -19,10 +16,7 @@ interface Props {
   alTerminar: () => void;
 }
 
-/**
- * Pantalla completa que se abre en círculo desde el centro, muestra un mensaje y se va.
- * Ej.: "¡VAMOS CON MATEO!" o "¡CITA AGENDADA!".
- */
+/** Pantalla completa que se abre en círculo desde el centro, muestra un mensaje y se va. */
 export function PantallaCompleta({ fondo, colorTexto, children, duracion = 1400, alTerminar }: Props) {
   const reducido = useMovimientoReducido();
 

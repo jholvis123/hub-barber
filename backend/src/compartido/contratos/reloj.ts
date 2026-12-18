@@ -1,4 +1,4 @@
-/** Fuente de la hora actual. Se inyecta para poder fijar la hora en las pruebas. */
+/** Fuente de la hora actual. */
 export interface Reloj {
   ahora(): Date;
 }

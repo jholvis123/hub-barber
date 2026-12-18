@@ -16,7 +16,7 @@ interface Dependencias {
   reloj: Reloj;
 }
 
-/** Equipo de una barbería. Los barberos no se borran: se desactivan (sus reservas pasadas los nombran). */
+/** Equipo de una barbería. */
 export class AdministrarBarberos {
   constructor(private readonly deps: Dependencias) {}
 

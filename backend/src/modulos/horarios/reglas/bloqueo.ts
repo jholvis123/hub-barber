@@ -2,7 +2,7 @@ import { ErrorValidacion } from "../../../compartido/reglas/error-dominio.js";
 
 const DURACION_MAXIMA_MS = 120 * 24 * 60 * 60 * 1000;
 
-/** Tiempo en que un barbero no atiende (vacaciones, trámite). Solo hacia adelante y de hasta 120 días. */
+/** Tiempo en que un barbero no atiende (vacaciones, trámite). */
 export function validarBloqueo(inicio: Date, fin: Date, ahora: Date, motivo: string | null | undefined) {
   if (Number.isNaN(inicio.getTime()) || Number.isNaN(fin.getTime())) throw new ErrorValidacion("Fechas inválidas");
   if (fin <= inicio) throw new ErrorValidacion("El bloqueo debe terminar después de empezar");

@@ -22,21 +22,13 @@ export interface ParametrosCalculoHorarios {
 
 export interface HorarioCandidato {
   horario: RangoTiempo;
-  /** Minutos desde medianoche, hora local. Sirve para mostrar "09:30" sin volver a convertir. */
+  /** Minutos desde medianoche, hora local. */
   minutoLocal: number;
   /** false = el horario existe pero ya está tomado (la web lo muestra tachado). */
   disponible: boolean;
 }
 
-/**
- * Calcula los horarios que se le muestran al cliente para un barbero en un día.
- *
- * - Recorre cada franja en pasos de `intervaloMin`; el servicio completo debe caber en la franja.
- * - Los horarios que empiezan antes de `ahora + anticipacionMinimaMin` no se devuelven.
- * - Los que chocan con algo ocupado se devuelven con `disponible: false`.
- *
- * Función pura: mismas entradas, mismo resultado. No accede a base de datos ni al reloj.
- */
+/** Calcula los horarios que se le muestran al cliente para un barbero en un día. */
 export function calcularHorarios(p: ParametrosCalculoHorarios): HorarioCandidato[] {
   if (!Number.isInteger(p.duracionMin) || p.duracionMin <= 0) {
     throw new ErrorValidacion(`Duración inválida: ${p.duracionMin}`);

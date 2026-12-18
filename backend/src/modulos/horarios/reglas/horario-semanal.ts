@@ -1,6 +1,6 @@
 import { ErrorValidacion } from "../../../compartido/reglas/error-dominio.js";
 
-/** Una franja de trabajo en hora local: lunes 09:00-13:00 = { diaSemana: 1, inicioMin: 540, finMin: 780 }. */
+/** Franja de trabajo en hora local (minutos desde las 00:00). */
 export interface FranjaSemanal {
   /** 0 = domingo ... 6 = sábado */
   diaSemana: number;
@@ -11,10 +11,7 @@ export interface FranjaSemanal {
 const PASO_MIN = 5;
 const MAX_FRANJAS_POR_DIA = 6;
 
-/**
- * Valida el horario completo de un barbero y lo devuelve ordenado.
- * Varias franjas por día permiten descansos (09:00-13:00 y 15:00-20:00), pero no pueden encimarse.
- */
+/** Valida el horario completo de un barbero y lo devuelve ordenado. */
 export function validarHorarioSemanal(franjas: readonly FranjaSemanal[]): FranjaSemanal[] {
   for (const f of franjas) {
     if (!Number.isInteger(f.diaSemana) || f.diaSemana < 0 || f.diaSemana > 6) throw new ErrorValidacion("Día de la semana inválido");

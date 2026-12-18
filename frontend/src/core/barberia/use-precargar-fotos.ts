@@ -1,10 +1,7 @@
 import { useEffect } from "react";
 import { useBarberia } from "./contexto-barberia";
 
-/**
- * Descarga en segundo plano las fotos de todos los barberos,
- * para que al pasar de uno a otro aparezcan al instante.
- */
+/** Precarga las fotos de los barberos. */
 export function usePrecargarFotos(tipo: "retrato" | "cuerpo" = "retrato") {
   const { barberos } = useBarberia();
   useEffect(() => {

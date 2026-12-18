@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-/**
- * Variables de entorno validadas al arrancar.
- * Si falta alguna obligatoria, el servidor no arranca y dice cuál.
- */
+/** Variables de entorno validadas al arrancar. */
 const esquemaEntorno = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -17,7 +14,7 @@ const esquemaEntorno = z
     URL_PANEL_ADMIN: z.url().default("http://localhost:5174"),
     /** true si hay un proxy delante (Nginx, Cloudflare): así se ve la IP real del cliente. */
     CONFIAR_PROXY: z.stringbool().default(false),
-    /** Prefijo público de fotos y archivos. Relativo si la web y la API comparten dominio. */
+    /** Prefijo público de fotos y archivos. */
     URL_ARCHIVOS: z.string().default("/archivos"),
     SECRETO_ENLACES: z.string().min(32, "SECRETO_ENLACES debe tener al menos 32 caracteres"),
 
@@ -35,10 +32,7 @@ const esquemaEntorno = z
     WHATSAPP_PLANTILLA_EQUIPO: z.string().optional().default(""),
     WHATSAPP_IDIOMA_PLANTILLAS: z.string().default("es"),
     RECORDATORIO_HORAS_ANTES: z.coerce.number().min(0).max(48).default(2),
-    /**
-     * Solo para un servidor de pruebas en internet sin cuenta de Meta todavía: permite
-     * NODE_ENV=production con WhatsApp simulado (los mensajes van al log, no a los clientes).
-     */
+    /** Permite producción con WhatsApp simulado (solo pruebas). */
     PERMITIR_WHATSAPP_SIMULADO: z.stringbool().default(false),
   })
   .superRefine((e, ctx) => {

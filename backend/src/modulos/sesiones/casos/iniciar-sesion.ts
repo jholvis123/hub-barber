@@ -20,7 +20,7 @@ export interface DatosInicioSesion {
 const MENSAJE_FALLO = "Correo o contraseña incorrectos";
 
 export class IniciarSesion {
-  /** Hash de una contraseña cualquiera: si el correo no existe se compara igual, y la respuesta tarda lo mismo. */
+  /** Hash de relleno: mismo tiempo si el correo no existe. */
   private hashSenuelo: Promise<string> | null = null;
 
   constructor(

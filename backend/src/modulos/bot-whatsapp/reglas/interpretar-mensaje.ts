@@ -15,11 +15,7 @@ export function idBoton(accion: AccionBoton, reservaId: string): string {
   return `${accion}:${reservaId}`;
 }
 
-/**
- * Botones de reserva -> confirmar o cancelar esa reserva.
- * Cualquier otro mensaje (hola, una foto, un audio) -> responder con el enlace para reservar:
- * el bot nunca deja a alguien sin respuesta.
- */
+/** Botones de reserva -> confirmar o cancelar esa reserva. */
 export function interpretarMensaje(mensaje: Pick<MensajeEntrante, "botonId">): Intencion {
   const coincidencia = mensaje.botonId?.match(PATRON_BOTON);
   if (coincidencia) {

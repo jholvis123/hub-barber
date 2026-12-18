@@ -1,7 +1,4 @@
-/**
- * Lecturas de barberías para la web pública. Es un "modelo de lectura":
- * devuelve datos planos listos para armar la respuesta, sin entidades de dominio.
- */
+/** Lecturas de barberías para la web pública. */
 export interface BarberoPublicoLeido {
   id: string;
   nombre: string;

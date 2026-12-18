@@ -31,7 +31,7 @@ export class WebhookControlador {
     return respuesta.type("text/plain").send(consulta.data["hub.challenge"]);
   };
 
-  /** Mensajes de clientes. Se responde 200 siempre que la firma sea válida, para que Meta no reintente. */
+  /** Mensajes de clientes. */
   recibir = async (peticion: FastifyRequest, respuesta: FastifyReply) => {
     const { verificarFirma } = this.opciones;
     if (verificarFirma) {

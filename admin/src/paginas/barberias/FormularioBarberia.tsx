@@ -37,7 +37,7 @@ export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
   };
 }
 
-/** Valores del formulario -> cuerpo para la API. Vacío = null (se borra). */
+/** Valores del formulario -> cuerpo para la API. */
 export function aDatos(v: ValoresBarberia): DatosBarberiaAdmin {
   const opcional = (t: string) => (t.trim() === "" ? null : t.trim());
   return {

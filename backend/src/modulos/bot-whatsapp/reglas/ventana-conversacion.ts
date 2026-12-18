@@ -1,7 +1,4 @@
-/**
- * Regla de WhatsApp: se puede escribir libremente a un cliente solo hasta 24 h después de su
- * último mensaje. Pasado eso, únicamente con plantillas aprobadas por Meta.
- */
+/** Ventana de 24 h de WhatsApp desde el último mensaje del cliente. */
 export const HORAS_VENTANA_WHATSAPP = 24;
 
 /** Margen para no quedar justo en el borde de la ventana mientras se arma y envía el mensaje. */

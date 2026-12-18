@@ -12,8 +12,7 @@ export class FuenteDatosDisponibilidadPrisma implements FuenteDatosDisponibilida
   constructor(private readonly db: BaseDatos) {}
 
   async obtenerContexto(barberiaId: string, barberoId: string, servicioId: string): Promise<ContextoDisponibilidad | null> {
-    // Una sola consulta comprueba todo: barbería activa, barbero y servicio activos y de esa barbería,
-    // y que el barbero ofrezca el servicio.
+    // Una sola consulta valida barbería, barbero y servicio.
     const fila = await this.db.barberoServicio.findFirst({
       where: {
         barberoId,

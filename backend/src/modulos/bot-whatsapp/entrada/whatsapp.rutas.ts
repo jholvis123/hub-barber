@@ -2,10 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { guardarCuerpoCrudo } from "./cuerpo-crudo.js";
 import type { WebhookControlador } from "./webhook.controlador.js";
 
-/**
- * Registrar dentro de su propio plugin (servidor.register): el lector de JSON que guarda los bytes
- * originales solo debe aplicarse a estas rutas.
- */
+/** Rutas del webhook (en su propio plugin, por el lector de cuerpo crudo). */
 export async function registrarRutasWhatsapp(servidor: FastifyInstance, controlador: WebhookControlador): Promise<void> {
   servidor.removeContentTypeParser("application/json");
   servidor.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 1024 * 1024 }, (peticion, cuerpo, listo) => {

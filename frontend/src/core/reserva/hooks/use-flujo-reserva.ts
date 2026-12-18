@@ -1,10 +1,7 @@
 import { useBarberia } from "../../barberia/contexto-barberia";
 import { useAlmacenReserva } from "../almacen-reserva";
 
-/**
- * Todo lo que un tema necesita para mostrar y mover el flujo de reserva.
- * Los temas usan este hook; nunca tocan la API ni el almacén directamente.
- */
+/** Todo lo que un tema necesita para mostrar y mover el flujo de reserva. */
 export function useFlujoReserva() {
   const barberia = useBarberia();
   const s = useAlmacenReserva();
@@ -44,7 +41,7 @@ export function useFlujoReserva() {
     elegirHorario: s.elegirHorario,
     actualizarCliente: s.actualizarCliente,
 
-    /** Elige barbero. Si la barbería no tiene paso de servicio, se asigna el primero que ofrece el barbero. */
+    /** Elige barbero. */
     elegirBarbero(barberoId: string) {
       const elegido = barberia.barberos.find((b) => b.id === barberoId);
       if (!elegido) return;

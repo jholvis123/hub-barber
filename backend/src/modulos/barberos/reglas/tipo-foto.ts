@@ -1,12 +1,8 @@
-/**
- * Cada barbero puede tener dos fotos, ambas con fondo transparente:
- *  - retrato: medio cuerpo, para tarjetas y avatares.
- *  - cuerpo:  cuerpo entero, para las vistas grandes de los temas.
- */
+/** Cada barbero puede tener dos fotos, ambas con fondo transparente. */
 export const TIPOS_FOTO = ["retrato", "cuerpo"] as const;
 export type TipoFoto = (typeof TIPOS_FOTO)[number];
 
-/** Tamaño máximo final (la foto se reduce sin recortar). Suficiente para pantallas retina de celular. */
+/** Tamaño máximo final (la foto se reduce sin recortar). */
 export const MEDIDAS_FOTO: Record<TipoFoto, { anchoMax: number; altoMax: number }> = {
   retrato: { anchoMax: 900, altoMax: 900 },
   cuerpo: { anchoMax: 800, altoMax: 1200 },

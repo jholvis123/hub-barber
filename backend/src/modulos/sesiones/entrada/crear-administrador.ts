@@ -1,9 +1,4 @@
-/**
- * Crea un administrador del panel (rol SUPERADMIN) desde la terminal.
- * La contraseña se escribe aquí y nunca pasa por el chat, el historial ni los logs.
- *
- *   pnpm admin:crear
- */
+/** Crea un administrador del panel (rol SUPERADMIN) desde la terminal. */
 import { pino } from "pino";
 import { RegistroAuditoriaPrisma } from "../../../compartido/infra/registro-auditoria-prisma.js";
 import { crearBaseDatos } from "../../../compartido/infra/base-datos/prisma.js";

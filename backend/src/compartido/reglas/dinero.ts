@@ -1,9 +1,6 @@
 import { ErrorValidacion } from "./error-dominio.js";
 
-/**
- * Monto de dinero guardado en centavos (entero) para evitar errores de redondeo.
- * Ej.: Bs 45,50 -> 4550 centavos.
- */
+/** Monto de dinero guardado en centavos (entero) para evitar errores de redondeo. */
 export class Dinero {
   private constructor(
     readonly centavos: number,
@@ -36,7 +33,7 @@ export class Dinero {
     return this.centavos === otro.centavos && this.moneda === otro.moneda;
   }
 
-  /** Texto para mostrar. Sin decimales si el monto es redondo: "Bs 45" / "Bs 45,50". */
+  /** Texto para mostrar. */
   formatear(locale = "es-BO"): string {
     const redondo = this.centavos % 100 === 0;
     return new Intl.NumberFormat(locale, {

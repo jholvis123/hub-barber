@@ -1,10 +1,7 @@
 import type { DatosTarjetaDto } from "../../contratos/datos-tarjeta.dto.js";
 import type { NodoTarjeta } from "../nodo.js";
 
-/**
- * Un diseño de tarjeta. Para crear uno nuevo: copiar una carpeta de plantillas/,
- * cambiar colores y disposición, y registrarlo en registro.ts con el mismo id que el tema de la web.
- */
+/** Un diseño de tarjeta. */
 export interface PlantillaTarjeta {
   id: string;
   ancho: number;

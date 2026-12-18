@@ -1,6 +1,6 @@
 /** Todo lo que se dibuja en la tarjeta, ya en texto. */
 export interface DatosTarjetaDto {
-  /** Diseño a usar: "nocturno", "editorial"... (si no existe, se usa "base"). */
+  /** Diseño a usar: "nocturno", "editorial"... */
   temaId: string;
   /** Color de marca de la barbería; reemplaza el acento del tema. */
   colorPrimario: string | null;

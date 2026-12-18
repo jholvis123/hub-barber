@@ -22,7 +22,7 @@ export class ErrorWhatsapp extends Error {
   }
 }
 
-/** WhatsApp Cloud API de Meta. Docs: developers.facebook.com/docs/whatsapp/cloud-api */
+/** WhatsApp Cloud API de Meta. */
 export class CanalWhatsappCloud implements CanalWhatsapp {
   private readonly base: string;
 

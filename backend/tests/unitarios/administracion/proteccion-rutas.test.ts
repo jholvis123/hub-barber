@@ -11,7 +11,7 @@ import {
   requerirSesion,
 } from "../../../src/modulos/sesiones/entrada/requerir-administrador.js";
 
-/** Servidor mínimo con los mismos ganchos que /api/admin. Tokens válidos: "super" y "dueno". */
+/** Servidor mínimo con los mismos ganchos que /api/admin. */
 async function servidor() {
   const validar = {
     ejecutar: async (token?: string) => {

@@ -23,12 +23,7 @@ export interface DependenciasNotificar {
   config: ConfigMensajeria;
 }
 
-/**
- * Tras crear una reserva: programa el recordatorio y envía la tarjeta con botones Confirmar / Cancelar.
- *
- * Anti-spam: solo se escribe a quien alguna vez escribió a la barbería. Así nadie puede usar la web
- * para que el sistema envíe mensajes a un número ajeno.
- */
+/** Programa el recordatorio y envía la tarjeta de la reserva. */
 export class NotificarReservaCreada {
   constructor(private readonly d: DependenciasNotificar) {}
 

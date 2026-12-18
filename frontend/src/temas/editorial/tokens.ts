@@ -1,6 +1,6 @@
 import type { TokensTema } from "../contrato";
 
-/** Editorial: crema, tipografía con serifa, bordes finos. Elegante y tranquilo. */
+/** Editorial: crema, tipografía con serifa, bordes finos. */
 export const tokensEditorial: Partial<TokensTema> = {
   fondo: "#f5efe6",
   superficie: "#fffdf9",

@@ -1,7 +1,4 @@
-/**
- * Cola de tareas en segundo plano (envíos de WhatsApp, recordatorios).
- * Si el manejador lanza un error, la tarea se reintenta más tarde.
- */
+/** Cola de tareas en segundo plano (envíos de WhatsApp, recordatorios). */
 export interface OpcionesTarea {
   /** No ejecutar antes de este instante (ej. recordatorio 2 h antes de la cita). */
   ejecutarEn?: Date;

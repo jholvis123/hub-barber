@@ -1,10 +1,6 @@
 import { ErrorValidacion } from "./error-dominio.js";
 
-/**
- * Conversión entre hora local de una barbería y el instante UTC.
- * Usa solo Intl (nativo de JavaScript), así el dominio no depende de librerías externas.
- * Funciona también con zonas que tienen horario de verano.
- */
+/** Conversión entre hora local de una barbería y el instante UTC. */
 
 const formateadores = new Map<string, Intl.DateTimeFormat>();
 

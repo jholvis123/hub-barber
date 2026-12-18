@@ -22,21 +22,11 @@ export type DatosNuevaReserva = Omit<PropiedadesReserva, "estado" | "confirmadaE
   notas?: string | null;
 };
 
-/**
- * Reserva de un cliente con un barbero.
- *
- * Ciclo de vida:
- *   PENDIENTE ──confirmar──► CONFIRMADA ──completar──► COMPLETADA
- *       │                        │  └──marcarNoAsistio──► NO_ASISTIO
- *       └────────cancelar────────┴──► CANCELADA
- *
- * Completar y no-asistió también valen desde PENDIENTE: muchos clientes no tocan "Confirmar"
- * y la barbería igual debe poder anotar si vinieron.
- */
+/** Reserva de un cliente con un barbero. */
 export class Reserva {
   private constructor(private props: PropiedadesReserva) {}
 
-  /** Crea una reserva nueva. No se puede reservar en el pasado. */
+  /** Crea una reserva nueva. */
   static crear(datos: DatosNuevaReserva, ahora: Date): Reserva {
     if (datos.horario.empiezaAntesDe(ahora)) {
       throw new ErrorReglaNegocio("No se puede reservar un horario que ya pasó");
@@ -79,7 +69,7 @@ export class Reserva {
     this.props.canceladaEn = ahora;
   }
 
-  /** Cambia el horario. El caso de uso debe comprobar antes que el nuevo horario esté libre. */
+  /** Cambia el horario. */
   reprogramar(nuevoHorario: RangoTiempo, ahora: Date): void {
     if (!this.ocupaAgenda) {
       throw new ErrorReglaNegocio(`No se puede mover una reserva ${this.props.estado.toLowerCase()}`);

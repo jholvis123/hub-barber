@@ -3,7 +3,7 @@ import { crearReserva } from "../../api/barberias";
 import { useBarberia } from "../../barberia/contexto-barberia";
 import { useAlmacenReserva } from "../almacen-reserva";
 
-/** Envía la reserva. Si el horario se ocupó mientras tanto, refresca la disponibilidad. */
+/** Envía la reserva. */
 export function useCrearReserva() {
   const { slug } = useBarberia();
   const clienteQuery = useQueryClient();

@@ -1,9 +1,6 @@
 import { createInterface } from "node:readline/promises";
 
-/**
- * Preguntas por terminal. La contraseña no se muestra mientras se escribe.
- * Si la entrada no es una terminal (ej. un archivo), lee línea por línea.
- */
+/** Preguntas por terminal. */
 export async function preguntar(texto: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
   try {

@@ -21,13 +21,7 @@ export interface DependenciasAvisoCancelacion {
   config: ConfigMensajeria;
 }
 
-/**
- * La barbería canceló una cita desde el panel: se le avisa al cliente con un enlace para elegir otra hora.
- *
- * Mismas reglas anti-spam que los demás avisos: solo a quien escribió alguna vez a la barbería.
- * Fuera de la ventana de 24 h de WhatsApp solo se puede escribir con plantilla; si no hay, no se envía
- * y el panel ya le recordó a la barbería avisarle a mano.
- */
+/** Avisa al cliente que la barbería canceló su cita. */
 export class AvisarCancelacionBarberia {
   constructor(private readonly d: DependenciasAvisoCancelacion) {}
 

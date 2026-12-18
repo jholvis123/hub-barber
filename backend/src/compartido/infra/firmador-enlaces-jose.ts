@@ -11,10 +11,7 @@ export interface DuracionesEnlaces {
   gestion: string;
 }
 
-/**
- * Enlaces cifrados y firmados (JWE "dir" + A256GCM): nadie puede leerlos ni alterarlos.
- * Cifrar importa porque la invitación lleva el teléfono del cliente y viaja en una URL.
- */
+/** Enlaces cifrados y firmados (JWE "dir" + A256GCM): nadie puede leerlos ni alterarlos. */
 export class FirmadorEnlacesJose implements FirmadorEnlaces {
   private readonly clave: Uint8Array;
 
