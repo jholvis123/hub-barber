@@ -17,6 +17,9 @@ import { FirmadorEnlacesJose } from "../compartido/infra/firmador-enlaces-jose.j
 import { AdministrarBarberias } from "../modulos/barberias/casos/administrar-barberias.js";
 import { RepositorioBarberiasAdminPrisma } from "../modulos/barberias/infra/repositorio-barberias-admin-prisma.js";
 import { BarberiaAdminControlador } from "../modulos/barberias/entrada/barberia-admin.controlador.js";
+import { FotoEntrada } from "../modulos/barberias/casos/foto-entrada.js";
+import { AvisarLlegada } from "../modulos/reservas/casos/avisar-llegada.js";
+import { RepositorioLlegadasPrisma } from "../modulos/reservas/infra/repositorio-llegadas-prisma.js";
 import { registrarRutasBarberiaAdmin, registrarRutasBarberiaPropia } from "../modulos/barberias/entrada/barberia-admin.rutas.js";
 import { ObtenerBarberiaPublica } from "../modulos/barberias/casos/obtener-barberia-publica.js";
 import { ResolverBarberia } from "../modulos/barberias/casos/resolver-barberia.js";
@@ -177,6 +180,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     cancelar: cancelarReserva,
     acceso: new AccesoReserva(firmador),
     leerInvitacion: new LeerInvitacion(firmador),
+    avisarLlegada: new AvisarLlegada(new RepositorioLlegadasPrisma(db), reloj),
   });
 
   // ── tarjetas ──
@@ -274,8 +278,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     new AdministrarDuenos({ administradores, sesiones, crear: new CrearAdministrador({ administradores, hasheador, auditoria }), auditoria }),
   );
   const fotosBarbero = new RepositorioFotosBarberoPrisma(db);
+  const repositorioBarberiasAdmin = new RepositorioBarberiasAdminPrisma(db);
   const barberiaAdminControlador = new BarberiaAdminControlador(
-    new AdministrarBarberias({ repositorio: new RepositorioBarberiasAdminPrisma(db), auditoria, reloj, urlFrontend: entorno.URL_FRONTEND }),
+    new AdministrarBarberias({ repositorio: repositorioBarberiasAdmin, auditoria, reloj, archivos, urlFrontend: entorno.URL_FRONTEND }),
+    new FotoEntrada({ repositorio: repositorioBarberiasAdmin, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
   );
   const servicioAdminControlador = new ServicioAdminControlador(
     new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos),

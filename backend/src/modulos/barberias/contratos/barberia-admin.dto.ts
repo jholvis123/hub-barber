@@ -1,12 +1,16 @@
 import type { EstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { EstiloServicios } from "../../servicios/reglas/media-servicio.js";
 import type { Marca, Tema } from "../reglas/configuracion-barberia.js";
+import type { Ubicacion } from "../reglas/ubicacion.js";
 
 export interface BarberiaAdminDto {
   id: string;
   slug: string;
   nombre: string;
   direccion: string | null;
+  /** Punto en el mapa para "Cómo llegar"; null si no se marcó. */
+  ubicacion: Ubicacion | null;
+  fotoEntradaUrl: string | null;
   zonaHoraria: string;
   moneda: string;
   temaId: string;
@@ -30,6 +34,7 @@ export interface DatosBarberia {
   slug: string;
   nombre: string;
   direccion?: string | null;
+  ubicacion?: Ubicacion | null;
   zonaHoraria?: string;
   temaId?: Tema | string;
   marca?: Marca;

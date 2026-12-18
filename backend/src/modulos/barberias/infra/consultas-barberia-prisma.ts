@@ -1,6 +1,7 @@
 import { aEstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import { leerMedia } from "../../servicios/infra/repositorio-media-servicio-prisma.js";
 import { aEstiloServicios } from "../../servicios/reglas/media-servicio.js";
+import { aUbicacion } from "../reglas/ubicacion.js";
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
 import type { BarberiaPublicaLeida, ConsultasBarberia } from "../contratos/consultas-barberia.js";
 
@@ -26,6 +27,8 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       slug: fila.slug,
       nombre: fila.nombre,
       direccion: fila.direccion,
+      ubicacion: aUbicacion(fila.latitud, fila.longitud),
+      fotoEntrada: fila.fotoEntrada,
       whatsappNumero: fila.whatsappNumero,
       zonaHoraria: fila.zonaHoraria,
       moneda: fila.moneda,

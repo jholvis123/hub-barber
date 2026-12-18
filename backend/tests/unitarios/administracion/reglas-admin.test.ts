@@ -98,13 +98,22 @@ describe("administrar barberías", () => {
         return id;
       },
       actualizar: async (id, c) => void filas.set(id, { ...filas.get(id)!, ...c }),
+      fotoEntrada: async (id) => (filas.has(id) ? null : undefined),
+      guardarFotoEntrada: async () => {},
     };
-    const leida = (f: FilaBarberia & { id: string }): BarberiaAdminLeida => ({ ...f, moneda: "BOB", creadoEn: new Date(0), totales });
+    const leida = ({ latitud, longitud, ...f }: FilaBarberia & { id: string }): BarberiaAdminLeida => ({
+      ...f,
+      ubicacion: latitud === null || longitud === null ? null : { lat: latitud, lng: longitud },
+      fotoEntrada: null,
+      moneda: "BOB",
+      creadoEn: new Date(0),
+      totales,
+    });
     return r;
   }
   const actor = { administradorId: "a1", ip: null };
   const nueva = (r: RepositorioBarberiasAdmin) =>
-    new AdministrarBarberias({ repositorio: r, auditoria: { registrar: async () => {} }, reloj: { ahora: () => new Date() }, urlFrontend: "https://reservas.bo/" });
+    new AdministrarBarberias({ repositorio: r, auditoria: { registrar: async () => {} }, reloj: { ahora: () => new Date() }, archivos: { guardar: async () => {}, eliminar: async () => {}, urlPublica: (c: string) => `/archivos/${c}` }, urlFrontend: "https://reservas.bo/" });
 
   it("nace inactiva, con valores por defecto y enlace público", async () => {
     const b = await nueva(repo()).crear(actor, { slug: "Central", nombre: "Barbería Central", whatsappNumero: "7123 4567" });

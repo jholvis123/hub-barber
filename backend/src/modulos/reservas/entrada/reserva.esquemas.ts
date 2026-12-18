@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { esquemaSlug } from "../../../compartido/http/comunes.esquemas.js";
+import { ESTADOS_LLEGADA } from "../reglas/llegada.js";
 
 export const esquemaParamsBarberia = z.object({ slug: esquemaSlug });
 
@@ -29,3 +30,5 @@ export const esquemaCuerpoNuevaReserva = z.object({
 });
 
 export const esquemaCuerpoGestion = z.object({ token: esquemaToken });
+
+export const esquemaCuerpoLlegada = esquemaCuerpoGestion.extend({ estado: z.enum(ESTADOS_LLEGADA) });

@@ -93,6 +93,7 @@ function aDto(f: CitaAgendaLeida, moneda: string): CitaAgendaDto {
     ...f,
     inicio: f.inicio.toISOString(),
     fin: f.fin.toISOString(),
+    llegadaEn: f.llegadaEn?.toISOString() ?? null,
     creadoEn: f.creadoEn.toISOString(),
     precioTexto: Dinero.deCentavos(f.precioCentavos, moneda).formatear(),
   };

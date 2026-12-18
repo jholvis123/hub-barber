@@ -1,5 +1,6 @@
 import type { EstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { EstiloServicios, MediaGuardada } from "../../servicios/reglas/media-servicio.js";
+import type { Ubicacion } from "../reglas/ubicacion.js";
 
 /** Lecturas de barberías para la web pública. */
 export interface BarberoPublicoLeido {
@@ -26,6 +27,9 @@ export interface BarberiaPublicaLeida {
   slug: string;
   nombre: string;
   direccion: string | null;
+  ubicacion: Ubicacion | null;
+  /** Clave en el almacén, no URL. */
+  fotoEntrada: string | null;
   /** Número público de WhatsApp (+591...), para volver al chat tras reservar. */
   whatsappNumero: string | null;
   zonaHoraria: string;

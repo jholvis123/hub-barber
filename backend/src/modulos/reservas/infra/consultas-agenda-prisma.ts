@@ -1,4 +1,5 @@
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
+import { aEstadoLlegada } from "../reglas/llegada.js";
 import type { CitaAgendaLeida, ConsultasAgenda, FiltroAgenda } from "../contratos/consultas-agenda.js";
 
 export class ConsultasAgendaPrisma implements ConsultasAgenda {
@@ -23,6 +24,8 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
       estado: r.estado,
       precioCentavos: r.precioCentavos,
       notas: r.notas,
+      llegada: aEstadoLlegada(r.llegada),
+      llegadaEn: r.llegadaEn,
       creadoEn: r.creadoEn,
       barbero: r.barbero,
       servicio: r.servicio,

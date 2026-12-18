@@ -1,6 +1,7 @@
 import type { EstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { MediaServicioDto } from "../../servicios/contratos/media-servicio.dto.js";
 import type { EstiloServicios } from "../../servicios/reglas/media-servicio.js";
+import type { Ubicacion } from "../reglas/ubicacion.js";
 
 export interface ServicioPublicoDto {
   id: string;
@@ -29,6 +30,10 @@ export interface BarberiaPublicaDto {
   slug: string;
   nombre: string;
   direccion: string | null;
+  /** Punto en el mapa para "Cómo llegar"; null si la barbería no lo marcó. */
+  ubicacion: Ubicacion | null;
+  /** Foto de la entrada, para reconocer el local al llegar. */
+  fotoEntradaUrl: string | null;
   whatsappNumero: string | null;
   zonaHoraria: string;
   moneda: string;
