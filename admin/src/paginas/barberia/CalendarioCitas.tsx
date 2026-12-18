@@ -81,7 +81,7 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
   return (
     <div ref={contenedor} role="region" aria-label={semana ? "Calendario semanal con horas" : "Calendario diario por barbero"}
       tabIndex={0} className="isolate max-h-[min(67dvh,52rem)] overflow-auto overscroll-x-contain rounded-2xl border border-linea bg-tarjeta">
-      <div className="grid w-full" style={{ gridTemplateColumns: columnasCSS }}>
+      <div className="grid w-full min-w-min" style={{ gridTemplateColumns: columnasCSS }}>
         <div aria-hidden="true" className="sticky top-0 left-0 z-30 grid min-h-15 place-items-center border-r border-b border-linea bg-papel text-xs font-semibold text-tinta-suave">Hora</div>
         {columnas.map(([clave, columna]) => (
           semana ? (
