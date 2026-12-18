@@ -3,6 +3,7 @@ import type { RegistroAuditoria } from "../../compartido/puertos/registro-audito
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { telefonoOpcional } from "../../../domain/compartido/telefono.js";
+import { type AlmacenArchivos, urlOpcional } from "../../compartido/puertos/almacen-archivos.js";
 import {
   pasosReserva,
   pideServicio,
@@ -14,11 +15,13 @@ import {
 } from "../../../domain/barberias/configuracion-barberia.js";
 import type { BarberiaAdminDto, CambiosBarberia, DatosBarberia } from "../dto/barberia-admin.dto.js";
 import type { BarberiaAdminLeida, FilaBarberia, RepositorioBarberiasAdmin } from "../puertos/repositorio-barberias-admin.js";
+import { validarUbicacion } from "../../../domain/barberias/ubicacion.js";
 
 interface Dependencias {
   repositorio: RepositorioBarberiasAdmin;
   auditoria: RegistroAuditoria;
   reloj: Reloj;
+  archivos: AlmacenArchivos;
   urlFrontend: string;
 }
 
@@ -42,6 +45,7 @@ export class AdministrarBarberias {
       slug: validarSlug(datos.slug),
       nombre: validarNombreBarberia(datos.nombre),
       direccion: textoOpcional(datos.direccion, 160),
+      ...columnasUbicacion(validarUbicacion(datos.ubicacion ?? null)),
       zonaHoraria: validarZonaHoraria(datos.zonaHoraria ?? "America/La_Paz"),
       temaId: validarTema(datos.temaId ?? "base"),
       marca: validarMarca(datos.marca ?? {}),
@@ -68,6 +72,7 @@ export class AdministrarBarberias {
     if (cambios.slug !== undefined) fila.slug = validarSlug(cambios.slug);
     if (cambios.nombre !== undefined) fila.nombre = validarNombreBarberia(cambios.nombre);
     if (cambios.direccion !== undefined) fila.direccion = textoOpcional(cambios.direccion, 160);
+    if (cambios.ubicacion !== undefined) Object.assign(fila, columnasUbicacion(validarUbicacion(cambios.ubicacion)));
     if (cambios.zonaHoraria !== undefined) fila.zonaHoraria = validarZonaHoraria(cambios.zonaHoraria);
     if (cambios.temaId !== undefined) fila.temaId = validarTema(cambios.temaId);
     if (cambios.marca !== undefined) fila.marca = validarMarca({ ...actual.marca, ...cambios.marca });
@@ -106,14 +111,19 @@ export class AdministrarBarberias {
   }
 
   private aDto(f: BarberiaAdminLeida): BarberiaAdminDto {
-    const { pasosReserva: pasos, creadoEn, ...resto } = f;
+    const { pasosReserva: pasos, creadoEn, fotoEntrada, ...resto } = f;
     return {
       ...resto,
+      fotoEntradaUrl: urlOpcional(this.deps.archivos, fotoEntrada),
       pedirServicio: pideServicio(pasos),
       creadoEn: creadoEn.toISOString(),
       urlReserva: `${this.deps.urlFrontend.replace(/\/+$/, "")}/${f.slug}`,
     };
   }
+}
+
+function columnasUbicacion(u: { lat: number; lng: number } | null) {
+  return { latitud: u?.lat ?? null, longitud: u?.lng ?? null };
 }
 
 function textoOpcional(valor: string | null | undefined, maximo: number): string | null {
