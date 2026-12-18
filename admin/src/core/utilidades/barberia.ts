@@ -5,6 +5,12 @@ export const TEMAS = [
   { id: "nocturno", nombre: "Nocturno", descripcion: "Oscuro y llamativo, fotos de cuerpo entero.", muestra: ["#0e0f13", "#f2f2f2", "#ff6a13"] },
 ] as const;
 
+/** Cómo ve el cliente la foto o el video de cada servicio. */
+export const ESTILOS_SERVICIOS = [
+  { id: "desplegable", nombre: "Desplegable", descripcion: "Al elegir un servicio se abre debajo con su foto o video." },
+  { id: "miniatura", nombre: "Miniatura y hoja", descripcion: "Cada servicio muestra una miniatura; al tocarla se ve en grande desde abajo." },
+] as const;
+
 export const ZONAS_HORARIAS = [{ id: "America/La_Paz", nombre: "Bolivia (La Paz, UTC−4)" }] as const;
 
 /** "Barbería El Señor" -> "barberia-el-senor" */

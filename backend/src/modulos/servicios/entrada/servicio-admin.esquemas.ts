@@ -12,3 +12,6 @@ export const esquemaNuevoServicio = z.object({
 });
 
 export const esquemaCambiosServicio = esquemaNuevoServicio.omit({ asignarATodos: true }).partial().extend({ activo: z.boolean().optional() });
+
+/** Segundo de inicio del video (?inicio=2.5). */
+export const esquemaConsultaMedia = z.object({ inicio: z.coerce.number().min(0).max(36000).optional() });

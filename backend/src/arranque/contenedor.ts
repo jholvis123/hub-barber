@@ -36,6 +36,10 @@ import { registrarRutasBarberoAdmin } from "../modulos/barberos/entrada/barbero-
 
 import { AdministrarServicios } from "../modulos/servicios/casos/administrar-servicios.js";
 import { RepositorioServiciosAdminPrisma } from "../modulos/servicios/infra/repositorio-servicios-admin-prisma.js";
+import { MediaServicio } from "../modulos/servicios/casos/media-servicio.js";
+import { ProcesadorVideoFfmpeg } from "../modulos/servicios/infra/procesador-video-ffmpeg.js";
+import { RepositorioMediaServicioPrisma } from "../modulos/servicios/infra/repositorio-media-servicio-prisma.js";
+import { BYTES_MAX_VIDEO_SERVICIO } from "../modulos/servicios/reglas/media-servicio.js";
 import { ServicioAdminControlador } from "../modulos/servicios/entrada/servicio-admin.controlador.js";
 import { registrarRutasServicioAdmin } from "../modulos/servicios/entrada/servicio-admin.rutas.js";
 
@@ -273,7 +277,17 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const barberiaAdminControlador = new BarberiaAdminControlador(
     new AdministrarBarberias({ repositorio: new RepositorioBarberiasAdminPrisma(db), auditoria, reloj, urlFrontend: entorno.URL_FRONTEND }),
   );
-  const servicioAdminControlador = new ServicioAdminControlador(new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria));
+  const servicioAdminControlador = new ServicioAdminControlador(
+    new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos),
+    new MediaServicio({
+      repositorio: new RepositorioMediaServicioPrisma(db),
+      optimizador: new OptimizadorImagenesSharp(),
+      video: new ProcesadorVideoFfmpeg(),
+      archivos,
+      ids,
+      auditoria,
+    }),
+  );
   const barberoAdminControlador = new BarberoAdminControlador({
     barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj }),
     actualizarFoto: new ActualizarFotoBarbero({ fotos: fotosBarbero, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
@@ -322,7 +336,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
             // SUPERADMIN o el dueño de esa barbería.
             await conSesion.register(async (barberia) => {
               barberia.addHook("onRequest", requerirBarberiaPropia);
-              await barberia.register(fastifyMultipart, { limits: { fileSize: BYTES_MAX_FOTO_ORIGINAL, files: 1, fields: 5 } });
+              await barberia.register(fastifyMultipart, { limits: { fileSize: Math.max(BYTES_MAX_FOTO_ORIGINAL, BYTES_MAX_VIDEO_SERVICIO), files: 1, fields: 5 } });
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);
               registrarRutasBarberoAdmin(barberia, barberoAdminControlador);

@@ -1,4 +1,5 @@
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
+import { leerMedia } from "./repositorio-media-servicio-prisma.js";
 import type { FilaServicio, RepositorioServiciosAdmin, ServicioAdminLeido } from "../contratos/repositorio-servicios-admin.js";
 
 const SELECCION = {
@@ -9,11 +10,21 @@ const SELECCION = {
   duracionMin: true,
   orden: true,
   activo: true,
+  mediaTipo: true,
+  mediaClave: true,
+  mediaPortada: true,
   _count: { select: { barberos: { where: { barbero: { activo: true } } } } },
 } as const;
 
-type Fila = { _count: { barberos: number } } & Omit<ServicioAdminLeido, "barberosActivos">;
-const aLeido = ({ _count, ...s }: Fila): ServicioAdminLeido => ({ ...s, barberosActivos: _count.barberos });
+type Fila = { _count: { barberos: number }; mediaTipo: string | null; mediaClave: string | null; mediaPortada: string | null } & Omit<
+  ServicioAdminLeido,
+  "barberosActivos" | "media"
+>;
+const aLeido = ({ _count, mediaTipo, mediaClave, mediaPortada, ...s }: Fila): ServicioAdminLeido => ({
+  ...s,
+  barberosActivos: _count.barberos,
+  media: leerMedia({ mediaTipo, mediaClave, mediaPortada }),
+});
 
 export class RepositorioServiciosAdminPrisma implements RepositorioServiciosAdmin {
   constructor(private readonly db: BaseDatos) {}

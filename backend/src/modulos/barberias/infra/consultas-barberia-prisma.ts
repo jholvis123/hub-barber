@@ -1,3 +1,5 @@
+import { leerMedia } from "../../servicios/infra/repositorio-media-servicio-prisma.js";
+import { aEstiloServicios } from "../../servicios/reglas/media-servicio.js";
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
 import type { BarberiaPublicaLeida, ConsultasBarberia } from "../contratos/consultas-barberia.js";
 
@@ -29,6 +31,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       temaId: fila.temaId,
       marca: esObjeto(fila.marca) ? fila.marca : {},
       pasosReserva: fila.pasosReserva,
+      estiloServicios: aEstiloServicios(fila.estiloServicios),
       barberos: fila.barberos.map((b) => ({
         id: b.id,
         nombre: b.nombre,
@@ -43,6 +46,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
         descripcion: s.descripcion,
         precioCentavos: s.precioCentavos,
         duracionMin: s.duracionMin,
+        media: leerMedia(s),
       })),
     };
   }

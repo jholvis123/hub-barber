@@ -1,6 +1,6 @@
-import type { BarberiaAdmin, DatosBarberiaAdmin } from "@bar/shared";
+import type { BarberiaAdmin, DatosBarberiaAdmin, EstiloServicios } from "@bar/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { sugerirSlug, TEMAS, ZONAS_HORARIAS } from "../../core/utilidades/barberia";
+import { ESTILOS_SERVICIOS, sugerirSlug, TEMAS, ZONAS_HORARIAS } from "../../core/utilidades/barberia";
 import { Campo, Selector } from "../../ui/componentes/Campo";
 import { Interruptor } from "../../ui/componentes/Interruptor";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
@@ -15,6 +15,7 @@ export interface ValoresBarberia {
   colorFondo: string;
   logoTexto: string;
   pedirServicio: boolean;
+  estiloServicios: EstiloServicios;
   whatsappNumero: string;
   whatsappDueno: string;
   whatsappPhoneNumberId: string;
@@ -31,6 +32,7 @@ export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
     colorFondo: b?.marca.colorFondo ?? "",
     logoTexto: b?.marca.logoTexto ?? "",
     pedirServicio: b?.pedirServicio ?? true,
+    estiloServicios: b?.estiloServicios ?? "desplegable",
     whatsappNumero: b?.whatsappNumero ?? "",
     whatsappDueno: b?.whatsappDueno ?? "",
     whatsappPhoneNumberId: b?.whatsappPhoneNumberId ?? "",
@@ -48,6 +50,7 @@ export function aDatos(v: ValoresBarberia): DatosBarberiaAdmin {
     temaId: v.temaId,
     marca: { colorPrimario: v.colorPrimario, colorFondo: v.colorFondo, logoTexto: v.logoTexto.trim() },
     pedirServicio: v.pedirServicio,
+    estiloServicios: v.estiloServicios,
     whatsappNumero: opcional(v.whatsappNumero),
     whatsappDueno: opcional(v.whatsappDueno),
     whatsappPhoneNumberId: opcional(v.whatsappPhoneNumberId),
@@ -145,6 +148,28 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
             ayuda="Hasta 12 letras"
           />
         </div>
+        <div className="mt-6">
+          <p className="text-sm font-semibold">Cómo se ven los servicios</p>
+          <p className="mb-3 text-xs text-tinta-tenue">Para los servicios con foto o video.</p>
+          <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Cómo se ven los servicios">
+            {ESTILOS_SERVICIOS.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                role="radio"
+                aria-checked={v.estiloServicios === e.id}
+                onClick={() => cambiar("estiloServicios", e.id)}
+                className={`flex min-w-0 gap-3 rounded-lg border p-3 text-left transition-colors ${v.estiloServicios === e.id ? "border-acento bg-acento-suave/50 ring-1 ring-acento" : "border-linea hover:border-tinta-tenue"}`}
+              >
+                <EsquemaEstilo estilo={e.id} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{e.nombre}</span>
+                  <span className="block text-xs text-tinta-tenue">{e.descripcion}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
       </Tarjeta>
 
       <Tarjeta titulo="Reservas y WhatsApp">
@@ -202,5 +227,34 @@ export function SelectorColor({ etiqueta, valor, alCambiar }: { etiqueta: string
         )}
       </div>
     </div>
+  );
+}
+
+/** Dibujo mínimo de cada estilo, para reconocerlo de un vistazo. */
+function EsquemaEstilo({ estilo }: { estilo: EstiloServicios }) {
+  const fila = "h-2.5 rounded-sm bg-linea";
+  return (
+    <span className="flex w-14 shrink-0 flex-col gap-1 rounded-md border border-linea bg-papel p-1.5" aria-hidden="true">
+      {estilo === "desplegable" ? (
+        <>
+          <span className={fila} />
+          <span className="rounded-sm border border-acento p-0.5">
+            <span className="block h-1.5 rounded-sm bg-linea" />
+            <span className="mt-0.5 block h-5 rounded-sm bg-acento/40" />
+          </span>
+          <span className={fila} />
+        </>
+      ) : (
+        <>
+          {[0, 1].map((i) => (
+            <span key={i} className="flex items-center gap-1">
+              <span className="size-3 rounded-sm bg-acento/40" />
+              <span className="h-1.5 flex-1 rounded-sm bg-linea" />
+            </span>
+          ))}
+          <span className="mt-0.5 h-4 rounded-t-md bg-acento/40" />
+        </>
+      )}
+    </span>
   );
 }

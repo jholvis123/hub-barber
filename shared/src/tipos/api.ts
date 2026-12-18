@@ -23,6 +23,17 @@ export interface BarberoPublico {
   servicioIds: string[];
 }
 
+/** Cómo ve el cliente la foto o el video de cada servicio. */
+export type EstiloServicios = "desplegable" | "miniatura";
+
+/** Foto o video corto (5 s, sin sonido) de un servicio. */
+export interface MediaServicio {
+  tipo: "foto" | "video";
+  url: string;
+  /** Solo video: primer cuadro. */
+  portadaUrl: string | null;
+}
+
 export interface ServicioPublico {
   id: string;
   nombre: string;
@@ -30,6 +41,7 @@ export interface ServicioPublico {
   precioCentavos: number;
   precioTexto: string;
   duracionMin: number;
+  media: MediaServicio | null;
 }
 
 export interface BarberiaPublica {
@@ -43,6 +55,7 @@ export interface BarberiaPublica {
   moneda: string;
   tema: { id: string; marca: MarcaBarberia };
   pasosReserva: string[];
+  estiloServicios: EstiloServicios;
   barberos: BarberoPublico[];
   servicios: ServicioPublico[];
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ESTILOS_SERVICIOS } from "../../servicios/reglas/media-servicio.js";
 import { textoBorrable } from "../../../compartido/http/admin.esquemas.js";
 
 const esquemaMarca = z.object({
@@ -15,6 +16,7 @@ export const esquemaNuevaBarberia = z.object({
   temaId: z.string().max(30).optional(),
   marca: esquemaMarca.optional(),
   pedirServicio: z.boolean().optional(),
+  estiloServicios: z.enum(ESTILOS_SERVICIOS).optional(),
   whatsappPhoneNumberId: textoBorrable(40),
   whatsappNumero: textoBorrable(25),
   whatsappDueno: textoBorrable(25),

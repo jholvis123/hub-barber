@@ -1,3 +1,5 @@
+import type { EstiloServicios, MediaGuardada } from "../../servicios/reglas/media-servicio.js";
+
 /** Lecturas de barberías para la web pública. */
 export interface BarberoPublicoLeido {
   id: string;
@@ -15,6 +17,7 @@ export interface ServicioPublicoLeido {
   descripcion: string | null;
   precioCentavos: number;
   duracionMin: number;
+  media: MediaGuardada | null;
 }
 
 export interface BarberiaPublicaLeida {
@@ -29,6 +32,7 @@ export interface BarberiaPublicaLeida {
   temaId: string;
   marca: Record<string, unknown>;
   pasosReserva: string[];
+  estiloServicios: EstiloServicios;
   /** Solo barberos activos, ordenados. */
   barberos: BarberoPublicoLeido[];
   /** Solo servicios activos, ordenados. */

@@ -1,3 +1,6 @@
+import type { MediaServicioDto } from "../../servicios/contratos/media-servicio.dto.js";
+import type { EstiloServicios } from "../../servicios/reglas/media-servicio.js";
+
 export interface ServicioPublicoDto {
   id: string;
   nombre: string;
@@ -6,6 +9,7 @@ export interface ServicioPublicoDto {
   /** Listo para mostrar: "Bs 45". */
   precioTexto: string;
   duracionMin: number;
+  media: MediaServicioDto | null;
 }
 
 export interface BarberoPublicoDto {
@@ -29,6 +33,8 @@ export interface BarberiaPublicaDto {
   moneda: string;
   tema: { id: string; marca: Record<string, unknown> };
   pasosReserva: string[];
+  /** Cómo se muestra la foto o el video de cada servicio. */
+  estiloServicios: EstiloServicios;
   barberos: BarberoPublicoDto[];
   servicios: ServicioPublicoDto[];
 }
