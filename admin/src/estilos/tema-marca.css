@@ -1,0 +1,31 @@
+/*
+ * Paneles del equipo de una barbería: oscuros, como su web de reservas, con su color de marca.
+ * El marco pone en <html> la clase y la variable --color-acento (ya ajustada para leerse sobre fondo oscuro)
+ * y --color-sobre-acento (texto blanco u oscuro, el que contraste mejor).
+ */
+.tema-marca {
+  color-scheme: dark;
+  --color-papel: #0b0c10;
+  --color-tarjeta: #15161b;
+  --color-tinta: #f4f1ee;
+  --color-tinta-suave: #c4beb8;
+  --color-tinta-tenue: #9a948e;
+  --color-linea: #2b2d36;
+  --color-lateral: #0b0c10;
+  --color-sobre-lateral: #f4f1ee;
+  --color-acento-suave: color-mix(in srgb, var(--color-acento) 18%, #15161b);
+  --color-acento-oscuro: color-mix(in srgb, var(--color-acento) 55%, #ffffff);
+  --color-nav-activo: color-mix(in srgb, var(--color-acento) 20%, #15161b);
+  --color-sobre-nav-activo: color-mix(in srgb, var(--color-acento) 55%, #ffffff);
+  --color-exito: #7de2a6;
+  --color-exito-suave: #123322;
+  --color-alerta: #ffd27a;
+  --color-alerta-suave: #3a2e12;
+  --color-peligro: #ff9c9c;
+  --color-peligro-suave: #3a1414;
+  --font-editorial: "Anton", Impact, sans-serif;
+  --peso-titulo: 400;
+  --peso-editorial: 400;
+  --caja-titulo: uppercase;
+  --espaciado-titulo: 0.01em;
+}

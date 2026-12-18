@@ -3,9 +3,9 @@ import type { ButtonHTMLAttributes } from "react";
 type Variante = "primario" | "secundario" | "fantasma" | "peligro";
 
 const variantes: Record<Variante, string> = {
-  primario: "bg-acento text-white hover:bg-acento-oscuro",
+  primario: "bg-acento text-sobre-acento hover:opacity-90",
   secundario: "border border-linea bg-tarjeta text-tinta hover:bg-papel",
-  fantasma: "text-tinta-suave hover:bg-black/5 hover:text-tinta",
+  fantasma: "text-tinta-suave hover:bg-tinta/10 hover:text-tinta",
   peligro: "border border-peligro/30 bg-tarjeta text-peligro hover:bg-peligro-suave",
 };
 

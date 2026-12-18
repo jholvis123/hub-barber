@@ -7,10 +7,19 @@ export function registrarRutasBarberiaAdmin(servidor: FastifyInstance, c: Barber
   servidor.post("/barberias", c.crear);
 }
 
-/** Ver y editar una barbería: SUPERADMIN o su dueño. */
-export function registrarRutasBarberiaPropia(servidor: FastifyInstance, c: BarberiaAdminControlador): void {
+/** Ver una barbería: SUPERADMIN o su equipo (dueño y cajero). */
+export function registrarRutaVerBarberia(servidor: FastifyInstance, c: BarberiaAdminControlador): void {
   servidor.get("/barberias/:barberiaId", c.obtener);
+}
+
+/** Editar una barbería: SUPERADMIN o su dueño. */
+export function registrarRutasBarberiaPropia(servidor: FastifyInstance, c: BarberiaAdminControlador): void {
   servidor.patch("/barberias/:barberiaId", c.actualizar);
   servidor.put("/barberias/:barberiaId/foto-entrada", c.subirFotoEntrada);
   servidor.delete("/barberias/:barberiaId/foto-entrada", c.quitarFotoEntrada);
+}
+
+/** La barbería de quien tiene sesión, con lo justo para pintar su panel (cualquier rol del equipo). */
+export function registrarRutaMiBarberia(servidor: FastifyInstance, c: BarberiaAdminControlador): void {
+  servidor.get("/mi-barberia", c.miBarberia);
 }

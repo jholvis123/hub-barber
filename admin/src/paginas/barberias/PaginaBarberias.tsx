@@ -19,7 +19,7 @@ export function PaginaBarberias() {
         titulo="Barberías"
         subtitulo="Gestiona los locales, sus equipos y el estado de sus reservas."
         acciones={
-          <Link to="/barberias/nueva" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-acento px-4 text-sm font-semibold text-white hover:bg-acento-oscuro">
+          <Link to="/barberias/nueva" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-acento px-4 text-sm font-semibold text-sobre-acento hover:opacity-90">
             <span aria-hidden="true">+</span> Nueva barbería
           </Link>
         }

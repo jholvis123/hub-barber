@@ -1,9 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import type { BarberoAdminControlador } from "./barbero-admin.controlador.js";
 
-export function registrarRutasBarberoAdmin(servidor: FastifyInstance, c: BarberoAdminControlador): void {
-  const base = "/barberias/:barberiaId/barberos";
+const base = "/barberias/:barberiaId/barberos";
+
+/** La lista del equipo: también la usa el cajero para filtrar la agenda. */
+export function registrarRutaListarBarberos(servidor: FastifyInstance, c: BarberoAdminControlador): void {
   servidor.get(base, c.listar);
+}
+
+/** Alta y edición de barberos: SUPERADMIN o el dueño. */
+export function registrarRutasBarberoAdmin(servidor: FastifyInstance, c: BarberoAdminControlador): void {
   servidor.post(base, c.crear);
   servidor.put(`${base}/orden`, c.ordenar);
   servidor.get(`${base}/:barberoId`, c.obtener);

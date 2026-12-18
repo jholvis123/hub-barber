@@ -1,7 +1,7 @@
 import type {} from "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
-import { actorDe, esDueno } from "../sesiones/requerir-administrador.js";
+import { actorDe, esDueno, sesionDe } from "../sesiones/requerir-administrador.js";
 import type { AdministrarBarberias } from "../../../application/barberias/casos/administrar-barberias.js";
 import { ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import type { FotoEntrada } from "../../../application/barberias/casos/foto-entrada.js";
@@ -18,6 +18,16 @@ export class BarberiaAdminControlador {
   obtener = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     return r.send(await this.casos.obtener(barberiaId));
+  };
+
+  /** Solo nombre, marca y estado: el barbero no ve los datos administrativos. */
+  miBarberia = async (p: FastifyRequest, r: FastifyReply) => {
+    const { barberiaId } = sesionDe(p).administrador;
+    if (!barberiaId) return r.send({ barberia: null });
+    const b = await this.casos.obtener(barberiaId);
+    return r.header("Cache-Control", "no-store").send({
+      barberia: { id: b.id, nombre: b.nombre, temaId: b.temaId, colorPrimario: b.marca.colorPrimario ?? null, activa: b.activa, urlReserva: b.urlReserva },
+    });
   };
 
   crear = async (p: FastifyRequest, r: FastifyReply) => {

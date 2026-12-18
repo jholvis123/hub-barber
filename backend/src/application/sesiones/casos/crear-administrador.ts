@@ -32,7 +32,8 @@ export class CrearAdministrador {
     const correo = normalizarCorreo(datos.correo);
     const nombre = datos.nombre.trim();
     if (nombre.length < 2 || nombre.length > 80) throw new ErrorValidacion("El nombre debe tener entre 2 y 80 caracteres");
-    if (datos.rol === "DUENO" && !datos.barberiaId) throw new ErrorValidacion("Un dueño debe tener una barbería");
+    const conBarberia = datos.rol === "DUENO" || datos.rol === "CAJERO";
+    if (conBarberia && !datos.barberiaId) throw new ErrorValidacion("La cuenta debe pertenecer a una barbería");
     if (datos.rol === "BARBERO" && !datos.barberoId) throw new ErrorValidacion("La cuenta debe estar vinculada a un barbero");
     validarContrasenaNueva(datos.contrasena, correo);
     if (await administradores.buscarPorCorreo(correo)) throw new ErrorConflicto("Ya existe una cuenta con ese correo");
@@ -41,7 +42,7 @@ export class CrearAdministrador {
       correo,
       nombre,
       rol: datos.rol,
-      barberiaId: datos.rol === "DUENO" ? (datos.barberiaId ?? null) : null,
+      barberiaId: conBarberia ? (datos.barberiaId ?? null) : null,
       ...(datos.rol === "BARBERO" ? { barberoId: datos.barberoId } : {}),
       hashContrasena: await hasheador.hashear(datos.contrasena),
     });

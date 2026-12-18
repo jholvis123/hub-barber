@@ -22,16 +22,16 @@ export function PaginaEntrar() {
 
   return (
     <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-papel lg:grid-cols-[minmax(22rem,0.9fr)_minmax(26rem,1.1fr)] lg:grid-rows-1">
-      <div className="flex flex-col justify-between gap-6 bg-lateral px-6 py-6 text-white sm:px-10 lg:min-h-dvh lg:px-14 lg:py-12">
+      <div className="flex flex-col justify-between gap-6 bg-lateral px-6 py-6 text-sobre-lateral sm:px-10 lg:min-h-dvh lg:px-14 lg:py-12">
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-xl bg-acento-suave text-acento-oscuro"><IconoPanel nombre="servicios" /></span>
           <span className="text-sm font-semibold tracking-wide">Barberías · Panel de gestión</span>
         </div>
         <div className="hidden max-w-md lg:block">
           <p className="font-editorial text-6xl leading-[0.98] text-balance xl:text-7xl">Tu barbería, en orden.</p>
-          <p className="mt-5 max-w-xs text-base leading-relaxed text-white/75">Una agenda para trabajar el día, atender a tus clientes y organizar a tu equipo.</p>
+          <p className="mt-5 max-w-xs text-base leading-relaxed text-sobre-lateral/75">Una agenda para trabajar el día, atender a tus clientes y organizar a tu equipo.</p>
         </div>
-        <div className="hidden border-t border-white/20 pt-4 text-xs text-white/75 lg:block">Acceso para administradores, dueños y barberos</div>
+        <div className="hidden border-t border-linea pt-4 text-xs text-sobre-lateral/75 lg:block">Acceso para administradores, dueños, cajeros y barberos</div>
       </div>
       <div className="grid items-center px-5 py-9 sm:px-10">
         <form method="post" onSubmit={enviar} className="mx-auto w-full max-w-md rounded-2xl border border-linea bg-tarjeta p-6 sm:p-9">

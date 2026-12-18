@@ -10,7 +10,7 @@ import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 
-const etiquetaRol = { SUPERADMIN: "Superadministrador", DUENO: "Dueño", BARBERO: "Barbero" };
+const etiquetaRol = { SUPERADMIN: "Superadministrador", DUENO: "Dueño", BARBERO: "Barbero", CAJERO: "Cajero" };
 
 export function PaginaCuenta() {
   const { data: admin } = useSesion();
