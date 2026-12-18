@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router";
 import { useEntrar, useSesion } from "../../core/consultas/use-sesion";
 import { Boton } from "../../ui/componentes/Boton";
 import { Campo } from "../../ui/componentes/Campo";
+import { IconoPanel } from "../../app/EstructuraPanel";
 
 export function PaginaEntrar() {
   const sesion = useSesion();
@@ -20,30 +21,44 @@ export function PaginaEntrar() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-lateral px-4">
-      <form onSubmit={enviar} className="w-full max-w-sm rounded-2xl bg-tarjeta p-8 shadow-2xl">
-        <p className="text-[11px] font-semibold tracking-[0.2em] text-tinta-tenue uppercase">Panel</p>
-        <h1 className="mb-6 text-2xl font-semibold tracking-tight">Entra a tu panel</h1>
-        <div className="flex flex-col gap-4">
-          <Campo etiqueta="Correo" type="email" autoComplete="username" required autoFocus value={correo} onChange={(e) => setCorreo(e.target.value)} />
-          <Campo
-            etiqueta="Contraseña"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={contrasena}
-            onChange={(e) => setContrasena(e.target.value)}
-          />
-          {entrar.error && (
-            <p className="rounded-lg bg-peligro-suave px-3 py-2 text-sm text-peligro" role="alert">
-              {entrar.error.message}
-            </p>
-          )}
-          <Boton type="submit" cargando={entrar.isPending} className="mt-2 w-full">
-            Entrar
-          </Boton>
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-papel lg:grid-cols-[minmax(22rem,0.9fr)_minmax(26rem,1.1fr)] lg:grid-rows-1">
+      <div className="flex flex-col justify-between gap-6 bg-lateral px-6 py-6 text-white sm:px-10 lg:min-h-dvh lg:px-14 lg:py-12">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 place-items-center rounded-xl bg-acento-suave text-acento-oscuro"><IconoPanel nombre="servicios" /></span>
+          <span className="text-sm font-semibold tracking-wide">Barberías · Panel de gestión</span>
         </div>
-      </form>
-    </div>
+        <div className="hidden max-w-md lg:block">
+          <p className="font-editorial text-6xl leading-[0.98] text-balance xl:text-7xl">Tu barbería, en orden.</p>
+          <p className="mt-5 max-w-xs text-base leading-relaxed text-white/75">Una agenda para trabajar el día, atender a tus clientes y organizar a tu equipo.</p>
+        </div>
+        <div className="hidden border-t border-white/20 pt-4 text-xs text-white/75 lg:block">Acceso para administradores, dueños y barberos</div>
+      </div>
+      <div className="grid items-center px-5 py-9 sm:px-10">
+        <form method="post" onSubmit={enviar} className="mx-auto w-full max-w-md rounded-2xl border border-linea bg-tarjeta p-6 sm:p-9">
+          <h1 className="panel-titulo">Entra a tu panel</h1>
+          <p className="mt-2 mb-7 text-sm text-tinta-suave">Usa el correo y la contraseña de tu cuenta.</p>
+          <div className="flex flex-col gap-4">
+            <Campo etiqueta="Correo" name="correo" type="email" autoComplete="username" required value={correo} onChange={(e) => setCorreo(e.target.value)} />
+            <Campo
+              etiqueta="Contraseña"
+              name="contrasena"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={contrasena}
+              onChange={(e) => setContrasena(e.target.value)}
+            />
+            {entrar.error && (
+              <p className="rounded-lg bg-peligro-suave px-3 py-2 text-sm text-peligro" role="alert">
+                {entrar.error.message}
+              </p>
+            )}
+            <Boton type="submit" cargando={entrar.isPending} className="mt-2 min-h-12 w-full">
+              Entrar
+            </Boton>
+          </div>
+        </form>
+      </div>
+    </main>
   );
 }

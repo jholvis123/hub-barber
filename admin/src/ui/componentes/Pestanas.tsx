@@ -9,7 +9,7 @@ export interface Pestana {
 /** Pestañas que son rutas: se pueden compartir y el botón atrás funciona. */
 export function Pestanas({ pestanas }: { pestanas: Pestana[] }) {
   return (
-    <nav className="flex gap-1 border-b border-linea" aria-label="Secciones">
+    <nav className="flex flex-wrap gap-1 border-b border-linea" aria-label="Secciones de la barbería">
       {pestanas.map((p) => (
         <NavLink
           key={p.a}
@@ -17,7 +17,7 @@ export function Pestanas({ pestanas }: { pestanas: Pestana[] }) {
           end={p.fin}
           className={({ isActive }) =>
             `-mb-px border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
-              isActive ? "border-acento text-tinta" : "border-transparent text-tinta-suave hover:text-tinta"
+              isActive ? "border-acento bg-acento-suave/45 font-semibold text-acento-oscuro" : "border-transparent text-tinta-suave hover:text-tinta"
             }`
           }
         >

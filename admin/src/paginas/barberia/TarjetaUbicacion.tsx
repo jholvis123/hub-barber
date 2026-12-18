@@ -12,10 +12,22 @@ const mismoPunto = (a: Ubicacion | null, b: Ubicacion | null) =>
 
 /** Punto exacto en el mapa y foto de la entrada: el cliente los ve en "Cómo llegar". */
 export function TarjetaUbicacion({ barberia: b }: { barberia: BarberiaAdmin }) {
+  const [editandoMapa, setEditandoMapa] = useState(false);
   return (
     <Tarjeta titulo="Ubicación" descripcion="Tus clientes verán la ruta hasta tu puerta en la página de reserva.">
       <div className="flex flex-col gap-6">
-        {mapasDisponibles ? <SelectorPunto barberia={b} /> : <p className="text-sm text-tinta-tenue">El mapa no está configurado en este panel.</p>}
+        {!mapasDisponibles ? (
+          <p className="text-sm text-tinta-tenue">El mapa no está configurado en este panel.</p>
+        ) : editandoMapa ? (
+          <SelectorPunto barberia={b} />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-papel p-4">
+            <p className="text-sm text-tinta-suave">{b.ubicacion ? "Ubicación guardada" : "Sin ubicación en el mapa"}</p>
+            <Boton variante="secundario" onClick={() => setEditandoMapa(true)}>
+              {b.ubicacion ? "Editar ubicación en el mapa" : "Ubicar en el mapa"}
+            </Boton>
+          </div>
+        )}
         <FotoEntrada barberia={b} />
       </div>
     </Tarjeta>
@@ -25,6 +37,7 @@ export function TarjetaUbicacion({ barberia: b }: { barberia: BarberiaAdmin }) {
 function SelectorPunto({ barberia: b }: { barberia: BarberiaAdmin }) {
   const actualizar = useActualizarBarberia(b.id);
   const nodo = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
   const [mapa, setMapa] = useState<google.maps.Map | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [punto, setPunto] = useState<Ubicacion | null>(b.ubicacion);
@@ -33,6 +46,7 @@ function SelectorPunto({ barberia: b }: { barberia: BarberiaAdmin }) {
   const [moviendo, setMoviendo] = useState(false);
 
   useEffect(() => {
+    titulo.current?.focus();
     let vivo = true;
     cargarGoogleMaps().then(
       () => {
@@ -96,6 +110,7 @@ function SelectorPunto({ barberia: b }: { barberia: BarberiaAdmin }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <h3 ref={titulo} tabIndex={-1} className="text-sm font-semibold">Ubicación en el mapa</h3>
       <form onSubmit={buscar} className="flex gap-2">
         <input
           value={busqueda}
@@ -110,6 +125,7 @@ function SelectorPunto({ barberia: b }: { barberia: BarberiaAdmin }) {
       </form>
       <div className="relative h-72 overflow-hidden rounded-lg border border-linea bg-papel sm:h-80">
         <div ref={nodo} className="absolute inset-0" />
+        {!mapa && !error && <p role="status" className="absolute inset-0 grid place-items-center text-sm text-tinta-suave">Cargando mapa…</p>}
         {error && <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-tinta-tenue">{error}</p>}
         {mapa && (
           // El pin queda fijo en el centro: se mueve el mapa debajo, como en las apps de transporte.
@@ -156,7 +172,8 @@ function FotoEntrada({ barberia: b }: { barberia: BarberiaAdmin }) {
     <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
       <div className="relative aspect-[4/3] w-full max-w-60 shrink-0 self-start sm:w-36 overflow-hidden rounded-lg border border-linea bg-papel">
         {b.fotoEntradaUrl ? (
-          <img src={b.fotoEntradaUrl} alt="Entrada de la barbería" className="absolute inset-0 size-full object-cover" />
+          <img src={b.fotoEntradaUrl} alt="Entrada de la barbería" loading="lazy" decoding="async"
+            className="absolute inset-0 size-full object-cover" />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center px-2 text-center text-xs text-tinta-tenue">Sin foto</span>
         )}

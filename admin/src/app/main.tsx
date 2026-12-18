@@ -1,4 +1,3 @@
-import "@fontsource-variable/inter";
 import "../estilos/global.css";
 
 import { StrictMode } from "react";

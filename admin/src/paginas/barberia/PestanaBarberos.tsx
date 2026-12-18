@@ -10,6 +10,7 @@ import { Boton } from "../../ui/componentes/Boton";
 import { BotonesOrden } from "../../ui/componentes/BotonesOrden";
 import { Campo } from "../../ui/componentes/Campo";
 import { Dialogo } from "../../ui/componentes/Dialogo";
+import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Foto } from "../../ui/componentes/Foto";
 import { Insignia } from "../../ui/componentes/Insignia";
@@ -26,22 +27,24 @@ export function PestanaBarberos() {
   if (!data) return error ? <ErrorCarga error={error} alReintentar={() => void refetch()} /> : <Cargando />;
 
   const nuevo = (
-    <Boton onClick={() => setCreando(true)} pequeno={data.length > 0} className="shrink-0 whitespace-nowrap">
+    <Boton onClick={() => setCreando(true)} className="min-h-11 shrink-0 whitespace-nowrap">
       Agregar barbero
     </Boton>
   );
 
   return (
     <>
+      <Encabezado nivel={raiz === "/mi" ? "h1" : "h2"} titulo="Equipo"
+        subtitulo="Organiza a tus barberos y gestiona su acceso al panel." acciones={nuevo} />
       {data.length === 0 ? (
-        <Vacio titulo="Sin barberos" accion={nuevo}>
+        <Vacio titulo="Sin barberos">
           Agrega un barbero y asígnale una cuenta para que pueda consultar sus citas.
         </Vacio>
       ) : (
         <div className="overflow-hidden rounded-xl border border-linea bg-tarjeta">
           <div className="flex items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
-            <p className="text-xs text-tinta-suave">Crea nuevos accesos al agregar barberos. Gestiona los existentes desde su ficha.</p>
-            {nuevo}
+            <p className="text-sm font-semibold">{data.length} {data.length === 1 ? "barbero" : "barberos"}</p>
+            <p className="text-xs text-tinta-suave">Abre una ficha para gestionar el acceso.</p>
           </div>
           <ul>
             {data.map((barbero, i) => (
@@ -52,7 +55,7 @@ export function PestanaBarberos() {
                   deshabilitado={ordenar.isPending}
                   alMover={(paso) => ordenar.mutate(moverEnLista(data, i, paso).map((x) => x.id), { onError: avisarError })}
                 />
-                <Foto url={barbero.fotoUrl} nombre={barbero.nombre} tamano={44} />
+                <Foto url={barbero.fotoUrl} nombre={barbero.nombre} tamano={44} diferida={i >= 4} />
                 <Link to={`${raiz}/barberos/${barbero.id}`} className="min-w-0 flex-1 hover:text-acento">
                   <span className="block font-semibold">{barbero.nombre}</span>
                   <span className="block truncate text-xs text-tinta-tenue">{barbero.especialidad ?? "Sin especialidad"}</span>

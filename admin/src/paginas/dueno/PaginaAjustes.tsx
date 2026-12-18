@@ -6,6 +6,7 @@ import { useSalir, useSesion } from "../../core/consultas/use-sesion";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { Campo } from "../../ui/componentes/Campo";
+import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Interruptor } from "../../ui/componentes/Interruptor";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { useBarberiaActual } from "../barberia/MarcoBarberia";
@@ -22,7 +23,7 @@ export function PaginaAjustes() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold tracking-tight">Ajustes</h1>
+      <Encabezado titulo="Ajustes" subtitulo="Edita los datos de tu barbería, el enlace de reservas y tu cuenta." />
       <EnlaceReserva url={b.urlReserva} nombre={b.nombre} />
       <FormularioDueno key={JSON.stringify([b.nombre, b.direccion, b.marca, b.pedirServicio, b.whatsappDueno])} barberia={b} />
       <TarjetaUbicacion barberia={b} />

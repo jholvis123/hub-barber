@@ -1,7 +1,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 const caja =
-  "w-full rounded-lg border border-linea bg-tarjeta px-3 text-sm text-tinta placeholder:text-tinta-tenue focus:border-acento focus:outline-none disabled:bg-papel";
+  "w-full rounded-lg border border-linea bg-tarjeta px-3 text-base text-tinta placeholder:text-tinta-tenue focus:border-acento disabled:bg-papel sm:text-sm";
 
 interface Envoltura {
   etiqueta: string;
@@ -25,7 +25,7 @@ export function Campo({ etiqueta, ayuda, error, className = "", ...resto }: Envo
   const id = useId();
   return (
     <Envolver etiqueta={etiqueta} ayuda={ayuda} error={error} id={id}>
-      <input id={id} {...resto} aria-invalid={Boolean(error)} className={`h-10 ${caja} ${className}`} />
+      <input id={id} {...resto} aria-invalid={Boolean(error)} className={`min-h-11 ${caja} ${className}`} />
     </Envolver>
   );
 }

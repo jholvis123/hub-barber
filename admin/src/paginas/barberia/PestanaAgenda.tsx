@@ -2,15 +2,20 @@ import { useSearchParams } from "react-router";
 import { useAgenda } from "../../core/consultas/agenda";
 import { useBarberos } from "../../core/consultas/barberos";
 import { sumarDias } from "../../core/utilidades/citas";
+import { useRutaBarberia } from "../../core/utilidades/ruta-barberia";
 import { instanteALocal, localAInstante } from "../../core/utilidades/zona-horaria";
 import { Boton } from "../../ui/componentes/Boton";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
+import { Encabezado } from "../../ui/componentes/Encabezado";
 import { FilaCita } from "./FilaCita";
 import { useBarberiaActual } from "./MarcoBarberia";
+
+const formatoDia = new Intl.DateTimeFormat("es-BO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** Agenda de un día en la hora de la barbería. */
 export function PestanaAgenda() {
   const b = useBarberiaActual();
+  const raiz = useRutaBarberia(b.id);
   const zona = b.zonaHoraria;
   const hoy = instanteALocal(new Date().toISOString(), zona).slice(0, 10);
   const [params, setParams] = useSearchParams();
@@ -27,18 +32,19 @@ export function PestanaAgenda() {
   const filtro = { desde: localAInstante(`${fecha}T00:00`, zona), hasta: localAInstante(`${sumarDias(fecha, 1)}T00:00`, zona), barberoId };
   const agenda = useAgenda(b.id, filtro);
   const barberos = useBarberos(b.id);
-  const titulo = new Intl.DateTimeFormat("es-BO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${fecha}T12:00:00Z`));
+  const titulo = formatoDia.format(new Date(`${fecha}T12:00:00Z`));
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Boton variante="secundario" pequeno onClick={() => cambiar("fecha", sumarDias(fecha, -1))} aria-label="Día anterior">
+      <Encabezado nivel={raiz === "/mi" ? "h1" : "h2"} titulo="Agenda" subtitulo="Consulta y actualiza las citas por día y por barbero." />
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-linea bg-tarjeta p-3 sm:p-4">
+        <Boton variante="secundario" className="min-h-11" onClick={() => cambiar("fecha", sumarDias(fecha, -1))} aria-label="Día anterior">
           ←
         </Boton>
-        <Boton variante="secundario" pequeno onClick={() => cambiar("fecha", sumarDias(fecha, 1))} aria-label="Día siguiente">
+        <Boton variante="secundario" className="min-h-11" onClick={() => cambiar("fecha", sumarDias(fecha, 1))} aria-label="Día siguiente">
           →
         </Boton>
-        <h2 className="mx-2 text-lg font-semibold first-letter:uppercase">{titulo}</h2>
+        <h3 className="mx-2 font-editorial text-xl first-letter:uppercase">{titulo}</h3>
         {fecha !== hoy && (
           <Boton variante="fantasma" pequeno onClick={() => cambiar("fecha", undefined)}>
             Hoy
@@ -50,13 +56,13 @@ export function PestanaAgenda() {
             aria-label="Elegir fecha"
             value={fecha}
             onChange={(e) => e.target.value && cambiar("fecha", e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-linea bg-tarjeta px-2 text-sm sm:flex-none"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-linea bg-papel px-2 text-base sm:flex-none sm:text-sm"
           />
           <select
             aria-label="Filtrar por barbero"
             value={barberoId ?? ""}
             onChange={(e) => cambiar("barbero", e.target.value || undefined)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-linea bg-tarjeta px-2 text-sm sm:flex-none"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-linea bg-papel px-2 text-base sm:flex-none sm:text-sm"
           >
             <option value="">Todos los barberos</option>
             {barberos.data?.map((x) => (
@@ -96,7 +102,7 @@ export function PestanaAgenda() {
   );
 }
 
-export function Dato({ titulo, valor }: { titulo: string; valor: string | number }) {
+function Dato({ titulo, valor }: { titulo: string; valor: string | number }) {
   return (
     <div className="rounded-xl border border-linea bg-tarjeta px-4 py-3">
       <p className="text-xs text-tinta-tenue">{titulo}</p>

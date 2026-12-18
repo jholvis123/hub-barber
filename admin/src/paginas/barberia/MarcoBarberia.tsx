@@ -1,4 +1,5 @@
 import type { BarberiaAdmin } from "@bar/shared";
+import { Suspense } from "react";
 import { Outlet, useOutletContext, useParams } from "react-router";
 import { useActualizarBarberia, useBarberia } from "../../core/consultas/barberias";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
@@ -32,12 +33,12 @@ export function MarcoBarberia() {
       <Encabezado
         volver={{ a: "/", texto: "Barberías" }}
         titulo={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-3">
             {b.nombre} {b.activa ? <Insignia tono="exito">Activa</Insignia> : <Insignia tono="alerta">Inactiva</Insignia>}
           </span>
         }
         subtitulo={
-          <a href={b.urlReserva} target="_blank" rel="noreferrer" className="font-mono text-xs hover:text-acento">
+          <a href={b.urlReserva} target="_blank" rel="noreferrer" className="break-all text-sm underline-offset-4 hover:underline">
             {b.urlReserva} ↗
           </a>
         }
@@ -92,7 +93,9 @@ export function MarcoBarberia() {
         ]}
       />
       <div className="pt-6">
-        <Outlet context={b} />
+        <Suspense fallback={<Cargando texto="Cargando sección…" />}>
+          <Outlet context={b} />
+        </Suspense>
       </div>
     </>
   );

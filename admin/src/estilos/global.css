@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
-/* Paleta propia del panel: tinta, papel y un acento cobre. Herramienta de trabajo: sobria y legible. */
 @theme {
-  --color-papel: #f6f5f2;
-  --color-tarjeta: #ffffff;
-  --color-tinta: #1c1d21;
-  --color-tinta-suave: #5c5f68;
-  --color-tinta-tenue: #8d909a;
-  --color-linea: #e4e2dc;
-  --color-lateral: #17181c;
-  --color-acento: #b8572e;
-  --color-acento-oscuro: #94431f;
-  --color-acento-suave: #f7e8e0;
+  --color-papel: #f5f2eb;
+  --color-tarjeta: #fffdf8;
+  --color-tinta: #212923;
+  --color-tinta-suave: #4e5a51;
+  --color-tinta-tenue: #59645b;
+  --color-linea: #ded8cc;
+  --color-lateral: #202b25;
+  --color-acento: #9e472c;
+  --color-acento-oscuro: #77301c;
+  --color-acento-suave: #f4e1d3;
   --color-exito: #2f7a4f;
   --color-exito-suave: #e3f1e8;
-  --color-alerta: #9a6a00;
+  --color-alerta: #785213;
   --color-alerta-suave: #fbf0d4;
   --color-peligro: #b3261e;
   --color-peligro-suave: #fbe5e3;
-  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-sans: system-ui, sans-serif;
+  --font-editorial: Georgia, "Times New Roman", serif;
 }
 
 @layer base {
@@ -28,7 +28,6 @@
     background: var(--color-papel);
     color: var(--color-tinta);
     font-family: var(--font-sans);
-    font-size: 14px;
     -webkit-font-smoothing: antialiased;
   }
   button:not(:disabled) {
@@ -42,5 +41,38 @@
     padding: 0;
     border: none;
     background: none;
+  }
+}
+
+@layer components {
+  .panel-marco {
+    @apply min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:pb-0;
+  }
+  .panel-lateral {
+    @apply lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-8 lg:overflow-y-auto lg:bg-lateral lg:px-4 lg:py-6 lg:text-white;
+  }
+  .panel-cabecera {
+    @apply flex min-h-16 items-center gap-3 bg-lateral px-4 py-3 text-white lg:border-b lg:border-linea lg:bg-tarjeta lg:px-8 lg:text-tinta;
+  }
+  .panel-contenido {
+    @apply mx-auto w-full max-w-6xl px-4 py-7 sm:px-7 sm:py-9 lg:px-8;
+  }
+  .panel-nav {
+    @apply fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-tarjeta px-1 pb-[env(safe-area-inset-bottom)] text-tinta-suave lg:static lg:flex-1 lg:border-0 lg:bg-transparent lg:p-0 lg:text-white/80;
+  }
+  .panel-enlaces {
+    @apply mx-auto grid max-w-xl auto-cols-fr grid-flow-col gap-0.5 py-1.5 lg:flex lg:max-w-none lg:flex-col lg:gap-1 lg:p-0;
+  }
+  .panel-enlace {
+    @apply flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-center text-[0.675rem] leading-tight font-medium hover:bg-acento-suave/50 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-left lg:text-sm lg:hover:bg-white/10;
+  }
+  .panel-enlace[aria-current="page"] {
+    @apply bg-acento-suave font-bold text-acento-oscuro;
+  }
+  .panel-accion {
+    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-white/30 px-2.5 text-xs font-semibold text-white hover:bg-white/10 lg:border-linea lg:px-3 lg:text-tinta lg:hover:bg-papel;
+  }
+  .panel-titulo {
+    @apply font-editorial text-[clamp(2rem,3.4vw,3.5rem)] leading-[1.06] font-normal tracking-tight text-balance;
   }
 }

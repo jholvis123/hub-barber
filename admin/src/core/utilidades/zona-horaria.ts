@@ -1,14 +1,27 @@
+const formatosLocales = new Map<string, Intl.DateTimeFormat>();
+const formatosCortos = new Map<string, Intl.DateTimeFormat>();
+
+/** Reutiliza el formato al pintar muchas horas de la misma barbería. */
+function formato(cache: Map<string, Intl.DateTimeFormat>, zona: string, locale: string, opciones: Intl.DateTimeFormatOptions) {
+  const existente = cache.get(zona);
+  if (existente) return existente;
+  const nuevo = new Intl.DateTimeFormat(locale, { ...opciones, timeZone: zona });
+  cache.set(zona, nuevo);
+  return nuevo;
+}
+
+const opcionesLocales = {
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+} satisfies Intl.DateTimeFormatOptions;
+
 /** Partes de fecha y hora de un instante, vistas en una zona horaria. */
 function partes(instante: Date, zona: string) {
-  const f = new Intl.DateTimeFormat("en-US", {
-    timeZone: zona,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const f = formato(formatosLocales, zona, "en-US", opcionesLocales);
   const p = Object.fromEntries(f.formatToParts(instante).map((x) => [x.type, x.value]));
   return { anio: Number(p.year), mes: Number(p.month), dia: Number(p.day), hora: Number(p.hour), minuto: Number(p.minute) };
 }
@@ -38,7 +51,7 @@ export function instanteALocal(iso: string, zona: string): string {
 
 /** "sáb 20 dic, 09:00" en la zona de la barbería. */
 export function fechaCorta(iso: string, zona: string): string {
-  return new Intl.DateTimeFormat("es-BO", { timeZone: zona, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+  return formato(formatosCortos, zona, "es-BO", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(new Date(iso))
     .replace(/\./g, "");
 }
