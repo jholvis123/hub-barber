@@ -1,3 +1,4 @@
+import { aEstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { Prisma } from "../../../compartido/infra/base-datos/generado/client.js";
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
 import { traducirUnicos } from "../../../compartido/infra/base-datos/errores-prisma.js";
@@ -69,6 +70,7 @@ function aLeida(f: FilaConTotales): BarberiaAdminLeida {
     marca: esObjeto(f.marca) ? (f.marca as Marca) : {},
     pasosReserva: f.pasosReserva,
     estiloServicios: aEstiloServicios(f.estiloServicios),
+    estiloBarberos: aEstiloBarberos(f.estiloBarberos),
     whatsappPhoneNumberId: f.whatsappPhoneNumberId,
     whatsappNumero: f.whatsappNumero,
     whatsappDueno: f.whatsappDueno,

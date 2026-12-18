@@ -26,6 +26,9 @@ export interface BarberoPublico {
 /** Cómo ve el cliente la foto o el video de cada servicio. */
 export type EstiloServicios = "desplegable" | "miniatura";
 
+/** Fondo de "Elige tu barbero" (tema Nocturno). */
+export type EstiloBarberos = "clasico" | "marquesina" | "cintas" | "anillo";
+
 /** Foto o video corto (5 s, sin sonido) de un servicio. */
 export interface MediaServicio {
   tipo: "foto" | "video";
@@ -56,6 +59,7 @@ export interface BarberiaPublica {
   tema: { id: string; marca: MarcaBarberia };
   pasosReserva: string[];
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   barberos: BarberoPublico[];
   servicios: ServicioPublico[];
 }

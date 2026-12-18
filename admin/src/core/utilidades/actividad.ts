@@ -59,6 +59,7 @@ const NOMBRES_CAMPOS: Record<string, string> = {
   marca: "colores",
   pedirServicio: "elección de servicio",
   estiloServicios: "vista de servicios",
+  estiloBarberos: "fondo de barberos",
   whatsappNumero: "WhatsApp",
   whatsappPhoneNumberId: "ID de WhatsApp",
   whatsappDueno: "WhatsApp del dueño",

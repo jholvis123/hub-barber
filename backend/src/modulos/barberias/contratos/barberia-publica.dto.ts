@@ -1,3 +1,4 @@
+import type { EstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { MediaServicioDto } from "../../servicios/contratos/media-servicio.dto.js";
 import type { EstiloServicios } from "../../servicios/reglas/media-servicio.js";
 
@@ -35,6 +36,7 @@ export interface BarberiaPublicaDto {
   pasosReserva: string[];
   /** Cómo se muestra la foto o el video de cada servicio. */
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   barberos: BarberoPublicoDto[];
   servicios: ServicioPublicoDto[];
 }

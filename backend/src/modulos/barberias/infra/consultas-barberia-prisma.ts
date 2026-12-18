@@ -1,3 +1,4 @@
+import { aEstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import { leerMedia } from "../../servicios/infra/repositorio-media-servicio-prisma.js";
 import { aEstiloServicios } from "../../servicios/reglas/media-servicio.js";
 import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
@@ -32,6 +33,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       marca: esObjeto(fila.marca) ? fila.marca : {},
       pasosReserva: fila.pasosReserva,
       estiloServicios: aEstiloServicios(fila.estiloServicios),
+      estiloBarberos: aEstiloBarberos(fila.estiloBarberos),
       barberos: fila.barberos.map((b) => ({
         id: b.id,
         nombre: b.nombre,

@@ -11,6 +11,14 @@ export const ESTILOS_SERVICIOS = [
   { id: "miniatura", nombre: "Miniatura y hoja", descripcion: "Cada servicio muestra una miniatura; al tocarla se ve en grande desde abajo." },
 ] as const;
 
+/** Fondo de "Elige tu barbero" (tema Nocturno). */
+export const ESTILOS_BARBEROS = [
+  { id: "clasico", nombre: "Clásico", descripcion: "Foto grande; al cambiar se desliza toda la tarjeta." },
+  { id: "marquesina", nombre: "Marquesina", descripcion: "El nombre de la barbería pasa en filas gigantes detrás." },
+  { id: "cintas", nombre: "Cintas cruzadas", descripcion: "Dos cintas inclinadas con el nombre, estilo urbano." },
+  { id: "anillo", nombre: "Anillo", descripcion: "El nombre gira en un círculo con un halo de luz." },
+] as const;
+
 export const ZONAS_HORARIAS = [{ id: "America/La_Paz", nombre: "Bolivia (La Paz, UTC−4)" }] as const;
 
 /** "Barbería El Señor" -> "barberia-el-senor" */

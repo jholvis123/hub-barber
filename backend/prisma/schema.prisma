@@ -29,6 +29,8 @@ model Barberia {
   temaId                String   @default("base") @map("tema_id")
   /// Cómo ve el cliente la foto o el video de cada servicio: "desplegable" o "miniatura".
   estiloServicios       String   @default("desplegable") @map("estilo_servicios")
+  /// Fondo de "Elige tu barbero": "clasico", "marquesina", "cintas" o "anillo".
+  estiloBarberos        String   @default("clasico") @map("estilo_barberos")
   /// Ajustes de marca sobre el tema: colores, logo, tipografías.
   marca                 Json     @default("{}")
   /// Pasos activos del flujo de reserva, en orden (ej. ["barbero","servicio","hora"]).

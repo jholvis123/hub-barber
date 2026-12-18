@@ -1,3 +1,4 @@
+import type { EstiloBarberos } from "../../barberos/reglas/estilo-barberos.js";
 import type { EstiloServicios, MediaGuardada } from "../../servicios/reglas/media-servicio.js";
 
 /** Lecturas de barberías para la web pública. */
@@ -33,6 +34,7 @@ export interface BarberiaPublicaLeida {
   marca: Record<string, unknown>;
   pasosReserva: string[];
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   /** Solo barberos activos, ordenados. */
   barberos: BarberoPublicoLeido[];
   /** Solo servicios activos, ordenados. */

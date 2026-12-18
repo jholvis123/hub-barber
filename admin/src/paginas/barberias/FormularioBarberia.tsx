@@ -1,6 +1,6 @@
-import type { BarberiaAdmin, DatosBarberiaAdmin, EstiloServicios } from "@bar/shared";
+import type { BarberiaAdmin, DatosBarberiaAdmin, EstiloBarberos, EstiloServicios } from "@bar/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ESTILOS_SERVICIOS, sugerirSlug, TEMAS, ZONAS_HORARIAS } from "../../core/utilidades/barberia";
+import { ESTILOS_BARBEROS, ESTILOS_SERVICIOS, sugerirSlug, TEMAS, ZONAS_HORARIAS } from "../../core/utilidades/barberia";
 import { Campo, Selector } from "../../ui/componentes/Campo";
 import { Interruptor } from "../../ui/componentes/Interruptor";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
@@ -16,6 +16,7 @@ export interface ValoresBarberia {
   logoTexto: string;
   pedirServicio: boolean;
   estiloServicios: EstiloServicios;
+  estiloBarberos: EstiloBarberos;
   whatsappNumero: string;
   whatsappDueno: string;
   whatsappPhoneNumberId: string;
@@ -33,6 +34,7 @@ export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
     logoTexto: b?.marca.logoTexto ?? "",
     pedirServicio: b?.pedirServicio ?? true,
     estiloServicios: b?.estiloServicios ?? "desplegable",
+    estiloBarberos: b?.estiloBarberos ?? "clasico",
     whatsappNumero: b?.whatsappNumero ?? "",
     whatsappDueno: b?.whatsappDueno ?? "",
     whatsappPhoneNumberId: b?.whatsappPhoneNumberId ?? "",
@@ -51,6 +53,7 @@ export function aDatos(v: ValoresBarberia): DatosBarberiaAdmin {
     marca: { colorPrimario: v.colorPrimario, colorFondo: v.colorFondo, logoTexto: v.logoTexto.trim() },
     pedirServicio: v.pedirServicio,
     estiloServicios: v.estiloServicios,
+    estiloBarberos: v.estiloBarberos,
     whatsappNumero: opcional(v.whatsappNumero),
     whatsappDueno: opcional(v.whatsappDueno),
     whatsappPhoneNumberId: opcional(v.whatsappPhoneNumberId),
@@ -147,6 +150,30 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
             placeholder="Opcional"
             ayuda="Hasta 12 letras"
           />
+        </div>
+        <div className="mt-6">
+          <p className="text-sm font-semibold">Fondo al elegir barbero</p>
+          <p className="mb-3 text-xs text-tinta-tenue">
+            {v.temaId === "nocturno" ? "El barbero flota sobre el nombre de la barbería; al cambiar, solo se mueve su cuerpo." : "Se aplica con el tema Nocturno."}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Fondo al elegir barbero">
+            {ESTILOS_BARBEROS.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                role="radio"
+                aria-checked={v.estiloBarberos === e.id}
+                onClick={() => cambiar("estiloBarberos", e.id)}
+                className={`flex min-w-0 gap-3 rounded-lg border p-3 text-left transition-colors ${v.estiloBarberos === e.id ? "border-acento bg-acento-suave/50 ring-1 ring-acento" : "border-linea hover:border-tinta-tenue"}`}
+              >
+                <EsquemaBarbero estilo={e.id} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{e.nombre}</span>
+                  <span className="block text-xs text-tinta-tenue">{e.descripcion}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-6">
           <p className="text-sm font-semibold">Cómo se ven los servicios</p>
@@ -255,6 +282,30 @@ function EsquemaEstilo({ estilo }: { estilo: EstiloServicios }) {
           <span className="mt-0.5 h-4 rounded-t-md bg-acento/40" />
         </>
       )}
+    </span>
+  );
+}
+
+/** Dibujo mínimo de cada fondo de barbero. */
+function EsquemaBarbero({ estilo }: { estilo: EstiloBarberos }) {
+  return (
+    <span className="relative flex h-[60px] w-14 shrink-0 items-end justify-center overflow-hidden rounded-md border border-linea bg-tinta" aria-hidden="true">
+      {estilo === "marquesina" && (
+        <span className="absolute inset-x-0 top-2 flex flex-col gap-1">
+          <span className="h-1.5 bg-acento/40" />
+          <span className="h-1.5 bg-acento" />
+          <span className="h-1.5 bg-acento/40" />
+        </span>
+      )}
+      {estilo === "cintas" && (
+        <>
+          <span className="absolute -inset-x-2 top-4 h-2 -rotate-12 bg-acento" />
+          <span className="absolute -inset-x-2 top-8 h-2 rotate-12 border border-acento/70" />
+        </>
+      )}
+      {estilo === "anillo" && <span className="absolute top-1.5 left-1/2 size-10 -translate-x-1/2 rounded-full border-2 border-dashed border-acento" />}
+      {estilo === "clasico" && <span className="absolute inset-0 bg-gradient-to-t from-tinta to-tinta-suave/60" />}
+      <span className="relative mb-1 h-9 w-4 rounded-t-full bg-papel" />
     </span>
   );
 }

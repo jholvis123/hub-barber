@@ -27,6 +27,7 @@ export class ObtenerBarberiaPublica {
       tema: { id: barberia.temaId, marca: barberia.marca },
       pasosReserva: barberia.pasosReserva,
       estiloServicios: barberia.estiloServicios,
+      estiloBarberos: barberia.estiloBarberos,
       barberos: barberia.barberos.map(({ fotoRetrato, fotoCuerpo, ...b }) => ({
         ...b,
         fotoUrl: urlOpcional(this.archivos, fotoRetrato),

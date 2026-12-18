@@ -178,6 +178,7 @@ admin/src/
 - Las fotos originales de la demo están en `backend/prisma/semillas/fotos/` (`<nombre>-retrato.webp`, `<nombre>-cuerpo.webp`).
 - Cada servicio puede tener una foto o un video. El video se recorta en el servidor con ffmpeg (paquete `@ffmpeg-installer/ffmpeg`): 5 s desde `inicio`, sin sonido, H.264 de hasta 1080 px, más una portada webp.
 - `estiloServicios` de la barbería (solo el superadmin lo cambia) decide cómo lo ve el cliente: `desplegable` (se abre bajo el servicio elegido) o `miniatura` (miniatura y hoja inferior).
+- `estiloBarberos` (solo el superadmin) es el fondo de "Elige tu barbero" en el tema Nocturno: `clasico` (se desliza la tarjeta), `marquesina`, `cintas` o `anillo` (el nombre de la barbería se mueve detrás, el barbero flota y al cambiar solo se mueve su cuerpo).
 
 ## Convenciones
 
