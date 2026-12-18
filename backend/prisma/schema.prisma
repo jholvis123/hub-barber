@@ -6,7 +6,7 @@
 
 generator client {
   provider            = "prisma-client"
-  output              = "../src/compartido/infraestructura/base-datos/generado"
+  output              = "../src/compartido/infra/base-datos/generado"
   runtime             = "nodejs"
   moduleFormat        = "esm"
   importFileExtension = "js"
@@ -33,7 +33,7 @@ model Barberia {
   pasosReserva          String[] @default(["barbero", "servicio", "hora"]) @map("pasos_reserva")
   whatsappPhoneNumberId String?  @unique @map("whatsapp_phone_number_id")
   whatsappNumero        String?  @map("whatsapp_numero")
-  /// WhatsApp del dueño (E.164): recibe un aviso por cada cita nueva, confirmada o cancelada por el cliente.
+  /// WhatsApp del dueño (E.164) para avisos de citas.
   whatsappDueno         String?  @map("whatsapp_dueno")
   activa                Boolean  @default(true)
   creadoEn              DateTime @default(now()) @map("creado_en")
@@ -56,11 +56,11 @@ model Barbero {
   barberiaId    String   @map("barberia_id") @db.Uuid
   nombre        String
   especialidad  String?
-  /// Clave del archivo en el almacén (no la imagen ni la URL): "barberias/<id>/barberos/<id>/retrato-xxxx.webp".
+  /// Clave del archivo en el almacén (no la URL).
   fotoRetrato   String?  @map("foto_retrato")
-  /// Foto de cuerpo entero, fondo transparente. Misma convención de clave.
+  /// Foto de cuerpo entero, fondo transparente.
   fotoCuerpo    String?  @map("foto_cuerpo")
-  /// WhatsApp del barbero (E.164): recibe un aviso por cada cita suya nueva, confirmada o cancelada por el cliente.
+  /// WhatsApp del barbero (E.164) para avisos de sus citas.
   whatsapp      String?
   orden         Int      @default(0)
   activo        Boolean  @default(true)
@@ -113,7 +113,7 @@ model BarberoServicio {
 
 // ─── Horarios ────────────────────────────────────────────────────────
 
-/// Franja laboral semanal. Varias filas por día permiten descansos (ej. 09:00-13:00 y 15:00-20:00).
+/// Franja laboral semanal.
 model HorarioLaboral {
   id        String @id @default(uuid()) @db.Uuid
   barberoId String @map("barbero_id") @db.Uuid
@@ -260,7 +260,7 @@ model Administrador {
   @@map("administradores")
 }
 
-/// Sesión del panel. La cookie lleva un token aleatorio; aquí se guarda solo su hash.
+/// Sesión del panel.
 model SesionAdministrador {
   id              String   @id @default(uuid()) @db.Uuid
   administradorId String   @map("administrador_id") @db.Uuid

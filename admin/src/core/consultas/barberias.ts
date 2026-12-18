@@ -1,11 +1,12 @@
 import type { CambiosBarberiaAdmin, DatosBarberiaAdmin } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { barberiasApi } from "../api/endpoints/barberias";
+import { barberiasApi } from "../api/barberias";
 import { claves } from "./claves";
 
 export const useBarberias = () => useQuery({ queryKey: claves.barberias, queryFn: barberiasApi.listar });
 
-export const useBarberia = (id: string) => useQuery({ queryKey: claves.barberia(id), queryFn: () => barberiasApi.obtener(id) });
+export const useBarberia = (id: string, opciones: { enabled?: boolean } = {}) =>
+  useQuery({ queryKey: claves.barberia(id), queryFn: () => barberiasApi.obtener(id), ...opciones });
 
 export function useCrearBarberia() {
   const cliente = useQueryClient();

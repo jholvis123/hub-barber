@@ -17,7 +17,7 @@ const desplazamiento = {
   derecha: { x: 24 },
 };
 
-/** Aparece con un desplazamiento suave. Usar varios con retrasos crecientes para un efecto escalonado. */
+/** Aparece con un desplazamiento suave. */
 export function Revelar({ children, retraso = 0, desde = "abajo", className }: Props) {
   return (
     <motion.div

@@ -1,7 +1,7 @@
 import { AnimatePresence } from "motion/react";
 import { useState } from "react";
 import { PantallaCompleta } from "../../../motion/efectos/PantallaCompleta";
-import { TextoPorLetras } from "../../../motion/primitivas/TextoPorLetras";
+import { TextoPorLetras } from "../../../motion/efectos/TextoPorLetras";
 import { Confirmado as ConfirmadoBase } from "../../base/pasos/Confirmado";
 
 /** Primero una pantalla naranja "¡CITA AGENDADA!", luego el resumen del tema base. */

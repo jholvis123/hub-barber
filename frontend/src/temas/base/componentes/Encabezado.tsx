@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
-import { IconoAtras } from "../../../ui/iconos/iconos";
+import { IconoAtras } from "../../../ui/iconos";
 
 /** Barra superior: botón volver, nombre de la barbería y progreso del flujo. */
 export function Encabezado() {

@@ -37,7 +37,7 @@ export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
   };
 }
 
-/** Valores del formulario -> cuerpo para la API. Vacío = null (se borra). */
+/** Valores del formulario -> cuerpo para la API. */
 export function aDatos(v: ValoresBarberia): DatosBarberiaAdmin {
   const opcional = (t: string) => (t.trim() === "" ? null : t.trim());
   return {
@@ -188,7 +188,7 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
   );
 }
 
-function SelectorColor({ etiqueta, valor, alCambiar }: { etiqueta: string; valor: string; alCambiar: (c: string) => void }) {
+export function SelectorColor({ etiqueta, valor, alCambiar }: { etiqueta: string; valor: string; alCambiar: (c: string) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-xs font-semibold text-tinta-suave">{etiqueta}</span>

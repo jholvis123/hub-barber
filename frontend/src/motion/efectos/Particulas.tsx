@@ -7,7 +7,7 @@ interface Props {
   className?: string;
 }
 
-/** Partículas flotando hacia arriba sobre un canvas (fondo del tema oscuro). Ligero: sin librerías. */
+/** Partículas flotando hacia arriba sobre un canvas (fondo del tema oscuro). */
 export function Particulas({ color, cantidad = 40, className }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const reducido = useMovimientoReducido();

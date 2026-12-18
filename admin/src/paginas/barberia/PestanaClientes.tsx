@@ -8,7 +8,7 @@ import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { useBarberiaActual } from "./MarcoBarberia";
 
-/** Clientes de la barbería: quién viene seguido y quién falta. Se crean solos al reservar. */
+/** Clientes de la barbería: quién viene seguido y quién falta. */
 export function PestanaClientes() {
   const b = useBarberiaActual();
   const [texto, setTexto] = useState("");

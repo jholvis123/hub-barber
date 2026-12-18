@@ -1,0 +1,143 @@
+import { idBoton } from "./interpretar-mensaje.js";
+import type { MensajeSaliente } from "./mensaje-saliente.js";
+import type { AvisoReserva } from "./aviso-reserva.js";
+
+/** Todos los textos del bot en un solo lugar: cambiar el tono o traducir no toca la lógica. */
+
+function saludo(nombre: string | null): string {
+  return nombre ? `¡Hola ${primerNombre(nombre)}!` : "¡Hola!";
+}
+
+function primerNombre(nombre: string): string {
+  return nombre.trim().split(/\s+/)[0] ?? nombre;
+}
+
+function detalle(a: AvisoReserva): string {
+  const lineas = [
+    `✂️ ${a.servicio} con ${a.barbero}`,
+    `📅 ${capitalizar(a.fechaTexto)}`,
+    `🕐 ${a.horaTexto}`,
+    `💵 ${a.precioTexto}`,
+  ];
+  if (a.direccion) lineas.push(`📍 ${a.direccion}`);
+  return lineas.join("\n");
+}
+
+function capitalizar(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string }): MensajeSaliente {
+  return {
+    tipo: "enlace",
+    cuerpo: `${saludo(d.nombreCliente)} 👋 Bienvenido a *${d.nombreBarberia}*.\n\nElige barbero, servicio y hora en nuestra agenda. Toma menos de un minuto.`,
+    textoBoton: "Reservar cita",
+    url: d.url,
+    pie: "El enlace vale por 24 horas",
+  };
+}
+
+export function confirmacionReserva(a: AvisoReserva, imagen?: Uint8Array): MensajeSaliente {
+  return {
+    tipo: "botones",
+    imagen,
+    cuerpo: `*¡Tu cita quedó agendada${a.nombreCliente ? `, ${primerNombre(a.nombreCliente)}` : ""}!*\n\n${detalle(a)}\n\n¿Nos confirmas que vienes?`,
+    botones: [
+      { id: idBoton("confirmar", a.reservaId), titulo: "Confirmar" },
+      { id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" },
+    ],
+    pie: a.nombreBarberia,
+  };
+}
+
+export function recordatorio(a: AvisoReserva): MensajeSaliente {
+  return {
+    tipo: "botones",
+    cuerpo: `⏰ *Recordatorio*\n\n${saludo(a.nombreCliente)} Hoy tienes cita en *${a.nombreBarberia}*.\n\n${detalle(a)}`,
+    botones: [
+      { id: idBoton("confirmar", a.reservaId), titulo: "Ahí estaré" },
+      { id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" },
+    ],
+  };
+}
+
+export function reservaConfirmada(a: AvisoReserva): MensajeSaliente {
+  return {
+    tipo: "texto",
+    texto: `✅ ¡Listo${a.nombreCliente ? `, ${primerNombre(a.nombreCliente)}` : ""}! Te esperamos el ${a.fechaTexto} a las ${a.horaTexto}.`,
+  };
+}
+
+export function reservaCancelada(d: { url: string }): MensajeSaliente {
+  return {
+    tipo: "enlace",
+    cuerpo: "Tu cita fue cancelada. Cuando quieras, agenda otra hora:",
+    textoBoton: "Agendar otra",
+    url: d.url,
+  };
+}
+
+export function canceladaPorBarberia(a: AvisoReserva, url: string): MensajeSaliente {
+  return {
+    tipo: "enlace",
+    cuerpo: `${saludo(a.nombreCliente)} Lamentamos avisarte que *${a.nombreBarberia}* tuvo que cancelar tu cita:\n\n${detalle(a)}\n\nDisculpa las molestias. Elige otra hora cuando quieras:`,
+    textoBoton: "Elegir otra hora",
+    url,
+    pie: "El enlace vale por 24 horas",
+  };
+}
+
+export function reservaNoEncontrada(): MensajeSaliente {
+  return { tipo: "texto", texto: "No encontramos esa reserva. Escríbenos \"hola\" para agendar una nueva." };
+}
+
+export function reservaNoModificable(): MensajeSaliente {
+  return { tipo: "texto", texto: "Esa reserva ya no se puede cambiar. Si necesitas ayuda, escríbenos por aquí." };
+}
+
+// ─── Avisos al equipo (barbero y dueño) ───
+
+const TITULOS_EQUIPO = {
+  creada: { icono: "🆕", titulo: "Nueva cita" },
+  confirmada: { icono: "✅", titulo: "Cita confirmada por el cliente" },
+  cancelada: { icono: "❌", titulo: "Cita cancelada por el cliente" },
+} as const;
+
+export type EventoAvisoEquipo = keyof typeof TITULOS_EQUIPO;
+
+function clienteEquipo(a: AvisoReserva, telefono: string): string {
+  return a.nombreCliente ? `${a.nombreCliente} · ${telefono}` : telefono;
+}
+
+/** Lo que recibe el barbero o el dueño cuando una cita se crea, se confirma o se cancela. */
+export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): MensajeSaliente {
+  const { icono, titulo } = TITULOS_EQUIPO[evento];
+  const lineas = [
+    `${icono} *${titulo}*`,
+    "",
+    `👤 ${clienteEquipo(a, telefonoCliente)}`,
+    `✂️ ${a.servicio} con ${a.barbero}`,
+    `📅 ${capitalizar(a.fechaTexto)}`,
+    `🕐 ${a.horaTexto}`,
+  ];
+  if (evento === "cancelada") lineas.push("", "El horario quedó libre en la agenda.");
+  return { tipo: "texto", texto: lineas.join("\n") };
+}
+
+/** Parámetros de la plantilla del equipo. */
+export function parametrosPlantillaEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): string[] {
+  return [TITULOS_EQUIPO[evento].titulo, clienteEquipo(a, telefonoCliente), `${a.servicio} con ${a.barbero}`, `${a.fechaTexto}, ${a.horaTexto}`];
+}
+
+/** Respuesta al equipo: confirma que recibe avisos. */
+export function bienvenidaEquipo(nombreBarberia: string): MensajeSaliente {
+  return {
+    tipo: "texto",
+    texto: `👋 Este número está registrado en el equipo de *${nombreBarberia}*.\n\nPor aquí te llegarán los avisos de citas nuevas, confirmadas y canceladas.`,
+  };
+}
+
+/** Parámetros de las plantillas de Meta: {{1}} nombre, {{2}} servicio, {{3}} fecha, {{4}} hora. */
+export function parametrosPlantilla(a: AvisoReserva): string[] {
+  return [a.nombreCliente ? primerNombre(a.nombreCliente) : "cliente", `${a.servicio} con ${a.barbero}`, a.fechaTexto, a.horaTexto];
+}

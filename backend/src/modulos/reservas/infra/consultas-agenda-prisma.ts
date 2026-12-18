@@ -1,0 +1,36 @@
+import type { BaseDatos } from "../../../compartido/infra/base-datos/prisma.js";
+import type { CitaAgendaLeida, ConsultasAgenda, FiltroAgenda } from "../contratos/consultas-agenda.js";
+
+export class ConsultasAgendaPrisma implements ConsultasAgenda {
+  constructor(private readonly db: BaseDatos) {}
+
+  async listar(f: FiltroAgenda): Promise<CitaAgendaLeida[]> {
+    const filas = await this.db.reserva.findMany({
+      where: { barberiaId: f.barberiaId, inicio: { gte: f.desde, lt: f.hasta }, ...(f.barberoId ? { barberoId: f.barberoId } : {}) },
+      orderBy: [{ inicio: "asc" }, { creadoEn: "asc" }],
+      // Tope de seguridad: un mes de una barbería grande cabe de sobra.
+      take: 2000,
+      include: {
+        barbero: { select: { id: true, nombre: true } },
+        servicio: { select: { id: true, nombre: true } },
+        cliente: { select: { id: true, nombre: true, telefono: true } },
+      },
+    });
+    return filas.map((r) => ({
+      id: r.id,
+      inicio: r.inicio,
+      fin: r.fin,
+      estado: r.estado,
+      precioCentavos: r.precioCentavos,
+      notas: r.notas,
+      creadoEn: r.creadoEn,
+      barbero: r.barbero,
+      servicio: r.servicio,
+      cliente: r.cliente,
+    }));
+  }
+
+  async barberia(barberiaId: string): Promise<{ moneda: string } | null> {
+    return this.db.barberia.findUnique({ where: { id: barberiaId }, select: { moneda: true } });
+  }
+}

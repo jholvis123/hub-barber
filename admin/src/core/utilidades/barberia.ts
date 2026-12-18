@@ -21,7 +21,7 @@ export function sugerirSlug(nombre: string): string {
 /** Centavos -> texto para un input numérico: 4550 -> "45.5" */
 export const centavosAEntrada = (centavos: number) => String(centavos / 100);
 
-/** Texto de un input de precio -> número en Bs. Acepta coma decimal. null si no es válido. */
+/** Texto de un input de precio -> número en Bs. */
 export function entradaAPrecio(texto: string): number | null {
   const limpio = texto.trim().replace(",", ".");
   if (!/^\d+(\.\d{1,2})?$/.test(limpio)) return null;

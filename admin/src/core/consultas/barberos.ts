@@ -1,6 +1,6 @@
 import type { BarberoAdmin, CambiosBarberoAdmin, DatosBarberoAdmin, FranjaHorario, TipoFotoBarbero } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { barberosApi } from "../api/endpoints/barberos";
+import { barberosApi } from "../api/barberos";
 import { claves } from "./claves";
 
 export const useBarberos = (barberiaId: string) =>

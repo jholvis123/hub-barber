@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useBarberos, useCrearBarbero, useOrdenarBarberos } from "../../core/consultas/barberos";
 import { moverEnLista } from "../../core/utilidades/listas";
+import { useRutaBarberia } from "../../core/utilidades/ruta-barberia";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { BotonesOrden } from "../../ui/componentes/BotonesOrden";
@@ -16,6 +17,7 @@ export function PestanaBarberos() {
   const b = useBarberiaActual();
   const { data, isPending, error, refetch } = useBarberos(b.id);
   const ordenar = useOrdenarBarberos(b.id);
+  const raiz = useRutaBarberia(b.id);
   const [creando, setCreando] = useState(false);
 
   if (isPending) return <Cargando />;
@@ -35,13 +37,13 @@ export function PestanaBarberos() {
         </Vacio>
       ) : (
         <div className="overflow-hidden rounded-xl border border-linea bg-tarjeta">
-          <div className="flex items-center justify-between border-b border-linea px-5 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
             <p className="text-xs text-tinta-tenue">El orden es el mismo que verán los clientes.</p>
             {nuevo}
           </div>
           <ul>
             {data.map((barbero, i) => (
-              <li key={barbero.id} className={`flex items-center gap-4 border-b border-linea px-5 py-3 last:border-0 ${barbero.activo ? "" : "bg-papel/60"}`}>
+              <li key={barbero.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-linea px-4 py-3 sm:flex-nowrap sm:px-5 last:border-0 ${barbero.activo ? "" : "bg-papel/60"}`}>
                 <BotonesOrden
                   indice={i}
                   total={data.length}
@@ -49,7 +51,7 @@ export function PestanaBarberos() {
                   alMover={(paso) => ordenar.mutate(moverEnLista(data, i, paso).map((x) => x.id), { onError: avisarError })}
                 />
                 <Foto url={barbero.fotoUrl} nombre={barbero.nombre} tamano={44} />
-                <Link to={`/barberias/${b.id}/barberos/${barbero.id}`} className="min-w-0 flex-1 hover:text-acento">
+                <Link to={`${raiz}/barberos/${barbero.id}`} className="min-w-0 flex-1 hover:text-acento">
                   <span className="block font-semibold">{barbero.nombre}</span>
                   <span className="block truncate text-xs text-tinta-tenue">{barbero.especialidad ?? "Sin especialidad"}</span>
                 </Link>
@@ -59,7 +61,7 @@ export function PestanaBarberos() {
                   {barbero.activo && barbero.servicioIds.length === 0 && <Insignia tono="alerta">Sin servicios</Insignia>}
                   {!barbero.fotoUrl && <Insignia>Sin foto</Insignia>}
                 </div>
-                <span className="w-24 text-right text-xs text-tinta-tenue tabular-nums">{barbero.reservasProximas} citas</span>
+                <span className="hidden w-24 text-right text-xs text-tinta-tenue tabular-nums sm:block">{barbero.reservasProximas} citas</span>
               </li>
             ))}
           </ul>
@@ -73,6 +75,7 @@ export function PestanaBarberos() {
 function DialogoNuevoBarbero({ barberiaId, abierto, alCerrar }: { barberiaId: string; abierto: boolean; alCerrar: () => void }) {
   const crear = useCrearBarbero(barberiaId);
   const navegar = useNavigate();
+  const raiz = useRutaBarberia(barberiaId);
   const [nombre, setNombre] = useState("");
   const [especialidad, setEspecialidad] = useState("");
 
@@ -86,7 +89,7 @@ function DialogoNuevoBarbero({ barberiaId, abierto, alCerrar }: { barberiaId: st
           setNombre("");
           setEspecialidad("");
           alCerrar();
-          navegar(`/barberias/${barberiaId}/barberos/${nuevo.id}`);
+          navegar(`${raiz}/barberos/${nuevo.id}`);
         },
         onError: avisarError,
       },

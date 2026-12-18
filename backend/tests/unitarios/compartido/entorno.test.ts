@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cargarEntorno } from "../../../src/compartido/infraestructura/config/entorno.js";
+import { cargarEntorno } from "../../../src/compartido/infra/entorno.js";
 
 const base = {
   DATABASE_URL: "postgresql://u:p@localhost:5432/bar",

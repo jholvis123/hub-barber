@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useAlmacenReserva } from "../../src/core/reserva/estado/almacen-reserva";
-import { calcularPasos } from "../../src/core/reserva/flujo/flujo";
+import { useAlmacenReserva } from "../../src/core/reserva/almacen-reserva";
+import { calcularPasos } from "../../src/core/reserva/flujo";
 
 describe("calcularPasos", () => {
   it("con servicio", () => {

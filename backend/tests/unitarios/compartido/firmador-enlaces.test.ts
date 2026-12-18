@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FirmadorEnlacesJose } from "../../../src/compartido/infraestructura/seguridad/firmador-enlaces-jose.js";
-import { AccesoReserva } from "../../../src/modulos/reservas/aplicacion/casos-uso/acceso-reserva.js";
-import { LeerInvitacion } from "../../../src/modulos/reservas/aplicacion/casos-uso/leer-invitacion.js";
-import { ErrorNoAutorizado } from "../../../src/compartido/dominio/errores/error-dominio.js";
+import { FirmadorEnlacesJose } from "../../../src/compartido/infra/firmador-enlaces-jose.js";
+import { AccesoReserva } from "../../../src/modulos/reservas/casos/acceso-reserva.js";
+import { LeerInvitacion } from "../../../src/modulos/reservas/casos/leer-invitacion.js";
+import { ErrorNoAutorizado } from "../../../src/compartido/reglas/error-dominio.js";
 
 const SECRETO = "un-secreto-de-prueba-suficientemente-largo-123";
 const firmador = new FirmadorEnlacesJose(SECRETO);

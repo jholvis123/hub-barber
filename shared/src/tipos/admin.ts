@@ -1,4 +1,4 @@
-// Contrato de la API del panel (/api/admin). Debe coincidir con los DTO del backend.
+// Contrato de la API del panel (/api/admin).
 
 export type RolAdministrador = "SUPERADMIN" | "DUENO";
 
@@ -9,6 +9,25 @@ export interface AdministradorSesion {
   rol: RolAdministrador;
   barberiaId: string | null;
 }
+
+/** Cuenta de dueño de una barbería. */
+export interface DuenoAdmin {
+  id: string;
+  correo: string;
+  nombre: string;
+  activo: boolean;
+  ultimoIngresoEn: string | null;
+}
+
+export interface DatosDuenoAdmin {
+  correo: string;
+  nombre: string;
+  /** Contraseña inicial; el dueño la cambia en Ajustes. */
+  contrasena: string;
+}
+
+/** Lo que el dueño puede cambiar de su barbería. */
+export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "marca" | "pedirServicio" | "whatsappDueno">;
 
 /** Colores y texto de marca que edita el panel. */
 export interface MarcaAdmin {

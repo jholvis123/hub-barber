@@ -1,4 +1,4 @@
-import { useBarberia } from "../../../core/barberia/contexto/contexto-barberia";
+import { useBarberia } from "../../../core/barberia/contexto-barberia";
 import { useLineaTiempo } from "../../../motion/hooks/use-linea-tiempo";
 import type { PropsIntro } from "../../contrato";
 

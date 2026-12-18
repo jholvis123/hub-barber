@@ -38,13 +38,13 @@ export function PestanaServicios() {
         </Vacio>
       ) : (
         <div className="overflow-hidden rounded-xl border border-linea bg-tarjeta">
-          <div className="flex items-center justify-between border-b border-linea px-5 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-linea px-4 py-3 sm:px-5">
             <p className="text-xs text-tinta-tenue">El orden es el mismo que verán los clientes.</p>
             {nuevo}
           </div>
           <ul>
             {data.map((s, i) => (
-              <li key={s.id} className={`flex items-center gap-4 border-b border-linea px-5 py-3 last:border-0 ${s.activo ? "" : "bg-papel/60"}`}>
+              <li key={s.id} className={`flex items-center gap-3 border-b border-linea px-4 py-3 sm:gap-4 sm:px-5 last:border-0 ${s.activo ? "" : "bg-papel/60"}`}>
                 <BotonesOrden indice={i} total={data.length} alMover={(paso) => mover(i, paso)} deshabilitado={ordenar.isPending} />
                 <div className="min-w-0 flex-1">
                   <p className={`font-semibold ${s.activo ? "" : "text-tinta-tenue"}`}>
@@ -52,9 +52,12 @@ export function PestanaServicios() {
                     {s.activo && s.barberosActivos === 0 && <Insignia tono="alerta">Ningún barbero lo hace</Insignia>}
                   </p>
                   {s.descripcion && <p className="truncate text-xs text-tinta-tenue">{s.descripcion}</p>}
+                  <p className="text-xs text-tinta-suave tabular-nums sm:hidden">
+                    {s.duracionMin} min · <span className="font-semibold">{s.precioTexto}</span>
+                  </p>
                 </div>
-                <span className="w-20 text-right text-sm tabular-nums">{s.duracionMin} min</span>
-                <span className="w-24 text-right text-sm font-semibold tabular-nums">{s.precioTexto}</span>
+                <span className="hidden w-20 text-right text-sm tabular-nums sm:block">{s.duracionMin} min</span>
+                <span className="hidden w-24 text-right text-sm font-semibold tabular-nums sm:block">{s.precioTexto}</span>
                 <Boton variante="fantasma" pequeno onClick={() => setEditando(s)}>
                   Editar
                 </Boton>

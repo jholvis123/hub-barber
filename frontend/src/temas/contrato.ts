@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
-import type { PasoFlujo } from "../core/reserva/flujo/flujo";
-import type { VarianteTransicion } from "../motion/transiciones/TransicionPasos";
+import type { PasoFlujo } from "../core/reserva/flujo";
+import type { VarianteTransicion } from "../motion/efectos/TransicionPasos";
 
-/** Valores visuales de un tema. Se convierten en variables CSS (--t-*). */
+/** Valores visuales de un tema. */
 export interface TokensTema {
   fondo: string;
   superficie: string;
@@ -29,7 +29,7 @@ export interface PropsIntro {
 export interface ComponentesTema {
   /** Capa de fondo detrás de todo (degradados, partículas...). */
   Fondo: ComponentType;
-  /** Animación de entrada con el logo. Debe llamar a alTerminar cuando acaba. */
+  /** Animación de entrada con el logo. */
   Intro: ComponentType<PropsIntro>;
   /** Barra superior: volver, nombre, progreso. */
   Encabezado: ComponentType;

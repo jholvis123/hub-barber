@@ -4,19 +4,19 @@ import {
   ErrorNoEncontrado,
   ErrorReglaNegocio,
   ErrorValidacion,
-} from "../../../src/compartido/dominio/errores/error-dominio.js";
-import type { Telefono } from "../../../src/compartido/dominio/objetos-valor/telefono.js";
-import { AsegurarCliente } from "../../../src/modulos/clientes/aplicacion/casos-uso/asegurar-cliente.js";
-import type { RepositorioClientes } from "../../../src/modulos/clientes/dominio/repositorios/repositorio-clientes.js";
-import { CancelarReserva, ConfirmarReserva } from "../../../src/modulos/reservas/aplicacion/casos-uso/cambiar-estado-reserva.js";
-import { CrearReserva } from "../../../src/modulos/reservas/aplicacion/casos-uso/crear-reserva.js";
-import { ObtenerReserva } from "../../../src/modulos/reservas/aplicacion/casos-uso/obtener-reserva.js";
-import type { ConsultasReserva, DetalleReservaLeido } from "../../../src/modulos/reservas/aplicacion/puertos/consultas-reserva.js";
-import type { NotificadorReservas } from "../../../src/modulos/reservas/aplicacion/puertos/notificador-reservas.js";
-import type { SolicitudHorario } from "../../../src/modulos/reservas/aplicacion/puertos/verificador-horario.js";
-import type { Reserva } from "../../../src/modulos/reservas/dominio/entidades/reserva.js";
-import type { RepositorioReservas } from "../../../src/modulos/reservas/dominio/repositorios/repositorio-reservas.js";
-import type { AlmacenArchivos } from "../../../src/compartido/aplicacion/puertos/almacen-archivos.js";
+} from "../../../src/compartido/reglas/error-dominio.js";
+import type { Telefono } from "../../../src/compartido/reglas/telefono.js";
+import { AsegurarCliente } from "../../../src/modulos/clientes/casos/asegurar-cliente.js";
+import type { RepositorioClientes } from "../../../src/modulos/clientes/reglas/repositorio-clientes.js";
+import { CancelarReserva, ConfirmarReserva } from "../../../src/modulos/reservas/casos/cambiar-estado-reserva.js";
+import { CrearReserva } from "../../../src/modulos/reservas/casos/crear-reserva.js";
+import { ObtenerReserva } from "../../../src/modulos/reservas/casos/obtener-reserva.js";
+import type { ConsultasReserva, DetalleReservaLeido } from "../../../src/modulos/reservas/contratos/consultas-reserva.js";
+import type { NotificadorReservas } from "../../../src/modulos/reservas/contratos/notificador-reservas.js";
+import type { SolicitudHorario } from "../../../src/modulos/reservas/contratos/verificador-horario.js";
+import type { Reserva } from "../../../src/modulos/reservas/reglas/reserva.js";
+import type { RepositorioReservas } from "../../../src/modulos/reservas/reglas/repositorio-reservas.js";
+import type { AlmacenArchivos } from "../../../src/compartido/contratos/almacen-archivos.js";
 
 const archivosFalsos: AlmacenArchivos = { guardar: async () => {}, eliminar: async () => {}, urlPublica: (c) => `/archivos/${c}` };
 
