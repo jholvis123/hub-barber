@@ -114,6 +114,10 @@
   .panel-movil .panel-contenido {
     @apply max-w-xl px-4 pt-2 pb-8;
   }
+  .panel-movil.panel-ancho .panel-cabecera,
+  .panel-movil.panel-ancho .panel-contenido {
+    @apply max-w-7xl lg:px-8;
+  }
   .panel-movil .panel-nav {
     @apply fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-tarjeta/95 px-1 pb-[env(safe-area-inset-bottom)] text-tinta-suave backdrop-blur;
   }

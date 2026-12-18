@@ -1,0 +1,149 @@
+import type { BarberoAdmin, CitaAgenda } from "@bar/shared";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { intervaloLocal, repartirBloques } from "../../core/utilidades/calendario-agenda";
+import { ESTADOS_CITA } from "../../core/utilidades/citas";
+
+const ALTO_HORA = 80;
+const ANCHO_HORA = 56;
+const nombreDia = new Intl.DateTimeFormat("es-BO", { weekday: "short", timeZone: "UTC" });
+const diaCompleto = new Intl.DateTimeFormat("es-BO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+const tonos = {
+  PENDIENTE: "border-alerta/30 bg-alerta-suave text-alerta",
+  CONFIRMADA: "border-acento/30 bg-acento-suave text-acento-oscuro",
+  COMPLETADA: "border-exito/30 bg-exito-suave text-exito",
+  NO_ASISTIO: "border-peligro/25 bg-peligro-suave text-peligro",
+  CANCELADA: "border-linea bg-papel text-tinta-suave",
+};
+
+type CitaLocal = ReturnType<typeof intervaloLocal> & { cita: CitaAgenda };
+interface Props {
+  citas: CitaAgenda[];
+  barberos: BarberoAdmin[];
+  barberoId?: string;
+  dias: string[];
+  fecha: string;
+  hoy: string;
+  zona: string;
+  abrirCita: (id: string, origen: HTMLButtonElement) => void;
+  abrirDia: (fecha: string) => void;
+}
+
+export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, zona, abrirCita, abrirDia }: Props) {
+  const semana = dias.length > 1;
+  const contenedor = useRef<HTMLDivElement>(null);
+  const diaSeleccionado = useRef<HTMLButtonElement>(null);
+  const colocado = useRef(false);
+  const locales = useMemo(() => citas.map((cita) => ({ ...intervaloLocal(cita, zona), cita })), [citas, zona]);
+  const columnas = useMemo(() => {
+    const columnas = new Map<string, { nombre: string; citas: CitaLocal[] }>();
+    if (semana) {
+      for (const dia of dias) columnas.set(dia, { nombre: dia, citas: [] });
+    } else {
+      for (const barbero of barberos) {
+        if (barberoId ? barbero.id === barberoId : barbero.activo) {
+          columnas.set(barbero.id, { nombre: barbero.nombre, citas: [] });
+        }
+      }
+    }
+
+    for (const local of locales) {
+      const { id, nombre } = local.cita.barbero;
+      const clave = semana ? local.fecha : id;
+      if (!semana && !columnas.has(clave)) columnas.set(clave, { nombre, citas: [] });
+      columnas.get(clave)?.citas.push(local);
+    }
+    if (!columnas.size) columnas.set("", { nombre: barberoId ? "Barbero seleccionado" : "Citas", citas: [] });
+    return [...columnas.entries()];
+  }, [barberoId, barberos, dias, locales, semana]);
+
+  const inicio = Math.min(8, ...locales.map((c) => Math.floor(c.desde / 60)));
+  const fin = Math.max(20, ...locales.map((c) => Math.ceil(c.hasta / 60)));
+  const primera = locales.find((c) => c.fecha === fecha) ?? locales[0];
+  const saltoInicial = primera ? Math.max(0, Math.floor(primera.desde / 60) - inicio - 1) : 0;
+
+  useLayoutEffect(() => {
+    if (!contenedor.current || colocado.current) return;
+    colocado.current = true;
+    contenedor.current.scrollTop = saltoInicial * ALTO_HORA;
+    if (diaSeleccionado.current) {
+      const diferencia = diaSeleccionado.current.getBoundingClientRect().left - contenedor.current.getBoundingClientRect().left;
+      contenedor.current.scrollLeft = Math.max(0, diferencia - ANCHO_HORA);
+    }
+  }, [saltoInicial]);
+
+  const columnasCSS = `${ANCHO_HORA}px repeat(${columnas.length}, minmax(${semana ? "7.4rem" : "9.5rem"}, 1fr))`;
+  const horas = Array.from({ length: fin - inicio }, (_, indice) => inicio + indice);
+  const cuadrilla = {
+    height: horas.length * ALTO_HORA,
+    backgroundImage: "linear-gradient(to bottom, var(--color-linea) 1px, transparent 1px)",
+    backgroundSize: `100% ${ALTO_HORA}px`,
+  };
+
+  return (
+    <div ref={contenedor} role="region" aria-label={semana ? "Calendario semanal con horas" : "Calendario diario por barbero"}
+      tabIndex={0} className="isolate max-h-[min(67dvh,52rem)] overflow-auto overscroll-x-contain rounded-2xl border border-linea bg-tarjeta">
+      <div className="grid w-full" style={{ gridTemplateColumns: columnasCSS }}>
+        <div aria-hidden="true" className="sticky top-0 left-0 z-30 grid min-h-15 place-items-center border-r border-b border-linea bg-papel text-xs font-semibold text-tinta-suave">Hora</div>
+        {columnas.map(([clave, columna]) => (
+          semana ? (
+            <button key={clave} type="button" ref={clave === fecha ? diaSeleccionado : undefined} aria-current={clave === hoy ? "date" : undefined}
+              aria-label={`Abrir ${diaCompleto.format(new Date(`${clave}T12:00:00Z`))}`}
+              onClick={() => abrirDia(clave)}
+              className={`sticky top-0 z-20 flex min-h-15 items-center justify-center gap-2 border-b border-linea px-2 hover:bg-acento-suave/60 ${clave === fecha ? "bg-acento-suave text-acento-oscuro" : "bg-papel text-tinta"}`}>
+              <span className="font-editorial text-xl">{Number(clave.slice(-2))}</span>
+              <span className="text-xs font-medium capitalize">{nombreDia.format(new Date(`${clave}T12:00:00Z`))}</span>
+            </button>
+          ) : (
+            <div key={clave} className="sticky top-0 z-20 flex min-h-15 min-w-0 items-center justify-between gap-2 border-b border-linea bg-papel px-3">
+              <span className="truncate text-sm font-semibold" title={columna.nombre}>{columna.nombre}</span>
+              <span className="shrink-0 rounded-md bg-tarjeta px-1.5 py-0.5 text-xs font-semibold text-tinta-suave"
+                aria-label={`${columna.citas.length} citas`}>{columna.citas.length}</span>
+            </div>
+          )
+        ))}
+        <div aria-hidden="true" className="sticky left-0 z-10 border-r border-linea bg-tarjeta text-right text-[0.65rem] text-tinta-suave tabular-nums">
+          {horas.map((hora) => <div key={hora} style={{ height: ALTO_HORA }} className="border-t border-linea px-1.5 pt-1">{String(hora).padStart(2, "0")}:00</div>)}
+        </div>
+        {columnas.map(([clave, columna]) => (
+          <div key={clave} className="relative min-w-0 border-r border-linea/65 last:border-r-0" style={cuadrilla}>
+            {repartirBloques(columna.citas, 17).map(({ cita: local, carril, carriles, hastaVisual }) => (
+              <BloqueCita key={local.cita.id} local={local} carril={carril} carriles={carriles}
+                origen={inicio * 60} hastaVisual={hastaVisual} mostrarBarbero={semana} abrirCita={abrirCita} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BloqueCita({ local, carril, carriles, origen, hastaVisual, mostrarBarbero, abrirCita }: {
+  local: CitaLocal;
+  carril: number;
+  carriles: number;
+  origen: number;
+  hastaVisual: number;
+  mostrarBarbero: boolean;
+  abrirCita: Props["abrirCita"];
+}) {
+  const { cita, desde, horaInicio, horaFin } = local;
+  const nombre = cita.cliente.nombre ?? "Cliente sin nombre";
+  const alto = (hastaVisual - desde) * ALTO_HORA / 60;
+  const detalle = `${horaInicio} a ${horaFin}, ${nombre}, ${cita.servicio.nombre}, con ${cita.barbero.nombre}, ${ESTADOS_CITA[cita.estado].texto}`;
+  const posicion: CSSProperties = {
+    insetBlockStart: (desde - origen) * ALTO_HORA / 60,
+    blockSize: alto - 1,
+    insetInlineStart: `calc(${carril * 100 / carriles}% + 2px)`,
+    inlineSize: `calc(${100 / carriles}% - 4px)`,
+  };
+
+  return (
+    <button type="button" aria-label={detalle} title={detalle} onClick={(e) => abrirCita(cita.id, e.currentTarget)} style={posicion}
+      className={`absolute flex min-w-0 flex-col justify-center overflow-hidden rounded-md border px-1.5 text-left text-xs leading-tight hover:brightness-95 focus-visible:z-2 ${tonos[cita.estado]}`}>
+      <span className={`w-full truncate font-semibold ${cita.estado === "CANCELADA" ? "line-through" : ""}`}>{nombre}</span>
+      {alto >= 32 && <span className="w-full truncate text-[0.63rem] tabular-nums">{horaInicio} · {mostrarBarbero ? cita.barbero.nombre : cita.servicio.nombre}</span>}
+      {alto >= 54 && <span className="w-full truncate text-[0.63rem]">{ESTADOS_CITA[cita.estado].texto}</span>}
+    </button>
+  );
+}

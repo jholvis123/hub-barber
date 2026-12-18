@@ -35,7 +35,8 @@ export function MarcoDueno() {
 
   const b = barberia.data;
   return (
-    <EstructuraPanel movil titulo={b.nombre} ambito="Mi barbería" inicio="/mi" enlaces={pestanas}
+    <EstructuraPanel movil ancho={ubicacion.pathname.replace(/\/$/, "") === "/mi/agenda"}
+      titulo={b.nombre} ambito="Mi barbería" inicio="/mi" enlaces={pestanas}
       acciones={<a href={b.urlReserva} target="_blank" rel="noreferrer" className="panel-accion">Ver web <IconoPanel nombre="externo" className="size-4" /></a>}>
       <Outlet context={b} />
     </EstructuraPanel>

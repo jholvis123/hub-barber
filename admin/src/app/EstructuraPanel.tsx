@@ -43,10 +43,11 @@ interface Props {
   pie?: ReactNode;
   /** Celular en cualquier pantalla (equipo de la barbería); si no, barra lateral desde escritorio (superadmin). */
   movil?: boolean;
+  ancho?: boolean;
   children: ReactNode;
 }
 
-export function EstructuraPanel({ titulo, ambito, inicio, enlaces, acciones, pie, movil = false, children }: Props) {
+export function EstructuraPanel({ titulo, ambito, inicio, enlaces, acciones, pie, movil = false, ancho = false, children }: Props) {
   const { pathname } = useLocation();
   const seccion = enlaces.find(({ a, fin }) => pathname === a || (!fin && pathname.startsWith(`${a}/`)));
   const identidad = (
@@ -68,7 +69,7 @@ export function EstructuraPanel({ titulo, ambito, inicio, enlaces, acciones, pie
   );
 
   return (
-    <div className={movil ? "panel-movil" : "panel-marco"}>
+    <div className={`${movil ? "panel-movil" : "panel-marco"}${ancho ? " panel-ancho" : ""}`}>
       <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-tarjeta focus:px-4 focus:py-3">Saltar al contenido</a>
       <aside className={movil ? undefined : "panel-lateral"}>
         {!movil && <div className="hidden px-2 lg:block">{identidad}</div>}
