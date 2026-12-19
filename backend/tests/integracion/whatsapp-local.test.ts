@@ -50,6 +50,7 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
       entorno: cargarEntorno({
         DATABASE_URL: url.href, URL_FRONTEND: "https://reservas.example.invalid",
         SECRETO_ENLACES: "secreto-ficticio-de-integracion-local", NODE_ENV: "development",
+        DEEPSEEK_API_KEY: "ficticia-deepseek", OPENAI_API_KEY: "ficticia-openai", WHATSAPP_IA_SOLICITUDES_DIA: "2",
       }),
     });
     const login = await app.inject({ method: "POST", url: "/api/admin/sesion", headers: { "x-panel": "1" }, payload: { correo, contrasena: clave } });
@@ -99,6 +100,32 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     expect(await directorio.porPhoneNumberId(phoneNumberId)).toBeNull();
     expect(encolar).not.toHaveBeenCalled();
     expect(fetchReal).not.toHaveBeenCalled();
+
+    const lectura = JSON.stringify({ intencion: "servicios", servicio: null, barbero: null, fecha: null, hora: null });
+    fetchReal.mockResolvedValueOnce(Response.json({
+      choices: [{ finish_reason: "stop", message: { content: lectura } }], usage: { prompt_tokens: 100, completion_tokens: 20 },
+    })).mockResolvedValueOnce(Response.json({
+      status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: lectura }] }],
+      usage: { input_tokens: 110, output_tokens: 25 },
+    }));
+    const conIa = async (motor: string) => {
+      const r = await app.inject({ method: "POST", url: `${base}/simular`, headers,
+        payload: { sesion, motor, texto: "Oye, a cuánto está un cortecito?" } });
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json();
+    };
+    expect(await conIa("deepseek")).toMatchObject({ motor: "deepseek", texto: expect.stringContaining("Corte de prueba") });
+    expect(await conIa("openai")).toMatchObject({ motor: "openai", texto: expect.stringContaining("Corte de prueba") });
+    expect(await conIa("deepseek")).toMatchObject({ motor: "reglas", fallback: "limite" });
+    expect(fetchReal.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.deepseek.com/chat/completions", "https://api.openai.com/v1/responses",
+    ]);
+    const metricas = await app.inject({ url: `${base}/simulador-ia`, headers });
+    expect(metricas.json()).toMatchObject({ consumo: [
+      { proveedor: "deepseek", solicitudes: 1, entrada: 100, salida: 20, reservados: 0 },
+      { proveedor: "openai", solicitudes: 1, entrada: 110, salida: 25, reservados: 0 },
+    ] });
+    expect(await db.consumoIaWhatsapp.count({ where: { barberiaId: otra.id } })).toBe(0);
   } finally {
     await app.close();
     await db.reserva.deleteMany({ where: { barberiaId: { in: barberias } } });

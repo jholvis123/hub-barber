@@ -5,6 +5,7 @@ import type { EstadoConversacion } from "../../../src/application/bot-whatsapp/p
 import type { BarberiaPublicaDto } from "../../../src/application/barberias/dto/barberia-publica.dto.js";
 import type { ReservaDto } from "../../../src/application/reservas/dto/reserva.dto.js";
 import { ErrorConflicto } from "../../../src/domain/compartido/error-dominio.js";
+import type { InterpretadorConversacion } from "../../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
 
 const telefono = "+12025550101";
 const fecha = "2027-01-03";
@@ -22,7 +23,7 @@ const reserva: ReservaDto = {
   servicio: { id: "s1", nombre: "Corte", duracionMin: 30 }, cliente: { nombre: "Prueba" },
 };
 
-function preparar() {
+function preparar(interpretador?: InterpretadorConversacion) {
   const estados = new Map<string, EstadoConversacion>();
   const crear = vi.fn().mockResolvedValue(reserva);
   const confirmar = vi.fn().mockResolvedValue(undefined);
@@ -44,7 +45,7 @@ function preparar() {
     },
     catalogo: { ejecutar: async (slug) => ({ ...barberia, id: slug === "otra" ? "b2" : "b1" }) },
     disponibilidad: { ejecutar: disponibilidad }, crear: { ejecutar: crear },
-    reservas: { obtener, confirmar, cancelar }, listar, reloj: { ahora: () => new Date("2027-01-01T12:00:00Z") },
+    reservas: { obtener, confirmar, cancelar }, listar, reloj: { ahora: () => new Date("2027-01-01T02:00:00Z") }, interpretador,
   });
   const enviar = (texto: string, barberiaId = "b1", interlocutor = telefono) => bot.ejecutar({
     texto, barberiaId, slug: barberiaId === "b2" ? "otra" : "demo",
@@ -62,6 +63,8 @@ describe("conversación de WhatsApp", () => {
     expect((await c.enviar("servicios")).texto).toContain("Corte — Bs 40 · 30 min");
     await c.elegirCita();
     expect(c.disponibilidad).toHaveBeenCalledWith({ barberiaId: "b1", barberoId: "m1", servicioId: "s1", fecha });
+    expect(c.crear).not.toHaveBeenCalled();
+    await c.enviar("¿Confirmar?");
     expect(c.crear).not.toHaveBeenCalled();
     expect((await c.enviar("confirmar")).texto).toContain("Cita registrada");
     expect(c.crear).toHaveBeenCalledExactlyOnceWith({
@@ -114,5 +117,49 @@ describe("conversación de WhatsApp", () => {
     expect((await c.enviar("confirmar")).texto).toContain("Bienvenida propia");
     expect(c.crear).not.toHaveBeenCalled();
     expect((await c.enviar("web")).abrirWeb).toBe(true);
+  });
+
+  it("interpreta una solicitud informal y completa la cita solo tras una respuesta afirmativa separada", async () => {
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockResolvedValue({
+      motor: "deepseek", lectura: { intencion: "reservar", servicio: 1, barbero: 1, fecha, hora: "10:00" },
+    });
+    const c = preparar({ interpretar });
+    const r = await c.enviar("me agndas un cortecito el domingo con el barbero a las dies? mi correo es alguien@example.invalid");
+    expect(r).toMatchObject({ motor: "deepseek", estado: { paso: "confirmar", inicio }, texto: expect.stringContaining("¿Confirmas") });
+    expect(c.crear).not.toHaveBeenCalled();
+    const [entrada, ambito] = interpretar.mock.calls[0]!;
+    expect(entrada).toMatchObject({ hoy: "2026-12-31", zonaHoraria: "America/La_Paz", servicios: ["Corte"], barberos: ["Barbero"] });
+    expect(entrada.mensaje).not.toContain("example.invalid");
+    expect(JSON.stringify(entrada)).not.toContain(telefono);
+    expect(JSON.stringify(entrada)).not.toContain("Prueba");
+    expect(ambito).toEqual({ barberiaId: "b1", motor: undefined });
+    await c.enviar("Sí, confirmo");
+    expect(c.crear).toHaveBeenCalledOnce();
+    expect(interpretar).toHaveBeenCalledTimes(1);
+    await c.enviar("mismo servicio y el mismo barbero que antes");
+    expect(interpretar.mock.calls[1]?.[0].contexto).toMatchObject({ servicio: 1, barbero: 1, fecha, hora: "10:00" });
+  });
+
+  it("resuelve comandos y fechas sencillas sin IA, y conserva el menú si falla el proveedor", async () => {
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockRejectedValue(new Error("timeout"));
+    const c = preparar({ interpretar });
+    for (const comando of ["hola", "precios", "horarios", "1", "1", "mañana"]) await c.enviar(comando);
+    expect(c.disponibilidad).toHaveBeenCalledWith(expect.objectContaining({ fecha: "2027-01-01" }));
+    expect(interpretar).not.toHaveBeenCalled();
+    expect(await c.enviar("io qro algo bueno")).toMatchObject({ motor: "reglas", fallback: "error-proveedor" });
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  it("usa la lectura natural para seleccionar qué cancelar, pero no cancela sin confirmación", async () => {
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockResolvedValue({
+      motor: "openai", lectura: { intencion: "cancelar", servicio: 1, barbero: null, fecha, hora: "10:00" },
+    });
+    const c = preparar({ interpretar });
+    const r = await c.enviar("no voy a poder ir al corte del domingo de las diez, bórrame la cita");
+    expect(r.estado.paso).toBe("confirmar-cancelacion");
+    expect(c.cancelar).not.toHaveBeenCalled();
+    await c.enviar("Sí, cancélala");
+    expect(c.cancelar).toHaveBeenCalledExactlyOnceWith("b1", "r1");
+    expect(interpretar).toHaveBeenCalledTimes(1);
   });
 });

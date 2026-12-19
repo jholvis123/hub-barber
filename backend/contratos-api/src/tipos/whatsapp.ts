@@ -34,4 +34,23 @@ export interface RespuestaSimuladorWhatsapp {
   texto: string;
   paso: string;
   abrirWeb: boolean;
+  motor: MotorWhatsappAdmin;
+  fallback?: "sin-credencial" | "limite" | "sin-interpretacion" | "error-proveedor";
+}
+
+export type MotorWhatsappAdmin = "reglas" | "deepseek" | "openai";
+export interface SimuladorIaWhatsappAdmin {
+  dia: string;
+  motorPredeterminado: MotorWhatsappAdmin;
+  limites: { solicitudes: number; tokens: number };
+  proveedores: Record<Exclude<MotorWhatsappAdmin, "reglas">, { disponible: boolean; modelo: string }>;
+  consumo: {
+    proveedor: Exclude<MotorWhatsappAdmin, "reglas">;
+    solicitudes: number;
+    entrada: number;
+    salida: number;
+    fallos: number;
+    reservados: number;
+    costoEstimadoUsd: number;
+  }[];
 }

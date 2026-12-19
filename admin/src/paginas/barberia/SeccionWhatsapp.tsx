@@ -1,6 +1,6 @@
-import type { AjustesWhatsappAdmin, WhatsappAdmin } from "@bar/shared";
+import type { AjustesWhatsappAdmin, MotorWhatsappAdmin, RespuestaSimuladorWhatsapp, WhatsappAdmin } from "@bar/shared";
 import { useId, useState, type FormEvent } from "react";
-import { useConexionWhatsapp, useGuardarAjustesWhatsapp, useSimularWhatsapp, useWhatsapp } from "../../core/consultas/whatsapp";
+import { useConexionWhatsapp, useGuardarAjustesWhatsapp, useSimuladorIaWhatsapp, useSimularWhatsapp, useWhatsapp } from "../../core/consultas/whatsapp";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto, Campo } from "../../ui/componentes/Campo";
@@ -146,28 +146,60 @@ function FormularioChatbot({ barberiaId, ajustes }: { barberiaId: string; ajuste
   );
 }
 
+const motores = { reglas: "Reglas programadas", deepseek: "DeepSeek", openai: "OpenAI" } as const;
+const opcionesMotor = ["reglas", "deepseek", "openai"] as const;
+const avisosFallback = {
+  "sin-credencial": "Proveedor sin credencial",
+  limite: "Límite de uso o de entrada",
+  "sin-interpretacion": "Interpretación no concluyente",
+  "error-proveedor": "Respuesta no válida o fallo del proveedor",
+};
+const usd = new Intl.NumberFormat("es", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
+
 function SimuladorWhatsapp({ barberiaId }: { barberiaId: string }) {
   const titulo = useId();
   const simular = useSimularWhatsapp(barberiaId);
+  const ia = useSimuladorIaWhatsapp(barberiaId);
+  const [motor, setMotor] = useState<MotorWhatsappAdmin>("reglas");
   const [sesion, setSesion] = useState(() => crypto.randomUUID());
   const [texto, setTexto] = useState("");
-  const [mensajes, setMensajes] = useState<{ texto: string; respuesta: string }[]>([]);
+  const [mensajes, setMensajes] = useState<{ texto: string; respuesta: RespuestaSimuladorWhatsapp }[]>([]);
+  const reiniciar = () => { setSesion(crypto.randomUUID()); setMensajes([]); setTexto(""); };
   return (
-    <Tarjeta titulo="Simulador local" descripcion="No envía WhatsApp. Las citas de prueba se guardan en la agenda local con un cliente ficticio.">
+    <Tarjeta titulo="Simulador local" descripcion="Las citas se guardan en la agenda local. Los modos con IA pueden consumir tokens; ninguno envía WhatsApp.">
+      <fieldset disabled={simular.isPending} className="mb-3 flex flex-wrap gap-2">
+        <legend className="mb-2 text-sm font-semibold">Motor de la conversación</legend>
+        {opcionesMotor.map((valor) => (
+          <label key={valor} className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm">
+            <input className="accent-acento" type="radio" name={`${titulo}-motor`} checked={motor === valor}
+              onChange={() => { setMotor(valor); reiniciar(); }} />
+            {motores[valor]}
+          </label>
+        ))}
+      </fieldset>
+      <p className="mb-3 text-xs text-tinta-suave" role="status">
+        {motor === "reglas" ? "Los comandos conocidos no consumen tokens."
+          : ia.data?.proveedores[motor].disponible ? `${ia.data.proveedores[motor].modelo} · solo interpreta mensajes no reconocidos por las reglas.`
+          : "No se confirmó una credencial para este proveedor. Si falta, el chat responde con reglas."}
+        {" "}Cambiar de motor inicia una conversación nueva.
+      </p>
       <div role="log" aria-label="Conversación de prueba" tabIndex={0} className="mb-3 grid max-h-80 gap-3 overflow-auto rounded-xl border border-linea bg-papel p-3 text-sm">
         {mensajes.length === 0 && <p className="text-tinta-suave">Activa y guarda el chatbot. Luego escribe «hola» para empezar.</p>}
         {mensajes.map((m, i) => <div key={i} className="grid gap-2">
           <p className="max-w-[85%] whitespace-pre-wrap break-words justify-self-end rounded-lg bg-acento-suave px-3 py-2">{m.texto}</p>
-          <p className="max-w-[92%] whitespace-pre-wrap break-words justify-self-start rounded-lg border border-linea bg-tarjeta px-3 py-2">{m.respuesta}</p>
+          <div className="max-w-[92%] break-words justify-self-start rounded-lg border border-linea bg-tarjeta px-3 py-2">
+            <p className="mb-1 text-xs text-tinta-suave">{motores[m.respuesta.motor]}{m.respuesta.fallback && ` · ${avisosFallback[m.respuesta.fallback]}`}</p>
+            <p className="whitespace-pre-wrap">{m.respuesta.texto}</p>
+          </div>
         </div>)}
       </div>
       <form className="grid gap-2" aria-labelledby={titulo} onSubmit={(e) => {
         e.preventDefault();
         const entrada = texto.trim();
         if (!entrada || simular.isPending) return;
-        simular.mutate({ sesion, texto: entrada }, {
+        simular.mutate({ sesion, texto: entrada, motor }, {
           onSuccess: (r) => {
-            setMensajes((previo) => [...previo.slice(-29), { texto: entrada, respuesta: r.texto }]);
+            setMensajes((previo) => [...previo.slice(-29), { texto: entrada, respuesta: r }]);
             setTexto("");
           },
           onError: avisarError,
@@ -177,11 +209,23 @@ function SimuladorWhatsapp({ barberiaId }: { barberiaId: string }) {
         <Campo etiqueta="Mensaje de prueba" name="mensaje" required maxLength={500} readOnly={simular.isPending} value={texto} onChange={(e) => setTexto(e.target.value)} />
         <div className="flex flex-wrap gap-2">
           <Boton type="submit" cargando={simular.isPending}>Enviar</Boton>
-          <Boton type="button" variante="secundario" disabled={simular.isPending} onClick={() => {
-            setSesion(crypto.randomUUID()); setMensajes([]); setTexto("");
-          }}>Nueva conversación</Boton>
+          <Boton type="button" variante="secundario" disabled={simular.isPending} onClick={reiniciar}>Nueva conversación</Boton>
         </div>
       </form>
+      {ia.data && (
+        <details className="mt-4 rounded-lg border border-linea px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-semibold">Consumo de IA de la barbería · {ia.data.dia} UTC</summary>
+          <p className="my-2 text-xs text-tinta-suave">
+            Cupo diario compartido: {ia.data.limites.solicitudes} solicitudes y {ia.data.limites.tokens} tokens.
+            El costo es una estimación sobre el uso medido.
+          </p>
+          {ia.data.consumo.length === 0 && <p>Sin consumo registrado.</p>}
+          {ia.data.consumo.map((uso) => <p key={uso.proveedor} className="mt-1">
+            {motores[uso.proveedor]}: {uso.solicitudes} solicitudes, {uso.entrada} tokens de entrada y {uso.salida} de salida;
+            {` ${uso.fallos} fallos, ${uso.reservados} tokens reservados, ${usd.format(uso.costoEstimadoUsd)} estimados.`}
+          </p>)}
+        </details>
+      )}
     </Tarjeta>
   );
 }

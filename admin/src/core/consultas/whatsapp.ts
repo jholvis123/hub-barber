@@ -1,4 +1,4 @@
-import type { AjustesWhatsappAdmin, DatosConexionWhatsappAdmin, RespuestaSimuladorWhatsapp, WhatsappAdmin } from "@bar/shared";
+import type { AjustesWhatsappAdmin, DatosConexionWhatsappAdmin, MotorWhatsappAdmin, RespuestaSimuladorWhatsapp, SimuladorIaWhatsappAdmin, WhatsappAdmin } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pedirAdmin } from "../api/cliente";
 
@@ -27,9 +27,18 @@ export function useConexionWhatsapp(barberiaId: string) {
 }
 
 export function useSimularWhatsapp(barberiaId: string) {
+  const cache = useQueryClient();
   return useMutation({
-    mutationFn: (cuerpo: { sesion: string; texto: string }) => pedirAdmin<RespuestaSimuladorWhatsapp>(
+    mutationFn: (cuerpo: { sesion: string; texto: string; motor: MotorWhatsappAdmin }) => pedirAdmin<RespuestaSimuladorWhatsapp>(
       `${ruta(barberiaId)}/simular`, { metodo: "POST", cuerpo },
     ),
+    onSettled: () => { void cache.invalidateQueries({ queryKey: [...clave(barberiaId), "simulador-ia"] }); },
+  });
+}
+
+export function useSimuladorIaWhatsapp(barberiaId: string) {
+  return useQuery({
+    queryKey: [...clave(barberiaId), "simulador-ia"],
+    queryFn: () => pedirAdmin<SimuladorIaWhatsappAdmin>(`${ruta(barberiaId)}/simulador-ia`),
   });
 }

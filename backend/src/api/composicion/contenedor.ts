@@ -137,6 +137,7 @@ import { ConversacionesWhatsappPrisma } from "../../infrastructure/persistencia/
 import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/administrar-whatsapp.js";
 import { ConversarWhatsapp } from "../../application/bot-whatsapp/casos/conversar-whatsapp.js";
 import { registrarRutasWhatsappAdmin } from "../http/bot-whatsapp/whatsapp-admin.rutas.js";
+import { componerIaWhatsapp } from "./ia-whatsapp.js";
 import { firmaWebhookValida } from "../../infrastructure/mensajeria/whatsapp/firma-webhook.js";
 import { WebhookControlador } from "../http/bot-whatsapp/webhook.controlador.js";
 import { registrarRutasWhatsapp } from "../http/bot-whatsapp/whatsapp.rutas.js";
@@ -257,9 +258,11 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     confirmar: confirmarReserva,
     cancelar: cancelarReserva,
   });
+  const ia = componerIaWhatsapp(entorno, db, reloj);
   const dependenciasConversar = {
     conversaciones: new ConversacionesWhatsappPrisma(db), catalogo: obtenerBarberiaPublica, disponibilidad: consultarDisponibilidad,
     crear: crearReserva, reservas: reservasCliente, reloj, listar: consultasReserva.listarVigentesDelCliente.bind(consultasReserva),
+    interpretador: ia.interpretador,
   };
   const conversar = new ConversarWhatsapp(dependenciasConversar);
   const baseLocal = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(entorno.DATABASE_URL).hostname);
@@ -488,6 +491,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
               registrarRutasWhatsappAdmin(barberia, {
                 administrar: administrarWhatsapp, simulador,
+                consultarIa: ia.consultar,
                 slugActivo: async (id) => (await db.barberia.findFirst({ where: { id, activa: true }, select: { slug: true } }))?.slug ?? null,
               });
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);

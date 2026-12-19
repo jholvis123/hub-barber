@@ -64,6 +64,7 @@ model Barberia {
   devoluciones    Devolucion[]
   conexionWhatsapp ConexionWhatsapp?
   conversacionesWhatsapp ConversacionWhatsapp[]
+  consumoIaWhatsapp ConsumoIaWhatsapp[]
 
   @@map("barberias")
 }
@@ -456,11 +457,28 @@ model ConversacionWhatsapp {
   canal         String
   interlocutor  String
   estado        Json
-  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+  actualizadoEn DateTime @map("actualizado_en")
+  bloqueoHasta  DateTime? @map("bloqueo_hasta")
   barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, canal, interlocutor])
   @@map("conversaciones_whatsapp")
+}
+
+model ConsumoIaWhatsapp {
+  barberiaId     String   @map("barberia_id") @db.Uuid
+  dia            DateTime @db.Date
+  proveedor      String
+  solicitudes    Int      @default(0)
+  fallos         Int      @default(0)
+  entrada        Int      @default(0)
+  salida         Int      @default(0)
+  reservados     Int      @default(0)
+  costoMicrousd  BigInt   @default(0) @map("costo_microusd")
+  barberia       Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@id([barberiaId, dia, proveedor])
+  @@map("consumo_ia_whatsapp")
 }
 
 enum DireccionMensaje {
