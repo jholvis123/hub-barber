@@ -443,6 +443,9 @@ model ConexionWhatsapp {
   expiraEn      DateTime? @map("expira_en")
   verificadaEn  DateTime? @map("verificada_en")
   revocadaEn    DateTime? @map("revocada_en")
+  tokenCifrado  String?   @map("token_cifrado")
+  origen        String    @default("manual")
+  coexistencia  Boolean   @default(false)
   ajustes       Json      @default("{}")
   creadoEn      DateTime  @default(now()) @map("creado_en")
   actualizadoEn DateTime  @updatedAt @map("actualizado_en")
@@ -450,6 +453,17 @@ model ConexionWhatsapp {
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@map("conexiones_whatsapp")
+}
+
+model IntentoConexionWhatsapp {
+  estadoHash  String   @id @map("estado_hash")
+  barberiaId  String   @map("barberia_id") @db.Uuid
+  sesionId    String   @map("sesion_id") @db.Uuid
+  codigoHash  String?  @unique @map("codigo_hash")
+  expiraEn    DateTime @map("expira_en")
+
+  @@index([expiraEn])
+  @@map("intentos_conexion_whatsapp")
 }
 
 model ConversacionWhatsapp {

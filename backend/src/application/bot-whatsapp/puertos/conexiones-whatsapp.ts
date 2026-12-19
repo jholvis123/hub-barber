@@ -26,6 +26,9 @@ export interface ConexionWhatsapp {
   expiraEn: Date | null;
   verificadaEn: Date | null;
   revocadaEn: Date | null;
+  origen?: "manual" | "meta";
+  coexistencia?: boolean;
+  desuscripcionPendiente?: boolean;
   ajustes: AjustesWhatsapp;
 }
 
@@ -40,11 +43,6 @@ export interface ConexionesWhatsapp {
 /** El adaptador resuelve y comprueba la credencial en el servidor, sin devolverla al caso de uso. */
 export interface VerificadorConexionWhatsapp {
   verificar(barberiaId: string, datos: DatosConexionWhatsapp): Promise<void>;
-}
-
-/** Punto de entrada del futuro Embedded Signup; no se invoca hasta que exista el proveedor. */
-export interface AutorizadorWhatsapp {
-  completar(barberiaId: string, codigo: string, estado: string): Promise<DatosConexionWhatsapp>;
 }
 
 export const AJUSTES_WHATSAPP: AjustesWhatsapp = {

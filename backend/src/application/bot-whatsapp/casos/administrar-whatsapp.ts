@@ -19,6 +19,9 @@ export class AdministrarWhatsapp {
       phoneNumberId: conexion?.phoneNumberId ?? null, wabaId: conexion?.wabaId ?? null, numero: conexion?.numero ?? null,
       expiraEn: conexion?.expiraEn?.toISOString() ?? null,
       verificadaEn: conexion?.verificadaEn?.toISOString() ?? null,
+      origen: conexion?.origen ?? "manual",
+      coexistencia: conexion?.coexistencia ?? false,
+      desuscripcionPendiente: conexion?.desuscripcionPendiente ?? false,
     };
   }
 

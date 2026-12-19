@@ -138,6 +138,8 @@ import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/admini
 import { ConversarWhatsapp } from "../../application/bot-whatsapp/casos/conversar-whatsapp.js";
 import { registrarRutasWhatsappAdmin } from "../http/bot-whatsapp/whatsapp-admin.rutas.js";
 import { componerIaWhatsapp } from "./ia-whatsapp.js";
+import { componerAltaWhatsapp } from "./alta-whatsapp.js";
+import { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
 import { firmaWebhookValida } from "../../infrastructure/mensajeria/whatsapp/firma-webhook.js";
 import { WebhookControlador } from "../http/bot-whatsapp/webhook.controlador.js";
 import { registrarRutasWhatsapp } from "../http/bot-whatsapp/whatsapp.rutas.js";
@@ -227,12 +229,17 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const generarTarjeta = new GenerarTarjetaReserva(new RenderizadorSatori());
 
   // ── mensajeria (WhatsApp) ──
-  const conexionesWhatsapp = new ConexionesWhatsappPrisma(db);
+  const cifradoWhatsapp = entorno.WHATSAPP_SIGNUP_CLAVE ? new CifradoTokenWhatsapp(
+    Buffer.from(entorno.WHATSAPP_SIGNUP_CLAVE, "hex"),
+    entorno.WHATSAPP_SIGNUP_CLAVE_ANTERIOR ? Buffer.from(entorno.WHATSAPP_SIGNUP_CLAVE_ANTERIOR, "hex") : undefined,
+  ) : undefined;
+  const conexionesWhatsapp = new ConexionesWhatsappPrisma(db, cifradoWhatsapp);
+  const altaWhatsapp = componerAltaWhatsapp(entorno, db, conexionesWhatsapp, reloj);
   const modoSimuladoLegado = !entorno.WHATSAPP_TOKEN && (entorno.NODE_ENV !== "production" || entorno.PERMITIR_WHATSAPP_SIMULADO);
   const canal = new CanalWhatsappPorBarberia(conexionesWhatsapp, entorno.WHATSAPP_VERSION_API, {
     barberiaId: entorno.WHATSAPP_LEGACY_BARBERIA_ID, token: entorno.WHATSAPP_TOKEN,
     simulado: modoSimuladoLegado ? new CanalWhatsappConsola(logger, resolve("almacenamiento", "whatsapp-simulado")) : null,
-  }, (referencia) => process.env[referencia]);
+  }, (referencia) => process.env[referencia], conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp));
   const administrarWhatsapp = new AdministrarWhatsapp(conexionesWhatsapp, canal, reloj);
   if (!entorno.WHATSAPP_APP_SECRET && entorno.NODE_ENV === "production") logger.warn("Webhook de WhatsApp deshabilitado sin App Secret");
 
@@ -491,6 +498,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
               registrarRutasWhatsappAdmin(barberia, {
                 administrar: administrarWhatsapp, simulador,
+                alta: altaWhatsapp, auditoria,
                 consultarIa: ia.consultar,
                 slugActivo: async (id) => (await db.barberia.findFirst({ where: { id, activa: true }, select: { slug: true } }))?.slug ?? null,
               });

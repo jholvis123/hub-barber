@@ -7,6 +7,7 @@ import { AreaTexto, Campo } from "../../ui/componentes/Campo";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
+import { AltaMetaWhatsapp } from "./AltaMetaWhatsapp";
 
 const etiquetas = {
   servicios: "Servicios y precios",
@@ -39,8 +40,9 @@ export function SeccionWhatsapp({ barberiaId, administrarConexion = false }: { b
           <Insignia tono={datos.estado === "verificada" ? "exito" : "neutro"}>{estados[datos.estado]}</Insignia>
           {datos.numero && <span className="text-sm tabular-nums">{datos.numero}</span>}
         </div>
-        {!administrarConexion && <p className="mt-3 text-sm text-tinta-suave">Por ahora el equipo de BarberHub verifica la conexión. La autorización desde este panel estará disponible cuando se habilite Embedded Signup.</p>}
-        {administrarConexion && <FormularioConexion key={`${barberiaId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
+        <AltaMetaWhatsapp key={barberiaId} barberiaId={barberiaId} datos={datos} />
+        {administrarConexion && (datos.origen !== "meta" || (datos.estado === "revocada" && !datos.desuscripcionPendiente)) &&
+          <FormularioConexion key={`${barberiaId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
       </Tarjeta>
       <FormularioChatbot key={`${barberiaId}:${JSON.stringify(datos.ajustes)}`} barberiaId={barberiaId} ajustes={datos.ajustes} />
       {datos.simuladorDisponible && <SimuladorWhatsapp key={barberiaId} barberiaId={barberiaId} />}

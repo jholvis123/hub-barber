@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AdministrarWhatsapp } from "../../../application/bot-whatsapp/casos/administrar-whatsapp.js";
+import type { AltaWhatsapp } from "../../../application/bot-whatsapp/casos/alta-whatsapp.js";
 import type { ConversarWhatsapp } from "../../../application/bot-whatsapp/casos/conversar-whatsapp.js";
 import { FUNCIONES_WHATSAPP } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import { MOTORES_CONVERSACION } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
-import { ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
+import { ErrorNoAutorizado, ErrorNoEncontrado, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
+import type { RegistroAuditoria } from "../../../application/compartido/puertos/registro-auditoria.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
-import { requerirRol, sesionDe } from "../sesiones/requerir-administrador.js";
+import { actorDe, requerirRol, sesionDe } from "../sesiones/requerir-administrador.js";
 
 const nombrePlantilla = z.string().trim().regex(/^[a-z0-9_]{1,128}$/).nullable();
 const ajustes = z.strictObject({
@@ -31,7 +33,21 @@ interface Dependencias {
   simulador: ConversarWhatsapp | null;
   slugActivo: (barberiaId: string) => Promise<string | null>;
   consultarIa: (barberiaId: string) => Promise<unknown>;
+  alta: {
+    servicio: AltaWhatsapp | null;
+    configuracion: { appId: string; configId: string; version: string; coexistencia: boolean } | null;
+    origen: string;
+    pendientes: string[];
+  };
+  auditoria: RegistroAuditoria;
 }
+
+const altaCompletada = z.strictObject({
+  estado: z.string().regex(/^[\w-]{43}$/),
+  codigo: z.string().min(1).max(4096).regex(/^[\w.-]+$/),
+  wabaId: idMeta, phoneNumberId: idMeta, coexistencia: z.boolean(),
+  pin: z.string().regex(/^\d{6}$/).optional(),
+});
 
 export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencias): void {
   const base = "/barberias/:barberiaId/whatsapp";
@@ -40,6 +56,7 @@ export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencia
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     return r.header("Cache-Control", "no-store").send({
       ...await d.administrar.obtener(barberiaId), simuladorDisponible: !!d.simulador,
+      altaMeta: { configuracion: d.alta.configuracion, pendientes: d.alta.pendientes },
     });
   });
   api.put(base, async (p, r) => {
@@ -53,6 +70,32 @@ export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencia
   api.delete(`${base}/conexion`, soloSuperadmin, async (p, r) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     return r.send(await d.administrar.revocar(barberiaId));
+  });
+  const soloPanel = { onRequest: async (p: FastifyRequest) => {
+    if (p.headers.origin !== d.alta.origen) throw new ErrorNoAutorizado("Origen del panel no autorizado");
+  } };
+  api.post(`${base}/alta-meta`, soloPanel, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    if (!d.alta.configuracion || !d.alta.servicio) throw new ErrorReglaNegocio("Embedded Signup todavía no está habilitado");
+    if (!await d.slugActivo(barberiaId)) throw new ErrorNoEncontrado("Barbería activa no encontrada");
+    return r.header("Cache-Control", "no-store").send(await d.alta.servicio.iniciar({ barberiaId, sesionId: sesionDe(p).sesionId }));
+  });
+  api.post(`${base}/alta-meta/completar`, { ...soloPanel, bodyLimit: 8192 }, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    if (!d.alta.configuracion || !d.alta.servicio) throw new ErrorReglaNegocio("Embedded Signup todavía no está habilitado");
+    if (!await d.slugActivo(barberiaId)) throw new ErrorNoEncontrado("Barbería activa no encontrada");
+    const entrada = altaCompletada.parse(p.body);
+    if (entrada.coexistencia && !d.alta.configuracion.coexistencia) throw new ErrorReglaNegocio("Coexistencia todavía no está habilitada");
+    await d.alta.servicio.completar({ barberiaId, sesionId: sesionDe(p).sesionId }, entrada);
+    await d.auditoria.registrar(actorDe(p), { accion: "whatsapp.vincular-meta", entidad: "barberia", entidadId: barberiaId, barberiaId });
+    return r.code(204).send();
+  });
+  api.delete(`${base}/alta-meta`, soloPanel, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    if (!d.alta.servicio) throw new ErrorReglaNegocio("No se configuró la aplicación necesaria para desconectar esta cuenta");
+    const estado = await d.alta.servicio.desconectar(barberiaId);
+    await d.auditoria.registrar(actorDe(p), { accion: "whatsapp.desvincular-meta", entidad: "barberia", entidadId: barberiaId, barberiaId, detalles: { estado } });
+    return r.send({ estado });
   });
   if (!d.simulador) return;
   const simulador = d.simulador;

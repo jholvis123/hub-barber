@@ -21,6 +21,17 @@ export interface WhatsappAdmin {
   verificadaEn: string | null;
   ajustes: AjustesWhatsappAdmin;
   simuladorDisponible: boolean;
+  origen: "manual" | "meta";
+  coexistencia: boolean;
+  desuscripcionPendiente: boolean;
+  altaMeta: { configuracion: ConfiguracionAltaMeta | null; pendientes: string[] };
+}
+
+export interface ConfiguracionAltaMeta {
+  appId: string;
+  configId: string;
+  version: string;
+  coexistencia: boolean;
 }
 
 export interface DatosConexionWhatsappAdmin {

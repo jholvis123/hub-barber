@@ -15,6 +15,7 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
     private readonly versionApi: string,
     private readonly legado: { barberiaId: string; token: string; simulado: CanalWhatsapp | null },
     private readonly secreto: (referencia: string) => string | undefined,
+    private readonly tokenMeta?: (barberiaId: string, phoneNumberId: string) => Promise<string | null>,
   ) {}
 
   private credencial(barberiaId: string, phoneNumberId: string) {
@@ -38,6 +39,11 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
     if (conexion) {
       if (conexion.barberiaId !== barberiaId || !conexionVigente(conexion, new Date())) {
         throw new ErrorReglaNegocio("La conexión de WhatsApp no está autorizada para este envío");
+      }
+      if (conexion.origen === "meta") {
+        const token = await this.tokenMeta?.(conexion.barberiaId, phoneNumberId);
+        if (!token) throw new ErrorReglaNegocio("La autorización de Meta ya no está disponible");
+        return new CanalWhatsappCloud({ token, versionApi: this.versionApi }).enviar(phoneNumberId, para, mensaje);
       }
       return this.credencial(conexion.barberiaId, phoneNumberId).enviar(phoneNumberId, para, mensaje);
     }

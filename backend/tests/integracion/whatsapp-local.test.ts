@@ -45,12 +45,22 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
       correo, nombre: "Dueño de prueba", rol: "DUENO", barberiaId: barberia.id,
       hashContrasena: await new HasheadorScrypt().hashear(clave),
     } });
+    const otroCorreo = `otra-${correo}`;
+    await db.administrador.create({ data: {
+      correo: otroCorreo, nombre: "Otro dueño", rol: "DUENO", barberiaId: otra.id,
+      hashContrasena: await new HasheadorScrypt().hashear(clave),
+    } });
+    const origen = "https://panel.example.invalid";
     await registrarModulos(app, {
       db, cola: { encolar, procesar: async () => {} }, logger,
       entorno: cargarEntorno({
         DATABASE_URL: url.href, URL_FRONTEND: "https://reservas.example.invalid",
         SECRETO_ENLACES: "secreto-ficticio-de-integracion-local", NODE_ENV: "development",
         DEEPSEEK_API_KEY: "ficticia-deepseek", OPENAI_API_KEY: "ficticia-openai", WHATSAPP_IA_SOLICITUDES_DIA: "2",
+        URL_PANEL_ADMIN: origen, WHATSAPP_SIGNUP_HABILITADO: "true",
+        WHATSAPP_SIGNUP_APP_ID: "12121", WHATSAPP_SIGNUP_CONFIG_ID: "23232",
+        WHATSAPP_APP_SECRET: "ficticio-app", WHATSAPP_SIGNUP_TOKEN_DEPURACION: "ficticio-debug",
+        WHATSAPP_TOKEN_VERIFICACION: "ficticio-webhook", WHATSAPP_SIGNUP_CLAVE: "ab".repeat(32),
       }),
     });
     const login = await app.inject({ method: "POST", url: "/api/admin/sesion", headers: { "x-panel": "1" }, payload: { correo, contrasena: clave } });
@@ -126,8 +136,75 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
       { proveedor: "openai", solicitudes: 1, entrada: 110, salida: 25, reservados: 0 },
     ] });
     expect(await db.consumoIaWhatsapp.count({ where: { barberiaId: otra.id } })).toBe(0);
+
+    const otraSesion = await app.inject({ method: "POST", url: "/api/admin/sesion",
+      headers: { "x-panel": "1" }, payload: { correo: otroCorreo, contrasena: clave } });
+    expect(otraSesion.statusCode, otraSesion.body).toBe(200);
+    const metaHeaders = { ...headers, origin: origen };
+    const otraHeaders = { ...metaHeaders, cookie: otraSesion.headers["set-cookie"]!.toString().split(";")[0]! };
+    const alta = `${base}/alta-meta`;
+    const otraAlta = `/api/admin/barberias/${otra.id}/whatsapp/alta-meta`;
+    const iniciar = async () => {
+      const r = await app.inject({ method: "POST", url: alta, headers: metaHeaders });
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json<{ estado: string }>().estado;
+    };
+    const completar = (estado: string, codigo: string, cambios: object = {}) => app.inject({
+      method: "POST", url: `${alta}/completar`, headers: metaHeaders,
+      payload: { estado, codigo, phoneNumberId, wabaId: "10001", coexistencia: false, pin: "735491", ...cambios },
+    });
+    const permisos = ["whatsapp_business_management", "whatsapp_business_messaging"];
+    const prepararMeta = ({ ids = ["10001"], numero = phoneNumberId } = {}) => {
+      fetchReal.mockResolvedValueOnce(Response.json({ access_token: "ficticio-negocio" }))
+        .mockResolvedValueOnce(Response.json({ data: {
+          app_id: "12121", is_valid: true, scopes: permisos,
+          granular_scopes: permisos.map((scope) => ({ scope, target_ids: ids })),
+        } }));
+      if (ids.includes("10001")) {
+        fetchReal.mockResolvedValueOnce(Response.json({ data: [{ id: numero }] }));
+        if (numero === phoneNumberId) fetchReal.mockResolvedValueOnce(Response.json({
+          id: numero, display_phone_number: "+1 202 555 0101", status: "PENDING",
+        }));
+      }
+    };
+    fetchReal.mockClear();
+    expect((await app.inject({ method: "POST", url: alta, headers: { ...headers, origin: "https://evil.example.invalid" } })).statusCode).toBe(403);
+    const estado = await iniciar();
+    expect((await app.inject({ method: "POST", url: `${otraAlta}/completar`, headers: otraHeaders,
+      payload: { estado, codigo: "codigo-valido", phoneNumberId, wabaId: "10001", coexistencia: false } })).statusCode).toBe(422);
+    expect(fetchReal).not.toHaveBeenCalled();
+
+    prepararMeta({ ids: ["10002"] });
+    expect((await completar(await iniciar(), "codigo-sin-permiso")).statusCode).toBe(422);
+    prepararMeta({ numero: otroNumero });
+    expect((await completar(await iniciar(), "codigo-numero-alterado")).statusCode).toBe(422);
+    prepararMeta({ ids: ["10001", "10002"] });
+    const ocupado = await completar(await iniciar(), "codigo-ocupado", { wabaId: "10002" });
+    expect(ocupado.statusCode).toBe(409);
+    prepararMeta();
+    fetchReal.mockResolvedValueOnce(Response.json({ success: true })).mockResolvedValueOnce(Response.json({ success: true }));
+    const ambas = await Promise.all([completar(estado, "codigo-valido"), completar(estado, "codigo-valido")]);
+    expect(ambas.map((r) => r.statusCode).sort()).toEqual([204, 422]);
+    expect((await completar(await iniciar(), "codigo-valido")).statusCode).toBe(422);
+    const meta = await app.inject({ url: base, headers });
+    expect(meta.json()).toMatchObject({ estado: "verificada", origen: "meta", wabaId: "10001" });
+    expect(meta.body).not.toContain("ficticio-negocio");
+    const persistida = await db.conexionWhatsapp.findUniqueOrThrow({ where: { barberiaId: barberia.id } });
+    expect(persistida.tokenCifrado).toMatch(/^v1\./);
+    expect(persistida.tokenCifrado).not.toContain("ficticio-negocio");
+    expect(fetchReal.mock.calls.filter(([url]) => String(url).endsWith("/register"))).toHaveLength(1);
+    expect(fetchReal.mock.calls.some(([url]) => String(url).endsWith("/messages"))).toBe(false);
+
+    fetchReal.mockResolvedValueOnce(Response.json({ error: {} }, { status: 403 }));
+    expect((await app.inject({ method: "DELETE", url: alta, headers: metaHeaders })).json()).toEqual({ estado: "pendiente-meta" });
+    expect(await directorio.porPhoneNumberId(phoneNumberId)).toBeNull();
+    expect(await directorio.porPhoneNumberId(otroNumero)).toMatchObject({ id: otra.id });
+    fetchReal.mockResolvedValueOnce(Response.json({ success: true }));
+    expect((await app.inject({ method: "DELETE", url: alta, headers: metaHeaders })).json()).toEqual({ estado: "desconectada" });
+    expect(await db.conexionWhatsapp.findUniqueOrThrow({ where: { barberiaId: barberia.id } })).toMatchObject({ tokenCifrado: null });
   } finally {
     await app.close();
+    await db.intentoConexionWhatsapp.deleteMany({ where: { barberiaId: { in: barberias } } });
     await db.reserva.deleteMany({ where: { barberiaId: { in: barberias } } });
     await db.barberia.deleteMany({ where: { id: { in: barberias } } });
     await db.$disconnect();

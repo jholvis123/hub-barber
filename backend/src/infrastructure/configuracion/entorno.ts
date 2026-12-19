@@ -25,6 +25,12 @@ const esquemaEntorno = z
     WHATSAPP_TOKEN_VERIFICACION: z.string().optional().default(""),
     /** "App Secret" de la app de Meta: verifica que los webhooks vienen de Meta. */
     WHATSAPP_APP_SECRET: z.string().optional().default(""),
+    WHATSAPP_SIGNUP_HABILITADO: z.stringbool().default(false),
+    WHATSAPP_SIGNUP_APP_ID: z.string().regex(/^(?:\d{5,32})?$/).default(""),
+    WHATSAPP_SIGNUP_CONFIG_ID: z.string().regex(/^(?:\d{5,32})?$/).default(""),
+    WHATSAPP_SIGNUP_TOKEN_DEPURACION: z.string().default(""),
+    WHATSAPP_SIGNUP_CLAVE: z.string().regex(/^(?:[a-fA-F0-9]{64})?$/).default(""),
+    WHATSAPP_SIGNUP_CLAVE_ANTERIOR: z.string().regex(/^(?:[a-fA-F0-9]{64})?$/).default(""),
     WHATSAPP_VERSION_API: z.string().regex(/^v\d+\.\d+$/, "Usa una versión de Graph API como v25.0").default("v25.0"),
     /** Plantillas aprobadas en Meta para escribir pasadas 24 h (vacío = no usar). */
     WHATSAPP_PLANTILLA_CONFIRMACION: z.string().optional().default(""),
