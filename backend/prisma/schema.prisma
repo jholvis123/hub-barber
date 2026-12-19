@@ -62,6 +62,8 @@ model Barberia {
   cierresPeriodo  CierrePeriodo[]
   liquidaciones   Liquidacion[]
   devoluciones    Devolucion[]
+  conexionWhatsapp ConexionWhatsapp?
+  conversacionesWhatsapp ConversacionWhatsapp[]
 
   @@map("barberias")
 }
@@ -431,6 +433,36 @@ model Liquidacion {
 
 // ─── Mensajería WhatsApp ─────────────────────────────────────────────
 
+model ConexionWhatsapp {
+  id            String   @id @default(uuid()) @db.Uuid
+  barberiaId    String   @unique @map("barberia_id") @db.Uuid
+  phoneNumberId String?  @unique @map("phone_number_id")
+  wabaId        String?  @map("waba_id")
+  numero        String?
+  expiraEn      DateTime? @map("expira_en")
+  verificadaEn  DateTime? @map("verificada_en")
+  revocadaEn    DateTime? @map("revocada_en")
+  ajustes       Json      @default("{}")
+  creadoEn      DateTime  @default(now()) @map("creado_en")
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@map("conexiones_whatsapp")
+}
+
+model ConversacionWhatsapp {
+  barberiaId    String   @map("barberia_id") @db.Uuid
+  canal         String
+  interlocutor  String
+  estado        Json
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+  barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@id([barberiaId, canal, interlocutor])
+  @@map("conversaciones_whatsapp")
+}
+
 enum DireccionMensaje {
   ENTRANTE
   SALIENTE
@@ -444,6 +476,7 @@ model MensajeWhatsapp {
   barberiaId  String           @map("barberia_id") @db.Uuid
   direccion   DireccionMensaje
   waMessageId String?          @unique @map("wa_message_id")
+  phoneNumberId String?        @map("phone_number_id")
   telefono    String
   tipo        String
   contenido   Json
@@ -452,6 +485,7 @@ model MensajeWhatsapp {
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@index([barberiaId, telefono, creadoEn])
+  @@index([barberiaId, phoneNumberId, telefono, creadoEn], map: "mensajes_whatsapp_ventana_numero_idx")
   @@map("mensajes_whatsapp")
 }
 

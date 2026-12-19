@@ -4,6 +4,7 @@ import { aEstiloServicios } from "../../../domain/servicios/media-servicio.js";
 import type { BaseDatos } from "../prisma.js";
 import type { BarberiaPublicaLeida, ConsultasBarberia } from "../../../application/barberias/puertos/consultas-barberia.js";
 import { aUbicacion } from "../../../domain/barberias/ubicacion.js";
+import { conexionVigente } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 
 export class ConsultasBarberiaPrisma implements ConsultasBarberia {
   constructor(private readonly db: BaseDatos) {}
@@ -12,6 +13,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
     const fila = await this.db.barberia.findFirst({
       where: { slug, activa: true },
       include: {
+        conexionWhatsapp: { select: { phoneNumberId: true, numero: true, verificadaEn: true, expiraEn: true, revocadaEn: true } },
         barberos: {
           where: { activo: true },
           orderBy: [{ orden: "asc" }, { nombre: "asc" }],
@@ -22,6 +24,10 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
     });
     if (!fila) return null;
 
+    const conexion = fila.conexionWhatsapp;
+    const whatsappNumero = conexion?.phoneNumberId
+      ? (conexionVigente(conexion, new Date()) ? conexion.numero : null)
+      : fila.whatsappNumero;
     return {
       id: fila.id,
       slug: fila.slug,
@@ -29,7 +35,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       direccion: fila.direccion,
       ubicacion: aUbicacion(fila.latitud, fila.longitud),
       fotoEntrada: fila.fotoEntrada,
-      whatsappNumero: fila.whatsappNumero,
+      whatsappNumero,
       zonaHoraria: fila.zonaHoraria,
       moneda: fila.moneda,
       temaId: fila.temaId,

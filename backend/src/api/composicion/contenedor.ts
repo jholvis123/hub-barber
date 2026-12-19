@@ -101,7 +101,7 @@ import { RepositorioClientesPrisma } from "../../infrastructure/persistencia/cli
 
 import { AccesoReserva } from "../../application/reservas/casos/acceso-reserva.js";
 import { CancelarReserva, ConfirmarReserva } from "../../application/reservas/casos/cambiar-estado-reserva.js";
-import { CrearReserva } from "../../application/reservas/casos/crear-reserva.js";
+import { CrearReserva, type DependenciasCrearReserva } from "../../application/reservas/casos/crear-reserva.js";
 import { LeerInvitacion } from "../../application/reservas/casos/leer-invitacion.js";
 import { ObtenerContactoReserva } from "../../application/reservas/casos/obtener-contacto-reserva.js";
 import { ObtenerReserva } from "../../application/reservas/casos/obtener-reserva.js";
@@ -124,15 +124,19 @@ import { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-equipo
 import { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
 import { NotificarReservaCreada } from "../../application/bot-whatsapp/casos/notificar-reserva-creada.js";
 import type { ConfigMensajeria } from "../../application/bot-whatsapp/puertos/config-mensajeria.js";
-import type { CanalWhatsapp } from "../../application/bot-whatsapp/puertos/canal-whatsapp.js";
 import { EnviadorMensajes } from "../../application/bot-whatsapp/casos/enviador-mensajes.js";
 import { GeneradorTarjetasAdaptador } from "../../infrastructure/mensajeria/whatsapp/generador-tarjetas-adaptador.js";
 import { ReservasClienteAdaptador } from "../../infrastructure/mensajeria/whatsapp/reservas-cliente-adaptador.js";
 import { DirectorioBarberiasPrisma } from "../../infrastructure/persistencia/bot-whatsapp/directorio-barberias-prisma.js";
 import { RegistroMensajesPrisma } from "../../infrastructure/persistencia/bot-whatsapp/registro-mensajes-prisma.js";
 import { ProgramadorAvisosCola } from "../../infrastructure/mensajeria/whatsapp/programador-avisos-cola.js";
-import { CanalWhatsappCloud } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-cloud.js";
 import { CanalWhatsappConsola } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-consola.js";
+import { CanalWhatsappPorBarberia } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-por-barberia.js";
+import { ConexionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conexiones-whatsapp-prisma.js";
+import { ConversacionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conversaciones-whatsapp-prisma.js";
+import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/administrar-whatsapp.js";
+import { ConversarWhatsapp } from "../../application/bot-whatsapp/casos/conversar-whatsapp.js";
+import { registrarRutasWhatsappAdmin } from "../http/bot-whatsapp/whatsapp-admin.rutas.js";
 import { firmaWebhookValida } from "../../infrastructure/mensajeria/whatsapp/firma-webhook.js";
 import { WebhookControlador } from "../http/bot-whatsapp/webhook.controlador.js";
 import { registrarRutasWhatsapp } from "../http/bot-whatsapp/whatsapp.rutas.js";
@@ -180,7 +184,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   // ── barberias ──
   const consultasBarberia = new ConsultasBarberiaPrisma(db);
   const resolverBarberia = new ResolverBarberia(consultasBarberia);
-  const barberiaControlador = new BarberiaControlador(new ObtenerBarberiaPublica(consultasBarberia, archivos));
+  const obtenerBarberiaPublica = new ObtenerBarberiaPublica(consultasBarberia, archivos);
+  const barberiaControlador = new BarberiaControlador(obtenerBarberiaPublica);
 
   // ── disponibilidad ──
   const consultarDisponibilidad = new ConsultarDisponibilidad(new FuenteDatosDisponibilidadPrisma(db), reloj);
@@ -195,19 +200,21 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const obtenerReserva = new ObtenerReserva(consultasReserva, archivos);
   const confirmarReserva = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
   const cancelarReserva = new CancelarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
+  const dependenciasCrear: DependenciasCrearReserva = {
+    catalogo: new CatalogoReservasPrisma(db),
+    verificador: new VerificadorHorarioDisponibilidad(consultarDisponibilidad),
+    asegurarCliente,
+    reservas: repositorioReservas,
+    obtenerReserva,
+    notificador: notificadorReservas,
+    reloj,
+    ids,
+  };
+  const crearReserva = new CrearReserva(dependenciasCrear);
   const reservaControlador = new ReservaControlador({
     resolverBarberia,
     obtener: obtenerReserva,
-    crear: new CrearReserva({
-      catalogo: new CatalogoReservasPrisma(db),
-      verificador: new VerificadorHorarioDisponibilidad(consultarDisponibilidad),
-      asegurarCliente,
-      reservas: repositorioReservas,
-      obtenerReserva,
-      notificador: notificadorReservas,
-      reloj,
-      ids,
-    }),
+    crear: crearReserva,
     confirmar: confirmarReserva,
     cancelar: cancelarReserva,
     acceso: new AccesoReserva(firmador),
@@ -219,11 +226,14 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const generarTarjeta = new GenerarTarjetaReserva(new RenderizadorSatori());
 
   // ── mensajeria (WhatsApp) ──
-  const canal: CanalWhatsapp = entorno.WHATSAPP_TOKEN
-    ? new CanalWhatsappCloud({ token: entorno.WHATSAPP_TOKEN, versionApi: entorno.WHATSAPP_VERSION_API })
-    : new CanalWhatsappConsola(logger, resolve("almacenamiento", "whatsapp-simulado"));
-  if (!entorno.WHATSAPP_TOKEN) logger.warn("WhatsApp en modo simulado: los mensajes se muestran en el log (falta WHATSAPP_TOKEN)");
-  if (!entorno.WHATSAPP_APP_SECRET) logger.warn("Webhook de WhatsApp sin verificar firma (falta WHATSAPP_APP_SECRET)");
+  const conexionesWhatsapp = new ConexionesWhatsappPrisma(db);
+  const modoSimuladoLegado = !entorno.WHATSAPP_TOKEN && (entorno.NODE_ENV !== "production" || entorno.PERMITIR_WHATSAPP_SIMULADO);
+  const canal = new CanalWhatsappPorBarberia(conexionesWhatsapp, entorno.WHATSAPP_VERSION_API, {
+    barberiaId: entorno.WHATSAPP_LEGACY_BARBERIA_ID, token: entorno.WHATSAPP_TOKEN,
+    simulado: modoSimuladoLegado ? new CanalWhatsappConsola(logger, resolve("almacenamiento", "whatsapp-simulado")) : null,
+  }, (referencia) => process.env[referencia]);
+  const administrarWhatsapp = new AdministrarWhatsapp(conexionesWhatsapp, canal, reloj);
+  if (!entorno.WHATSAPP_APP_SECRET && entorno.NODE_ENV === "production") logger.warn("Webhook de WhatsApp deshabilitado sin App Secret");
 
   const configMensajeria: ConfigMensajeria = {
     urlFrontend: entorno.URL_FRONTEND,
@@ -237,7 +247,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       cierreCaja: entorno.WHATSAPP_PLANTILLA_CIERRE_CAJA || null,
     },
   };
-  const directorio = new DirectorioBarberiasPrisma(db);
+  const directorio = new DirectorioBarberiasPrisma(db, conexionesWhatsapp,
+    (barberiaId) => modoSimuladoLegado || (!!entorno.WHATSAPP_TOKEN && barberiaId === entorno.WHATSAPP_LEGACY_BARBERIA_ID));
   const registroMensajes = new RegistroMensajesPrisma(db);
   const enviador = new EnviadorMensajes(canal, registroMensajes);
   const reservasCliente = new ReservasClienteAdaptador({
@@ -246,13 +257,38 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     confirmar: confirmarReserva,
     cancelar: cancelarReserva,
   });
+  const dependenciasConversar = {
+    conversaciones: new ConversacionesWhatsappPrisma(db), catalogo: obtenerBarberiaPublica, disponibilidad: consultarDisponibilidad,
+    crear: crearReserva, reservas: reservasCliente, reloj, listar: consultasReserva.listarVigentesDelCliente.bind(consultasReserva),
+  };
+  const conversar = new ConversarWhatsapp(dependenciasConversar);
+  const baseLocal = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(entorno.DATABASE_URL).hostname);
+  const sinAvisos = {
+    reservaCreada: async () => {}, reservaConfirmada: async () => {},
+    reservaCanceladaPorCliente: async () => {}, reservaCanceladaPorBarberia: async () => {},
+  };
+  const cancelarSimulada = new CancelarReserva(repositorioReservas, obtenerReserva, reloj, sinAvisos);
+  const confirmarSimulada = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, sinAvisos);
+  const simulador = entorno.NODE_ENV === "development" && baseLocal ? new ConversarWhatsapp({
+    ...dependenciasConversar,
+    crear: new CrearReserva({ ...dependenciasCrear, notificador: sinAvisos }),
+    reservas: {
+      obtener: reservasCliente.obtener.bind(reservasCliente),
+      confirmar: async (barberiaId, reservaId) => {
+        await confirmarSimulada.ejecutar(barberiaId, reservaId);
+      },
+      cancelar: async (barberiaId, reservaId) => {
+        await cancelarSimulada.ejecutar(barberiaId, reservaId);
+      },
+    },
+  }) : null;
 
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
-    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria }),
+    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
-      verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : null,
+      verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : entorno.NODE_ENV === "production" ? () => false : null,
     },
   );
 
@@ -450,6 +486,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               barberia.addHook("onRequest", requerirBarberiaPropia);
               await barberia.register(fastifyMultipart, { limits: { fileSize: Math.max(BYTES_MAX_FOTO_ORIGINAL, BYTES_MAX_VIDEO_SERVICIO), files: 1, fields: 5 } });
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
+              registrarRutasWhatsappAdmin(barberia, {
+                administrar: administrarWhatsapp, simulador,
+                slugActivo: async (id) => (await db.barberia.findFirst({ where: { id, activa: true }, select: { slug: true } }))?.slug ?? null,
+              });
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);
                registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
                registrarRutasAccesoBarbero(barberia, accesoBarbero);

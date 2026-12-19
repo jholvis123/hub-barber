@@ -1,5 +1,6 @@
 import type { BaseDatos } from "../prisma.js";
 import type { BarberiaMensajeria, ContactoEquipo, DirectorioBarberias } from "../../../application/bot-whatsapp/puertos/directorio-barberias.js";
+import { conexionVigente, type ConexionesWhatsapp } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 
 const CAMPOS = {
   id: true,
@@ -24,27 +25,49 @@ interface Fila {
 }
 
 export class DirectorioBarberiasPrisma implements DirectorioBarberias {
-  constructor(private readonly db: BaseDatos) {}
+  constructor(
+    private readonly db: BaseDatos,
+    private readonly conexiones: ConexionesWhatsapp,
+    private readonly habilitarLegado: (barberiaId: string) => boolean,
+  ) {}
 
   async porPhoneNumberId(phoneNumberId: string): Promise<BarberiaMensajeria | null> {
-    const fila = await this.db.barberia.findFirst({ where: { whatsappPhoneNumberId: phoneNumberId, activa: true }, select: CAMPOS });
-    return fila ? aBarberia(fila) : null;
+    const conexion = await this.conexiones.porNumero(phoneNumberId);
+    if (conexion) return this.porId(conexion.barberiaId).then((b) => b?.phoneNumberId === phoneNumberId ? b : null);
+    const fila = await this.db.barberia.findFirst({ where: { whatsappPhoneNumberId: phoneNumberId, activa: true }, select: { id: true } });
+    const barberia = fila ? await this.porId(fila.id) : null;
+    return barberia?.phoneNumberId === phoneNumberId ? barberia : null;
   }
 
   async porId(barberiaId: string): Promise<BarberiaMensajeria | null> {
     const fila = await this.db.barberia.findFirst({ where: { id: barberiaId, activa: true }, select: CAMPOS });
-    return fila ? aBarberia(fila) : null;
+    if (!fila) return null;
+    const barberia = aBarberia(fila);
+    const conexion = await this.conexiones.porBarberia(barberiaId);
+    if (conexion?.phoneNumberId) return {
+      ...barberia,
+      phoneNumberId: conexionVigente(conexion, new Date()) ? conexion.phoneNumberId : null,
+      ajustesWhatsapp: conexion.ajustes, plantillasPropias: true,
+    };
+    const numeroLegado = barberia.phoneNumberId && this.habilitarLegado(barberiaId) &&
+      !await this.conexiones.porNumero(barberia.phoneNumberId) ? barberia.phoneNumberId : null;
+    return { ...barberia, phoneNumberId: numeroLegado, ...(conexion ? { ajustesWhatsapp: conexion.ajustes } : {}) };
   }
 
   async contactosEquipo(barberiaId: string, barberoId: string): Promise<ContactoEquipo[]> {
-    const [barbero, barberia] = await Promise.all([
+    const [barbero, barberia, conexion] = await Promise.all([
       this.db.barbero.findFirst({ where: { id: barberoId, barberiaId }, select: { nombre: true, whatsapp: true } }),
       this.db.barberia.findUnique({ where: { id: barberiaId }, select: { whatsappDueno: true } }),
+      this.conexiones.porBarberia(barberiaId),
     ]);
     const contactos: ContactoEquipo[] = [];
-    if (barbero?.whatsapp) contactos.push({ rol: "barbero", nombre: barbero.nombre, telefono: barbero.whatsapp });
+    if (barbero?.whatsapp && conexion?.ajustes.funciones.avisarBarbero !== false) {
+      contactos.push({ rol: "barbero", nombre: barbero.nombre, telefono: barbero.whatsapp });
+    }
     const dueno = barberia?.whatsappDueno;
-    if (dueno && dueno !== barbero?.whatsapp) contactos.push({ rol: "dueno", nombre: null, telefono: dueno });
+    if (dueno && conexion?.ajustes.funciones.avisarDueno !== false && !contactos.some((c) => c.telefono === dueno)) {
+      contactos.push({ rol: "dueno", nombre: null, telefono: dueno });
+    }
     return contactos;
   }
 

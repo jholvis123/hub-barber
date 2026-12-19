@@ -5,6 +5,7 @@ import { aDatos, FormularioBarberia, valoresIniciales } from "../barberias/Formu
 import { useBarberiaActual } from "./MarcoBarberia";
 import { SeccionDuenos } from "./SeccionDuenos";
 import { TarjetaUbicacion } from "./TarjetaUbicacion";
+import { SeccionWhatsapp } from "./SeccionWhatsapp";
 
 export function PestanaDatos() {
   const b = useBarberiaActual();
@@ -23,6 +24,7 @@ export function PestanaDatos() {
         }
       />
       <TarjetaUbicacion barberia={b} />
+      <SeccionWhatsapp key={b.id} barberiaId={b.id} administrarConexion />
       <SeccionDuenos barberiaId={b.id} zona={b.zonaHoraria} />
     </div>
   );

@@ -8,9 +8,11 @@ export interface ResultadoAviso {
     | "cliente-nunca-escribio"
     | "fuera-de-ventana-sin-plantilla"
     | "reserva-no-vigente"
+    | "reserva-ya-confirmada"
     | "reserva-reprogramada"
     | "no-encontrado"
     | "sin-equipo"
+    | "aviso-desactivado"
     | "error-envio";
   /** Error no fatal, por ejemplo si la imagen no se pudo generar. */
   detalle?: unknown;

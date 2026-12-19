@@ -95,20 +95,10 @@ Con `WHATSAPP_TOKEN` vacío, los mensajes salen en el log del backend y las tarj
 `backend/almacenamiento/whatsapp-simulado/`. Diseños de tarjeta con datos de ejemplo:
 `http://localhost:3000/api/tarjetas/vista-previa?tema=editorial&color=%23AA3355` (solo en desarrollo).
 
-### Conectar un número real
+### Probar con el número de Meta
 
-1. En [developers.facebook.com](https://developers.facebook.com) crea una app de tipo **Empresa** y agrega el producto **WhatsApp**.
-2. En *WhatsApp > Configuración de la API* copia el **Identificador del número de teléfono** y guárdalo en la
-   barbería (`whatsapp_phone_number_id`; para la demo: `WHATSAPP_PHONE_NUMBER_ID` en `.env` y `pnpm --dir backend db:semilla`).
-3. Crea un **token permanente** (Configuración del negocio > Usuarios del sistema) con permisos
-   `whatsapp_business_messaging` y `whatsapp_business_management` y ponlo en `WHATSAPP_TOKEN`.
-4. Copia la **Clave secreta de la app** (Configuración > Básica) en `WHATSAPP_APP_SECRET`.
-5. Inventa un texto para `WHATSAPP_TOKEN_VERIFICACION`.
-6. En *WhatsApp > Configuración > Webhook* registra `https://TU-DOMINIO/api/whatsapp/webhook` con ese mismo texto
-   y suscríbete al campo **messages**. En local hace falta un túnel HTTPS (por ejemplo `cloudflared tunnel --url http://localhost:3000`).
-7. (Opcional) Crea en Meta las plantillas de confirmación y recordatorio con 4 variables
-   (`{{1}}` nombre, `{{2}}` servicio y barbero, `{{3}}` fecha, `{{4}}` hora) y pon sus nombres en `.env`:
-   sin ellas, a quien escribió hace más de 24 h no se le puede enviar nada (regla de WhatsApp).
+Consulta [WhatsApp Cloud API: prueba local y webhook](backend/WHATSAPP-PRUEBA.md) para configurar
+las credenciales de prueba y comprobar el flujo WhatsApp → web → confirmación.
 
 ## Panel de administración
 

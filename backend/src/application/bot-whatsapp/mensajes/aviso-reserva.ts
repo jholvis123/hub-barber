@@ -12,6 +12,7 @@ export interface AvisoReserva {
   horaTexto: string;
   /** "Bs 65" */
   precioTexto: string;
+  duracionMin?: number;
 }
 
 /** "martes 15 de diciembre" en la zona horaria de la barbería. */

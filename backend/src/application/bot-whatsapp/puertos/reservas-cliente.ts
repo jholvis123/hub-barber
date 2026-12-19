@@ -12,6 +12,7 @@ export interface ReservaParaAviso {
   barberoId: string;
   barbero: string;
   precioTexto: string;
+  duracionMin?: number;
 }
 
 export interface ReservasCliente {

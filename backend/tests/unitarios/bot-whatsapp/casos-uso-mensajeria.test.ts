@@ -13,6 +13,7 @@ import type { ReservaParaAviso, ReservasCliente } from "../../../src/application
 import { EnviadorMensajes } from "../../../src/application/bot-whatsapp/casos/enviador-mensajes.js";
 import type { MensajeEntrante } from "../../../src/application/bot-whatsapp/mensajes/mensaje-entrante.js";
 import type { MensajeSaliente } from "../../../src/application/bot-whatsapp/mensajes/mensaje-saliente.js";
+import { AJUSTES_WHATSAPP } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 
 const AHORA = new Date("2026-12-15T12:00:00Z");
 const RESERVA_ID = "3f2b8c1e-9a4d-4e6f-b1c2-0d9e8f7a6b5c";
@@ -157,10 +158,10 @@ describe("bot: atender mensajes", () => {
 });
 
 describe("aviso de reserva creada", () => {
-  const notificar = () => {
+  const notificar = (propia = barberia) => {
     const d = deps();
     return new NotificarReservaCreada({
-      ...d, reservas, registro, config,
+      ...d, reservas, registro, config, directorio: { porId: async () => propia },
       tarjetas: { generar: async () => { if (fallarTarjeta) throw new Error("sin fuentes"); return new Uint8Array([1, 2, 3]); } },
       programador: { programarRecordatorio: async (_d, cuando) => { programados.push(cuando); } },
     });
@@ -199,6 +200,24 @@ describe("aviso de reserva creada", () => {
     reservas.reserva!.estado = "CANCELADA";
     expect(await notificar().ejecutar(datos)).toEqual({ resultado: "reserva-no-vigente" });
     expect(programados).toHaveLength(0);
+  });
+
+  it("respeta la opción de desactivar los avisos al cliente", async () => {
+    const propia = { ...barberia, ajustesWhatsapp: {
+      ...AJUSTES_WHATSAPP, funciones: { ...AJUSTES_WHATSAPP.funciones, avisarCliente: false },
+    } };
+    registro.ultimo = AHORA;
+    expect(await notificar(propia).ejecutar(datos)).toEqual({ resultado: "aviso-desactivado" });
+    expect(enviados).toHaveLength(0);
+    expect(programados).toHaveLength(0);
+  });
+
+  it("no pide confirmar otra vez si el cliente confirmó antes de que se procese la tarea", async () => {
+    reservas.reserva!.estado = "CONFIRMADA";
+    registro.ultimo = AHORA;
+    expect(await notificar().ejecutar(datos)).toEqual({ resultado: "reserva-ya-confirmada" });
+    expect(enviados).toHaveLength(0);
+    expect(programados).toHaveLength(1);
   });
 
   it("no programa recordatorio si la cita es en menos de 2 h", async () => {

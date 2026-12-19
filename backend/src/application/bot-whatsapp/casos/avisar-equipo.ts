@@ -2,9 +2,9 @@ import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaAvisoEquipo } from "../../compartido/mensajeria/tareas-reserva.js";
 import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import * as textos from "../mensajes/textos.js";
-import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
+import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
-import type { BarberiaMensajeria, ContactoEquipo, DirectorioBarberias } from "../puertos/directorio-barberias.js";
+import { numeroParaVentana, type BarberiaMensajeria, type ContactoEquipo, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
 import type { EstadoReservaAviso, ReservaParaAviso, ReservasCliente } from "../puertos/reservas-cliente.js";
 import { armarAviso } from "./armar-aviso.js";
@@ -74,19 +74,20 @@ export class AvisarEquipo {
     contacto: ContactoEquipo,
   ): Promise<Resultado> {
     const aviso = armarAviso(barberia, reserva);
-    const ultimo = await this.d.registro.ultimoEntrante(barberia.id, contacto.telefono);
+    const ultimo = await this.d.registro.ultimoEntrante(barberia.id, contacto.telefono, numeroParaVentana(barberia));
 
     if (dentroDeVentana(ultimo, this.d.reloj.ahora())) {
       await this.d.enviador.enviar(barberia, contacto.telefono, textos.avisoEquipo(evento, aviso, reserva.telefono));
       return "enviado";
     }
 
-    const plantilla = this.d.config.plantillas.equipo;
+    const plantillas = plantillasDe(barberia, this.d.config);
+    const plantilla = plantillas.equipo;
     if (!plantilla) return "fuera-de-ventana-sin-plantilla";
     await this.d.enviador.enviar(barberia, contacto.telefono, {
       tipo: "plantilla",
       nombre: plantilla,
-      idioma: this.d.config.plantillas.idioma,
+      idioma: plantillas.idioma,
       parametros: textos.parametrosPlantillaEquipo(evento, aviso, reserva.telefono),
     });
     return "plantilla-enviada";

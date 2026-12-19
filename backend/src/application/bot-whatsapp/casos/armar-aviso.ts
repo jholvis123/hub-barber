@@ -14,6 +14,7 @@ export function armarAviso(barberia: BarberiaMensajeria, reserva: ReservaParaAvi
     fechaTexto: fechaParaMensaje(reserva.inicio, barberia.zonaHoraria),
     horaTexto: etiquetaHora(minutoLocal(reserva.inicio, barberia.zonaHoraria)),
     precioTexto: reserva.precioTexto,
+    ...(reserva.duracionMin === undefined ? {} : { duracionMin: reserva.duracionMin }),
   };
 }
 

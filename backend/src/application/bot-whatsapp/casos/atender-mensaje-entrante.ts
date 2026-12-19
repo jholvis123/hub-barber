@@ -9,12 +9,15 @@ import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
 import { armarAviso, enlaceReserva } from "./armar-aviso.js";
 import type { EnviadorMensajes } from "./enviador-mensajes.js";
+import type { ConversarWhatsapp } from "./conversar-whatsapp.js";
 
 export type ResultadoAtencion =
   | "barberia-desconocida"
   | "duplicado"
   | "invitacion-enviada"
   | "equipo-saludado"
+  | "conversacion-atendida"
+  | "cancelacion-desactivada"
   | "confirmada"
   | "cancelada"
   | "reserva-no-encontrada"
@@ -27,6 +30,7 @@ export interface DependenciasAtender {
   firmador: FirmadorEnlaces;
   enviador: EnviadorMensajes;
   config: Pick<ConfigMensajeria, "urlFrontend">;
+  conversar?: ConversarWhatsapp;
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -46,7 +50,21 @@ export class AtenderMensajeEntrante {
         await this.d.enviador.enviar(barberia, mensaje.telefono, textos.bienvenidaEquipo(barberia.nombre));
         return "equipo-saludado";
       }
+      if (this.d.conversar && barberia.ajustesWhatsapp?.chatbot) {
+        const respuesta = await this.d.conversar.ejecutar({
+          barberiaId: barberia.id, slug: barberia.slug, canal: `meta:${mensaje.phoneNumberId}`,
+          interlocutor: mensaje.telefono, telefono: mensaje.telefono, nombre: mensaje.nombrePerfil,
+          texto: mensaje.texto ?? "", ajustes: barberia.ajustesWhatsapp,
+        });
+        if (respuesta.abrirWeb) return this.invitar(barberia, mensaje);
+        await this.d.enviador.enviar(barberia, mensaje.telefono, { tipo: "texto", texto: respuesta.texto });
+        return "conversacion-atendida";
+      }
       return this.invitar(barberia, mensaje);
+    }
+    if (intencion.tipo === "cancelar" && barberia.ajustesWhatsapp?.funciones.cancelaciones === false) {
+      await this.d.enviador.enviar(barberia, mensaje.telefono, { tipo: "texto", texto: "La cancelación por chat está desactivada. Contacta con la barbería." });
+      return "cancelacion-desactivada";
     }
     return this.cambiarReserva(barberia, mensaje, intencion.tipo, intencion.reservaId);
   }

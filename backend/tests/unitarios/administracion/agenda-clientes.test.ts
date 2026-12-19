@@ -57,7 +57,7 @@ function agenda(citas: CitaAgendaLeida[] = [], reserva: Reserva | null = null) {
       guardarNuevaSiLibre: async () => {},
     },
     auditoria: { registrar: async (_a, e) => void eventos.push(e.accion) },
-    notificador: { reservaCanceladaPorBarberia: async (e) => void avisados.push(e.reservaId) },
+    notificador: { reservaCanceladaPorBarberia: async (e) => void avisados.push(e.reservaId), reservaConfirmada: async () => {} },
     reloj: { ahora: () => AHORA },
   });
   return { casos, eventos, guardadas, avisados };

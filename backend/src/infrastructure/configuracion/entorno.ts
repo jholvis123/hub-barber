@@ -20,10 +20,12 @@ const esquemaEntorno = z
 
     /** Vacío = modo simulado: los mensajes se muestran en el log en vez de enviarse. */
     WHATSAPP_TOKEN: z.string().optional().default(""),
+    /** Única barbería autorizada a usar el token global de transición. */
+    WHATSAPP_LEGACY_BARBERIA_ID: z.union([z.uuid(), z.literal("")]).default(""),
     WHATSAPP_TOKEN_VERIFICACION: z.string().optional().default(""),
     /** "App Secret" de la app de Meta: verifica que los webhooks vienen de Meta. */
     WHATSAPP_APP_SECRET: z.string().optional().default(""),
-    WHATSAPP_VERSION_API: z.string().default("v23.0"),
+    WHATSAPP_VERSION_API: z.string().regex(/^v\d+\.\d+$/, "Usa una versión de Graph API como v25.0").default("v25.0"),
     /** Plantillas aprobadas en Meta para escribir pasadas 24 h (vacío = no usar). */
     WHATSAPP_PLANTILLA_CONFIRMACION: z.string().optional().default(""),
     WHATSAPP_PLANTILLA_RECORDATORIO: z.string().optional().default(""),
@@ -39,7 +41,7 @@ const esquemaEntorno = z
   .superRefine((e, ctx) => {
     // En producción, WhatsApp real y webhooks firmados son obligatorios.
     if (e.NODE_ENV !== "production" || e.PERMITIR_WHATSAPP_SIMULADO) return;
-    for (const clave of ["WHATSAPP_TOKEN", "WHATSAPP_TOKEN_VERIFICACION", "WHATSAPP_APP_SECRET"] as const) {
+    for (const clave of ["WHATSAPP_TOKEN_VERIFICACION", "WHATSAPP_APP_SECRET"] as const) {
       if (!e[clave]) ctx.addIssue({ code: "custom", path: [clave], message: "obligatorio en producción" });
     }
   });

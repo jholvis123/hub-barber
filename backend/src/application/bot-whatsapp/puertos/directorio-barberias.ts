@@ -1,3 +1,5 @@
+import type { AjustesWhatsapp } from "./conexiones-whatsapp.js";
+
 /** Datos de la barbería que necesita la mensajería. */
 export interface BarberiaMensajeria {
   id: string;
@@ -9,6 +11,8 @@ export interface BarberiaMensajeria {
   phoneNumberId: string | null;
   temaId: string;
   colorPrimario: string | null;
+  ajustesWhatsapp?: AjustesWhatsapp;
+  plantillasPropias?: boolean;
 }
 
 /** Alguien de la barbería que recibe los avisos de citas por WhatsApp. */
@@ -28,4 +32,9 @@ export interface DirectorioBarberias {
   telefonoDueno(barberiaId: string): Promise<string | null>;
   /** true si ese teléfono es del dueño o de un barbero activo de la barbería. */
   esDelEquipo(barberiaId: string, telefono: string): Promise<boolean>;
+}
+
+/** Los números dedicados no heredan ventanas de mensajes del canal anterior. */
+export function numeroParaVentana(barberia: BarberiaMensajeria): string | undefined {
+  return barberia.plantillasPropias ? barberia.phoneNumberId ?? undefined : undefined;
 }

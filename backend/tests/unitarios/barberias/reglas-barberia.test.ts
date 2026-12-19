@@ -75,7 +75,7 @@ describe("AdministrarReglas", () => {
       consultas: {} as never,
       reservas: { buscarPorId: async () => null } as never,
       auditoria,
-      notificador: { reservaCanceladaPorBarberia: async () => {} },
+      notificador: { reservaCanceladaPorBarberia: async () => {}, reservaConfirmada: async () => {} },
       reloj: { ahora: () => new Date() },
       permisos,
     });

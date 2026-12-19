@@ -16,7 +16,7 @@ function detalle(a: AvisoReserva): string {
   const lineas = [
     `✂️ ${a.servicio} con ${a.barbero}`,
     `📅 ${capitalizar(a.fechaTexto)}`,
-    `🕐 ${a.horaTexto}`,
+    `🕐 ${a.horaTexto}${a.duracionMin ? ` · ${a.duracionMin} min` : ""}`,
     `💵 ${a.precioTexto}`,
   ];
   if (a.direccion) lineas.push(`📍 ${a.direccion}`);
@@ -118,7 +118,7 @@ export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefono
     `👤 ${clienteEquipo(a, telefonoCliente)}`,
     `✂️ ${a.servicio} con ${a.barbero}`,
     `📅 ${capitalizar(a.fechaTexto)}`,
-    `🕐 ${a.horaTexto}`,
+    `🕐 ${a.horaTexto}${a.duracionMin ? ` · ${a.duracionMin} min` : ""}`,
   ];
   if (evento === "cancelada") lineas.push("", "El horario quedó libre en la agenda.");
   return { tipo: "texto", texto: lineas.join("\n") };
@@ -126,7 +126,8 @@ export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefono
 
 /** Parámetros de la plantilla del equipo. */
 export function parametrosPlantillaEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): string[] {
-  return [TITULOS_EQUIPO[evento].titulo, clienteEquipo(a, telefonoCliente), `${a.servicio} con ${a.barbero}`, `${a.fechaTexto}, ${a.horaTexto}`];
+  return [TITULOS_EQUIPO[evento].titulo, clienteEquipo(a, telefonoCliente), `${a.servicio} con ${a.barbero}`,
+    `${a.fechaTexto}, ${a.horaTexto}${a.duracionMin ? ` · ${a.duracionMin} min` : ""}`];
 }
 
 /** Respuesta al equipo: confirma que recibe avisos. */

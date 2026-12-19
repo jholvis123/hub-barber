@@ -15,8 +15,17 @@ describe("variables de entorno", () => {
     expect(cargarEntorno(base).PUERTO).toBe(3000);
   });
 
-  it("en producción exige WhatsApp real, salvo que se permita el modo simulado a propósito", () => {
-    expect(() => cargarEntorno({ ...base, NODE_ENV: "production" })).toThrow(/WHATSAPP_TOKEN/);
+  it("en producción exige la firma y verificación sin requerir un token global para las conexiones dedicadas", () => {
+    expect(() => cargarEntorno({ ...base, NODE_ENV: "production" })).toThrow(/WHATSAPP_APP_SECRET/);
+    expect(cargarEntorno({
+      ...base, NODE_ENV: "production", WHATSAPP_APP_SECRET: "ficticio", WHATSAPP_TOKEN_VERIFICACION: "ficticio",
+    }).WHATSAPP_TOKEN).toBe("");
     expect(cargarEntorno({ ...base, NODE_ENV: "production", PERMITIR_WHATSAPP_SIMULADO: "true" }).NODE_ENV).toBe("production");
+  });
+
+  it("usa Graph API v25.0 por defecto y conserva una versión explícita válida", () => {
+    expect(cargarEntorno(base).WHATSAPP_VERSION_API).toBe("v25.0");
+    expect(cargarEntorno({ ...base, WHATSAPP_VERSION_API: "v23.0" }).WHATSAPP_VERSION_API).toBe("v23.0");
+    expect(() => cargarEntorno({ ...base, WHATSAPP_VERSION_API: "25.0" })).toThrow(/WHATSAPP_VERSION_API/);
   });
 });

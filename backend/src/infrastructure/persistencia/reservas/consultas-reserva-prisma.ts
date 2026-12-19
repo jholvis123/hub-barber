@@ -1,5 +1,6 @@
 import type { BaseDatos } from "../prisma.js";
 import type { ConsultasReserva, ContactoReservaLeido, DetalleReservaLeido } from "../../../application/reservas/puertos/consultas-reserva.js";
+import { ESTADOS_QUE_OCUPAN_AGENDA } from "../../../domain/reservas/estado-reserva.js";
 
 export class ConsultasReservaPrisma implements ConsultasReserva {
   constructor(private readonly db: BaseDatos) {}
@@ -36,5 +37,14 @@ export class ConsultasReservaPrisma implements ConsultasReserva {
       select: { cliente: { select: { telefono: true, nombre: true } } },
     });
     return fila?.cliente ?? null;
+  }
+
+  listarVigentesDelCliente(barberiaId: string, telefono: string, ahora: Date) {
+    return this.db.reserva.findMany({
+      where: { barberiaId, cliente: { barberiaId, telefono }, estado: { in: [...ESTADOS_QUE_OCUPAN_AGENDA] }, inicio: { gt: ahora } },
+      orderBy: [{ inicio: "asc" }, { id: "asc" }],
+      take: 100,
+      select: { id: true, inicio: true, servicio: { select: { nombre: true } }, barbero: { select: { nombre: true } } },
+    });
   }
 }

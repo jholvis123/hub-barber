@@ -12,8 +12,8 @@ export class EnviadorMensajes {
 
   async enviar(barberia: BarberiaMensajeria, telefono: string, mensaje: MensajeSaliente): Promise<boolean> {
     if (!barberia.phoneNumberId) return false;
-    const { waMessageId } = await this.canal.enviar(barberia.phoneNumberId, telefono, mensaje);
-    await this.registro.registrarSaliente(barberia.id, telefono, waMessageId, mensaje);
+    const { waMessageId } = await this.canal.enviar(barberia.phoneNumberId, telefono, mensaje, barberia.id);
+    await this.registro.registrarSaliente(barberia.id, telefono, waMessageId, mensaje, barberia.phoneNumberId);
     return true;
   }
 }

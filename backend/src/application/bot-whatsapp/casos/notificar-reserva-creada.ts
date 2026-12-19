@@ -2,9 +2,9 @@ import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaReservaCreada } from "../../compartido/mensajeria/tareas-reserva.js";
 import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import * as textos from "../mensajes/textos.js";
-import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
+import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
-import type { DirectorioBarberias } from "../puertos/directorio-barberias.js";
+import { numeroParaVentana, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
 import type { GeneradorTarjetas } from "../puertos/generador-tarjetas.js";
 import type { ProgramadorAvisos } from "../puertos/programador-avisos.js";
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
@@ -13,7 +13,7 @@ import { armarAviso, reservaVigente } from "./armar-aviso.js";
 import type { EnviadorMensajes } from "./enviador-mensajes.js";
 
 export interface DependenciasNotificar {
-  directorio: DirectorioBarberias;
+  directorio: Pick<DirectorioBarberias, "porId">;
   reservas: ReservasCliente;
   registro: RegistroMensajes;
   tarjetas: GeneradorTarjetas;
@@ -34,22 +34,25 @@ export class NotificarReservaCreada {
     ]);
     if (!barberia || !reserva) return { resultado: "no-encontrado" };
     if (!reservaVigente(reserva)) return { resultado: "reserva-no-vigente" };
+    if (barberia.ajustesWhatsapp?.funciones.avisarCliente === false) return { resultado: "aviso-desactivado" };
 
     await this.programarRecordatorio(barberiaId, reserva.id, reserva.inicio);
 
+    if (reserva.estado === "CONFIRMADA") return { resultado: "reserva-ya-confirmada" };
     if (!barberia.phoneNumberId) return { resultado: "sin-numero-whatsapp" };
-    const ultimo = await this.d.registro.ultimoEntrante(barberiaId, reserva.telefono);
+    const ultimo = await this.d.registro.ultimoEntrante(barberiaId, reserva.telefono, numeroParaVentana(barberia));
     if (!ultimo) return { resultado: "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
-    const plantilla = this.d.config.plantillas.confirmacion;
+    const plantillas = plantillasDe(barberia, this.d.config);
+    const plantilla = plantillas.confirmacion;
 
     if (!dentroDeVentana(ultimo, this.d.reloj.ahora())) {
       if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
       await this.d.enviador.enviar(barberia, reserva.telefono, {
         tipo: "plantilla",
         nombre: plantilla,
-        idioma: this.d.config.plantillas.idioma,
+        idioma: plantillas.idioma,
         parametros: textos.parametrosPlantilla(aviso),
       });
       return { resultado: "plantilla-enviada" };

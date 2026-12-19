@@ -12,7 +12,7 @@ abstract class CambiarEstadoReserva {
     private readonly reservas: RepositorioReservas,
     private readonly obtenerReserva: ObtenerReserva,
     protected readonly reloj: Reloj,
-    protected readonly notificador: Pick<NotificadorReservas, "reservaConfirmadaPorCliente" | "reservaCanceladaPorCliente">,
+    protected readonly notificador: Pick<NotificadorReservas, "reservaConfirmada" | "reservaCanceladaPorCliente">,
   ) {}
 
   protected abstract aplicar(reserva: Reserva): void;
@@ -37,7 +37,7 @@ export class ConfirmarReserva extends CambiarEstadoReserva {
   }
 
   protected avisar(evento: EventoReserva): Promise<void> {
-    return this.notificador.reservaConfirmadaPorCliente(evento);
+    return this.notificador.reservaConfirmada(evento);
   }
 }
 

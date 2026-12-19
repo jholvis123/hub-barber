@@ -9,11 +9,14 @@ export function mensajesDesdeWebhook(cuerpo: CuerpoWebhook): MensajeEntrante[] {
       const { metadata, contacts = [], messages = [] } = cambio.value;
       if (cambio.field !== "messages" || !metadata) continue; // ej. avisos de "entregado" / "leído"
       for (const m of messages) {
-        const contacto = contacts.find((c) => c.wa_id === m.from);
+        // Meta puede omitir el teléfono. El flujo actual requiere un número para identificar a la reserva.
+        const telefono = m.from;
+        if (!telefono || !/^[1-9]\d{5,14}$/.test(telefono)) continue;
+        const contacto = contacts.find((c) => c.wa_id === telefono);
         mensajes.push({
           waMessageId: m.id,
           phoneNumberId: metadata.phone_number_id,
-          telefono: `+${m.from.replace(/\D/g, "")}`,
+          telefono: `+${telefono}`,
           nombrePerfil: contacto?.profile?.name?.trim() || null,
           ...contenido(m),
           recibidoEn: new Date(Number(m.timestamp) * 1000),

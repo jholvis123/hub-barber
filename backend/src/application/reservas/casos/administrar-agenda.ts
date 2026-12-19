@@ -17,7 +17,7 @@ export interface DependenciasAgenda {
   consultas: ConsultasAgenda;
   reservas: RepositorioReservas;
   auditoria: RegistroAuditoria;
-  notificador: Pick<NotificadorReservas, "reservaCanceladaPorBarberia">;
+  notificador: Pick<NotificadorReservas, "reservaCanceladaPorBarberia" | "reservaConfirmada">;
   reloj: Reloj;
   /** Tabla de permisos de la barbería: quién puede cerrar citas. */
   permisos?: Pick<AdministrarReglas, "exigir">;
@@ -81,6 +81,7 @@ export class AdministrarAgenda {
         detalles: { anterior, nuevo: reserva.estado, inicio: reserva.horario.inicio.toISOString() },
       });
       if (accion === "cancelar") await this.d.notificador.reservaCanceladaPorBarberia({ barberiaId, reservaId });
+      if (accion === "confirmar") await this.d.notificador.reservaConfirmada({ barberiaId, reservaId });
     }
     return { id: reserva.id, estado: reserva.estado };
   }

@@ -1,3 +1,5 @@
+import type { BarberiaMensajeria } from "./directorio-barberias.js";
+
 export interface ConfigMensajeria {
   /** Web de reservas, ej. "https://reservas.tudominio.com". */
   urlFrontend: string;
@@ -14,4 +16,8 @@ export interface ConfigMensajeria {
     /** Plantilla del resumen de caja al dueño. */
     cierreCaja: string | null;
   };
+}
+
+export function plantillasDe(barberia: BarberiaMensajeria, config: ConfigMensajeria) {
+  return barberia.plantillasPropias && barberia.ajustesWhatsapp ? barberia.ajustesWhatsapp.plantillas : config.plantillas;
 }

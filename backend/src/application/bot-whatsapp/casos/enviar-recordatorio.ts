@@ -2,9 +2,9 @@ import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaRecordatorio } from "../../compartido/mensajeria/tareas-reserva.js";
 import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import * as textos from "../mensajes/textos.js";
-import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
+import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
-import type { DirectorioBarberias } from "../puertos/directorio-barberias.js";
+import { numeroParaVentana, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
 import { armarAviso, reservaVigente } from "./armar-aviso.js";
@@ -33,8 +33,9 @@ export class EnviarRecordatorio {
     if (!reservaVigente(reserva) || reserva.inicio <= ahora) return { resultado: "reserva-no-vigente" };
     if (reserva.inicio.toISOString() !== inicio) return { resultado: "reserva-reprogramada" };
     if (!barberia.phoneNumberId) return { resultado: "sin-numero-whatsapp" };
+    if (barberia.ajustesWhatsapp?.funciones.avisarCliente === false) return { resultado: "aviso-desactivado" };
 
-    const ultimo = await this.d.registro.ultimoEntrante(barberiaId, reserva.telefono);
+    const ultimo = await this.d.registro.ultimoEntrante(barberiaId, reserva.telefono, numeroParaVentana(barberia));
     if (!ultimo) return { resultado: "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
@@ -43,12 +44,13 @@ export class EnviarRecordatorio {
       return { resultado: "enviado" };
     }
 
-    const plantilla = this.d.config.plantillas.recordatorio;
+    const plantillas = plantillasDe(barberia, this.d.config);
+    const plantilla = plantillas.recordatorio;
     if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
     await this.d.enviador.enviar(barberia, reserva.telefono, {
       tipo: "plantilla",
       nombre: plantilla,
-      idioma: this.d.config.plantillas.idioma,
+      idioma: plantillas.idioma,
       parametros: textos.parametrosPlantilla(aviso),
     });
     return { resultado: "plantilla-enviada" };

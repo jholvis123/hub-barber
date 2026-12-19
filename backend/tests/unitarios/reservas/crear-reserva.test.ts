@@ -77,7 +77,7 @@ function armar() {
   const obtenerReserva = new ObtenerReserva(reservas, archivosFalsos);
   const notificador: NotificadorReservas = {
     reservaCreada: async (e) => { avisos.push(e); },
-    reservaConfirmadaPorCliente: async (e) => { avisosCliente.push(`confirmada:${e.reservaId}`); },
+    reservaConfirmada: async (e) => { avisosCliente.push(`confirmada:${e.reservaId}`); },
     reservaCanceladaPorCliente: async (e) => { avisosCliente.push(`cancelada:${e.reservaId}`); },
     reservaCanceladaPorBarberia: async () => {},
   };

@@ -4,7 +4,7 @@ import type { MensajeSaliente } from "../../../application/bot-whatsapp/mensajes
 export interface ConfigWhatsappCloud {
   /** Token de acceso permanente (usuario del sistema de Meta). */
   token: string;
-  /** Ej. "v23.0" */
+  /** Ej. "v25.0" */
   versionApi: string;
   /** Solo para pruebas. */
   urlBase?: string;
@@ -15,9 +15,9 @@ export class ErrorWhatsapp extends Error {
   constructor(
     readonly estadoHttp: number,
     readonly codigoMeta: number | null,
-    mensaje: string,
+    readonly subcodigoMeta: number | null,
   ) {
-    super(`WhatsApp respondió ${estadoHttp}${codigoMeta ? ` (código ${codigoMeta})` : ""}: ${mensaje}`);
+    super(`WhatsApp respondió ${estadoHttp}${codigoMeta === null ? "" : ` (código ${codigoMeta})`}`);
     this.name = "ErrorWhatsapp";
   }
 }
@@ -28,6 +28,15 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
 
   constructor(private readonly config: ConfigWhatsappCloud) {
     this.base = `${config.urlBase ?? "https://graph.facebook.com"}/${config.versionApi}`;
+  }
+
+  async verificarNumero(phoneNumberId: string, numero: string): Promise<void> {
+    const datos = await this.pedir<{ id?: string; display_phone_number?: string }>(
+      `${phoneNumberId}?fields=id,display_phone_number`, { method: "GET" },
+    );
+    if (datos.id !== phoneNumberId || datos.display_phone_number?.replace(/\D/g, "") !== numero.replace(/\D/g, "")) {
+      throw new ErrorWhatsapp(422, null, null);
+    }
   }
 
   async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente): Promise<{ waMessageId: string | null }> {
@@ -103,11 +112,19 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
       ...init,
       headers: { ...init.headers, Authorization: `Bearer ${this.config.token}` },
       signal: AbortSignal.timeout(15_000),
+      redirect: "error",
     });
-    const cuerpo = (await respuesta.json().catch(() => ({}))) as { error?: { code?: number; message?: string } } & T;
+    const cuerpo = (await respuesta.json().catch(() => null)) as ({ error?: { code?: unknown; error_subcode?: unknown } } & T) | null;
     if (!respuesta.ok) {
-      throw new ErrorWhatsapp(respuesta.status, cuerpo.error?.code ?? null, cuerpo.error?.message ?? respuesta.statusText);
+      // El texto de Graph puede contener datos del destinatario o de la solicitud.
+      const { code, error_subcode } = cuerpo?.error ?? {};
+      throw new ErrorWhatsapp(
+        respuesta.status,
+        typeof code === "number" ? code : null,
+        typeof error_subcode === "number" ? error_subcode : null,
+      );
     }
+    if (!cuerpo) throw new ErrorWhatsapp(respuesta.status, null, null);
     return cuerpo;
   }
 }
