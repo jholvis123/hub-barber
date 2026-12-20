@@ -93,7 +93,7 @@ beforeEach(() => {
   programados = [];
   fallarTarjeta = false;
   equipo = [];
-  config = { urlFrontend: "http://localhost:5173/", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null } };
+  config = { urlFrontend: "http://localhost:5173/", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null } };
 });
 
 describe("bot: atender mensajes", () => {

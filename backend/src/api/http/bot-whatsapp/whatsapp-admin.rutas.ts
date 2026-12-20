@@ -20,6 +20,8 @@ const ajustes = z.strictObject({
     idioma: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
     confirmacion: nombrePlantilla, recordatorio: nombrePlantilla, cancelacion: nombrePlantilla,
     equipo: nombrePlantilla, cierreCaja: nombrePlantilla,
+    // Opcional: los ajustes guardados antes de la tarjeta de sellos no la traen.
+    sellos: nombrePlantilla.optional().default(null),
   }),
 });
 const idMeta = z.string().trim().regex(/^\d{5,32}$/);

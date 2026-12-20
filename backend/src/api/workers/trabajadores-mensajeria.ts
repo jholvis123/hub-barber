@@ -11,6 +11,8 @@ import {
   type DatosTareaReservaCreada,
 } from "../../application/compartido/mensajeria/tareas-reserva.js";
 import { TAREA_CIERRE_CAJA, type DatosTareaCierreCaja } from "../../application/compartido/mensajeria/tareas-caja.js";
+import { TAREA_SELLO_SUMADO, type DatosTareaSelloSumado } from "../../application/compartido/mensajeria/tareas-fidelidad.js";
+import type { AvisarSello } from "../../application/bot-whatsapp/casos/avisar-sello.js";
 import type { AvisarCierreCaja } from "../../application/bot-whatsapp/casos/avisar-cierre-caja.js";
 import type { AvisarCancelacionBarberia } from "../../application/bot-whatsapp/casos/avisar-cancelacion-barberia.js";
 import type { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-equipo.js";
@@ -27,6 +29,7 @@ export async function registrarTrabajadoresMensajeria(
     avisarCancelacion: AvisarCancelacionBarberia;
     avisarEquipo: AvisarEquipo;
     avisarCierreCaja: AvisarCierreCaja;
+    avisarSello: AvisarSello;
   },
   logger: Logger,
 ): Promise<void> {
@@ -49,5 +52,8 @@ export async function registrarTrabajadoresMensajeria(
   });
   await cola.procesar<DatosTareaCierreCaja>(TAREA_CIERRE_CAJA, async (datos) => {
     registrar(TAREA_CIERRE_CAJA, datos, await casos.avisarCierreCaja.ejecutar(datos));
+  });
+  await cola.procesar<DatosTareaSelloSumado>(TAREA_SELLO_SUMADO, async (datos) => {
+    registrar(TAREA_SELLO_SUMADO, datos, await casos.avisarSello.ejecutar(datos));
   });
 }

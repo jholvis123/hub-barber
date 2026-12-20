@@ -3,12 +3,14 @@ import { useState } from "react";
 import { useBarberos } from "../../core/consultas/barberos";
 import { useCerrarCita } from "../../core/consultas/caja";
 import { useReglas } from "../../core/consultas/reglas";
+import { useTarjetaDeReserva } from "../../core/consultas/sellos";
 import { useSesion } from "../../core/consultas/use-sesion";
 import { entradaACentavos, formatearDinero } from "../../core/utilidades/dinero";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Opciones } from "../../ui/componentes/Opciones";
+import { FilaSellos } from "../clientes/TarjetaSellosCliente";
 
 /** Lo mínimo de una cita para cerrarla (sirve para la agenda y para "Por cobrar"). */
 export interface CitaACerrar {
@@ -41,14 +43,20 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
   const [otroMonto, setOtroMonto] = useState("");
   const [descuentoPor, setDescuentoPor] = useState<QuienDescuenta>("dueno");
   const [metodo, setMetodo] = useState<MetodoCobro>("EFECTIVO");
+  const tarjeta = useTarjetaDeReserva(barberiaId, cita.reservaId).data?.tarjeta ?? null;
+  const [usarPremio, setUsarPremio] = useState(false);
+  const premio = usarPremio && tarjeta?.premioListo === true;
 
   const rol = sesion?.rol;
   // Mientras cargan las reglas se muestra; el servidor rechaza si no tiene permiso.
   const puedeDescontar = !rol || rol === "SUPERADMIN" || reglas.data?.permisos.aplicarDescuento[rol] !== false;
   const dinero = (c: number) => formatearDinero(c, moneda);
 
-  const descuentoCentavos =
-    descuento === "otro" ? entradaACentavos(otroMonto) : Math.round((cita.precioCentavos * descuento) / 100);
+  const descuentoCentavos = premio
+    ? cita.precioCentavos
+    : descuento === "otro"
+      ? entradaACentavos(otroMonto)
+      : Math.round((cita.precioCentavos * descuento) / 100);
   const montoValido = descuentoCentavos !== null && descuentoCentavos <= cita.precioCentavos;
   const cobrado = cita.precioCentavos - (montoValido ? descuentoCentavos : 0);
   const activos = barberos.data?.filter((b) => b.activo) ?? [];
@@ -60,13 +68,17 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
     cerrar.mutate(
       {
         reservaId: cita.reservaId,
-        datos: { barberoId, metodo, descuentoCentavos: descuentoCentavos ?? 0, descuentoPor: (descuentoCentavos ?? 0) > 0 ? descuentoPor : null },
+        datos: premio
+          ? { barberoId, metodo, descuentoCentavos: 0, descuentoPor: null, usarPremio: true }
+          : { barberoId, metodo, descuentoCentavos: descuentoCentavos ?? 0, descuentoPor: (descuentoCentavos ?? 0) > 0 ? descuentoPor : null },
       },
       {
         onSuccess: (r) => {
           const comision = r.comisionCentavos > 0 ? ` Comisión: ${r.comisionTexto}.` : "";
-          const sinCaja = !r.enCaja && r.metodo === "EFECTIVO" ? " Ojo: no había caja abierta." : "";
-          avisar(`Cita cerrada: ${r.cobradoTexto} cobrados.${comision}${sinCaja}`);
+          const sinCaja = !r.enCaja && r.metodo === "EFECTIVO" && !r.premioUsado ? " Ojo: no había caja abierta." : "";
+          const t = r.tarjeta;
+          const sello = !t ? "" : r.premioUsado ? " Premio usado: la tarjeta vuelve a empezar." : ` Sumó un sello: ${t.sellos}/${t.meta}.`;
+          avisar(`${r.premioUsado ? "Cita cerrada con premio." : `Cita cerrada: ${r.cobradoTexto} cobrados.`}${comision}${sello}${sinCaja}`);
           alCerrar();
         },
         onError: avisarError,
@@ -84,7 +96,7 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
         <>
           <Boton variante="secundario" onClick={alCerrar} disabled={cerrar.isPending}>Cancelar</Boton>
           <Boton onClick={confirmar} cargando={cerrar.isPending} disabled={!montoValido || !barberoId} className="flex-1 sm:flex-none">
-            Cobrar {dinero(cobrado)}
+            {premio ? "Cerrar con premio" : `Cobrar ${dinero(cobrado)}`}
           </Boton>
         </>
       }
@@ -99,7 +111,34 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
           opciones={opcionesBarbero.map((b) => ({ valor: b.id, texto: b.nombre }))}
         />
 
-        {puedeDescontar && (
+        {tarjeta?.premioListo && (
+          <section className="flex flex-col gap-3 rounded-2xl border border-acento bg-acento-suave/40 p-4" aria-label="Premio de la tarjeta">
+            <div>
+              <p className="text-sm font-semibold">{cita.cliente} completó su tarjeta</p>
+              <p className="text-xs text-tinta-suave">
+                Premio: {tarjeta.premio.toLowerCase()}. La cita sale gratis y quien atendió cobra su comisión normal.
+              </p>
+            </div>
+            <FilaSellos tarjeta={tarjeta} />
+            <Opciones<"si" | "no">
+              etiqueta="¿Usa el premio en esta cita?"
+              columnas={2}
+              valor={usarPremio ? "si" : "no"}
+              alCambiar={(v) => setUsarPremio(v === "si")}
+              opciones={[
+                { valor: "si", texto: "Usar premio" },
+                { valor: "no", texto: "Guardarlo" },
+              ]}
+            />
+          </section>
+        )}
+        {tarjeta && !tarjeta.premioListo && (
+          <p className="-mt-2 text-xs text-tinta-suave">
+            Tarjeta de sellos: {tarjeta.sellos}/{tarjeta.meta}. Al cobrar suma un sello.
+          </p>
+        )}
+
+        {puedeDescontar && !premio && (
           <div className="flex flex-col gap-3">
             <Opciones<Descuento>
               etiqueta="Descuento"
@@ -152,24 +191,28 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
           </div>
         )}
 
-        <Opciones<MetodoCobro>
-          etiqueta="¿Cómo pagó?"
-          columnas={2}
-          valor={metodo}
-          alCambiar={setMetodo}
-          opciones={[
-            { valor: "EFECTIVO", texto: "Efectivo" },
-            { valor: "QR", texto: "QR" },
-          ]}
-        />
-        <p className="-mt-3 text-xs text-tinta-tenue">
-          {metodo === "QR" ? "Confirma solo cuando veas el pago en el celular de la barbería." : "Se suma a lo que debe haber en la caja."}
-        </p>
+        {!premio && (
+          <>
+            <Opciones<MetodoCobro>
+              etiqueta="¿Cómo pagó?"
+              columnas={2}
+              valor={metodo}
+              alCambiar={setMetodo}
+              opciones={[
+                { valor: "EFECTIVO", texto: "Efectivo" },
+                { valor: "QR", texto: "QR" },
+              ]}
+            />
+            <p className="-mt-3 text-xs text-tinta-tenue">
+              {metodo === "QR" ? "Confirma solo cuando veas el pago en el celular de la barbería." : "Se suma a lo que debe haber en la caja."}
+            </p>
+          </>
+        )}
 
         <dl className="flex flex-col gap-1.5 rounded-2xl border border-linea bg-papel px-4 py-3 text-sm">
           <div className="flex justify-between"><dt className="text-tinta-suave">{cita.servicio}</dt><dd className="tabular-nums">{dinero(cita.precioCentavos)}</dd></div>
           <div className="flex justify-between">
-            <dt className="text-tinta-suave">Descuento</dt>
+            <dt className="text-tinta-suave">{premio ? "Premio de la tarjeta" : "Descuento"}</dt>
             <dd className="tabular-nums">{montoValido && (descuentoCentavos ?? 0) > 0 ? `− ${dinero(descuentoCentavos ?? 0)}` : "—"}</dd>
           </div>
           <div className="flex items-baseline justify-between border-t border-dashed border-linea pt-2">
