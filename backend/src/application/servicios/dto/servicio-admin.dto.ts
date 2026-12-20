@@ -8,6 +8,8 @@ export interface ServicioAdminDto {
   /** "Bs 45" */
   precioTexto: string;
   duracionMin: number;
+  /** % de comisión del barbero en este servicio (null = sin definir). */
+  comisionPorcentaje: number | null;
   orden: number;
   activo: boolean;
   /** Cuántos barberos activos lo hacen. */
@@ -21,6 +23,8 @@ export interface DatosServicio {
   /** En bolivianos: 45 o 45.5 */
   precio: number;
   duracionMin: number;
+  /** % de comisión del barbero (0–100). Obligatorio al crear si la barbería paga "por servicio". */
+  comisionPorcentaje?: number | null;
   /** Al crear: asignarlo a todos los barberos activos (por defecto sí). */
   asignarATodos?: boolean;
 }

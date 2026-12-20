@@ -445,7 +445,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     new FotoEntrada({ repositorio: repositorioBarberiasAdmin, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
   );
   const servicioAdminControlador = new ServicioAdminControlador(
-    new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos),
+    new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos, reglas),
     new MediaServicio({
       repositorio: new RepositorioMediaServicioPrisma(db),
       optimizador: new OptimizadorImagenesSharp(),
@@ -456,7 +456,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     }),
   );
   const barberoAdminControlador = new BarberoAdminControlador({
-    barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj }),
+    barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj, reglas }),
     actualizarFoto: new ActualizarFotoBarbero({ fotos: fotosBarbero, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
     eliminarFoto: new EliminarFotoBarbero({ fotos: fotosBarbero, archivos, auditoria }),
   });

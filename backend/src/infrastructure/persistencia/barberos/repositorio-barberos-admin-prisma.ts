@@ -1,5 +1,5 @@
 import type { BaseDatos } from "../prisma.js";
-import type { BarberoAdminLeido, FilaBarbero, RepositorioBarberosAdmin } from "../../../application/barberos/puertos/repositorio-barberos-admin.js";
+import type { AcuerdoInicial, BarberoAdminLeido, FilaBarbero, RepositorioBarberosAdmin } from "../../../application/barberos/puertos/repositorio-barberos-admin.js";
 
 function seleccion(desde: Date) {
   return {
@@ -15,21 +15,23 @@ function seleccion(desde: Date) {
     _count: {
       select: {
         horarios: true,
+        acuerdos: true,
         reservas: { where: { inicio: { gte: desde }, estado: { in: ["PENDIENTE" as const, "CONFIRMADA" as const] } } },
       },
     },
   };
 }
 
-type Fila = Omit<BarberoAdminLeido, "servicioIds" | "tieneHorario" | "reservasProximas"> & {
+type Fila = Omit<BarberoAdminLeido, "servicioIds" | "tieneHorario" | "tieneAcuerdo" | "reservasProximas"> & {
   servicios: { servicioId: string }[];
-  _count: { horarios: number; reservas: number };
+  _count: { horarios: number; acuerdos: number; reservas: number };
 };
 
 const aLeido = ({ servicios, _count, ...b }: Fila): BarberoAdminLeido => ({
   ...b,
   servicioIds: servicios.map((s) => s.servicioId),
   tieneHorario: _count.horarios > 0,
+  tieneAcuerdo: _count.acuerdos > 0,
   reservasProximas: _count.reservas,
 });
 
@@ -55,11 +57,24 @@ export class RepositorioBarberosAdminPrisma implements RepositorioBarberosAdmin 
     return fila ? aLeido(fila) : null;
   }
 
-  async crear(barberiaId: string, datos: FilaBarbero, servicioIds: string[]): Promise<string> {
+  async crear(barberiaId: string, datos: FilaBarbero, servicioIds: string[], inicial: AcuerdoInicial): Promise<string> {
     return this.db.$transaction(async (tx) => {
       const ultimo = await tx.barbero.aggregate({ where: { barberiaId }, _max: { orden: true } });
       const { id } = await tx.barbero.create({ data: { ...datos, barberiaId, orden: (ultimo._max.orden ?? -1) + 1 }, select: { id: true } });
       await tx.barberoServicio.createMany({ data: servicioIds.map((servicioId) => ({ barberoId: id, servicioId })) });
+      const { acuerdo } = inicial;
+      await tx.acuerdoPago.create({
+        data: {
+          barberiaId,
+          barberoId: id,
+          modalidad: acuerdo.modalidad,
+          sueldoCentavos: acuerdo.sueldoCentavos,
+          porcentaje: acuerdo.porcentaje,
+          porcentajes: acuerdo.porcentajes,
+          desde: inicial.desde,
+          creadoPorId: inicial.creadoPorId,
+        },
+      });
       return id;
     });
   }

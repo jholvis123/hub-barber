@@ -58,16 +58,17 @@ export class CerrarCita {
     const nombreBarbero = await this.d.cobros.barberoActivo(barberiaId, datos.barberoId);
     if (!nombreBarbero) throw new ErrorValidacion("Elige un barbero activo de la barbería");
 
-    const [reglas, acuerdo, caja] = await Promise.all([
+    const [reglas, acuerdo, caja, porcentajeServicio] = await Promise.all([
       this.d.reglas.obtener(barberiaId),
       this.d.acuerdos.vigente(barberiaId, datos.barberoId, ahora),
       this.d.caja.abierta(barberiaId),
+      this.d.cobros.comisionServicio(barberiaId, reserva.servicioId),
     ]);
     // El premio es un descuento total que pone el dueño: la comisión va sobre el precio normal.
     const descuentoCentavos = datos.usarPremio ? reserva.precio.centavos : datos.descuentoCentavos;
     const descuentoPor = datos.usarPremio ? "dueno" : descuentoCentavos > 0 ? datos.descuentoPor : null;
     const calculo = calcularCobro(
-      { precioCentavos: reserva.precio.centavos, descuentoCentavos, descuentoPor, servicioId: reserva.servicioId },
+      { precioCentavos: reserva.precio.centavos, descuentoCentavos, descuentoPor, servicioId: reserva.servicioId, porcentajeServicio },
       acuerdo,
       datos.usarPremio ? "precioNormal" : reglas.pagos.baseComision,
     );

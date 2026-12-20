@@ -55,6 +55,17 @@ describe("comisión al cobrar", () => {
     expect(calcularCobro(datos, null, "cobrado")).toMatchObject({ cobradoCentavos: 4000, comisionCentavos: 0, baseComisionCentavos: 0 });
   });
 
+  it("por servicio: la excepción del barbero manda; si no tiene, el % del servicio; si tampoco, 0", () => {
+    const porServicio: AcuerdoPago = { modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: { [BARBA]: 50, [CORTE]: 0 } };
+    expect(calcularCobro({ ...datos, servicioId: BARBA, porcentajeServicio: 30 }, porServicio, "cobrado").comisionCentavos).toBe(2000);
+    expect(calcularCobro({ ...datos, porcentajeServicio: 40 }, porServicio, "cobrado").comisionCentavos).toBe(0);
+    const soloBarberia: AcuerdoPago = { ...porServicio, porcentajes: {} };
+    expect(calcularCobro({ ...datos, porcentajeServicio: 40 }, soloBarberia, "cobrado").comisionCentavos).toBe(1600);
+    expect(calcularCobro({ ...datos, porcentajeServicio: null }, soloBarberia, "cobrado").comisionCentavos).toBe(0);
+    // Las otras formas de pago no miran el % del servicio.
+    expect(calcularCobro({ ...datos, porcentajeServicio: 90 }, fija(40), "cobrado").comisionCentavos).toBe(1600);
+  });
+
   it("no deja descontar más que el precio ni descontar sin decir quién", () => {
     expect(() => calcularCobro({ ...datos, descuentoCentavos: 6000 }, null, "cobrado")).toThrow(ErrorValidacion);
     expect(() => calcularCobro({ ...datos, descuentoPor: null }, null, "cobrado")).toThrow(ErrorValidacion);
@@ -76,6 +87,12 @@ describe("acuerdos de pago", () => {
     expect(() => validarAcuerdo({ modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: { otro: 40 } }, reglas, servicios)).toThrow(ErrorValidacion);
     // Por defecto la mixta está apagada.
     expect(() => validarAcuerdo({ modalidad: "mixta", sueldoCentavos: 1000, porcentaje: 10, porcentajes: {} }, reglas, servicios)).toThrow(/no usa/);
+  });
+
+  it("por servicio: sin excepciones usa el % de cada servicio; un 0 también es excepción", () => {
+    const sinExcepciones = { modalidad: "comisionServicio" as const, sueldoCentavos: 0, porcentaje: 0, porcentajes: {} };
+    expect(validarAcuerdo(sinExcepciones, reglas, servicios)).toEqual(sinExcepciones);
+    expect(validarAcuerdo({ ...sinExcepciones, porcentajes: { [CORTE]: 0, [BARBA]: 45 } }, reglas, servicios).porcentajes).toEqual({ [CORTE]: 0, [BARBA]: 45 });
   });
 
   it("el periodo siguiente empieza el lunes, el 1 o el 16, o el 1 del mes", () => {
@@ -154,7 +171,7 @@ function reserva(estado: EstadoReserva, inicio = new Date("2026-12-18T19:00:00Z"
 }
 
 /** Caja y cobros en memoria, compartidos por los dos casos de uso. */
-function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null; premioListo?: boolean } = {}) {
+function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null; premioListo?: boolean; porcentajeServicio?: number | null } = {}) {
   const reglas = opciones.reglas ?? reglasPorDefecto();
   const cita = reserva(opciones.estado ?? "CONFIRMADA");
   const cobros: (NuevoCobro & { completo: boolean })[] = [];
@@ -197,6 +214,7 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
   const repoCobros = {
     yaCobrada: async () => cobros.length > 0,
     barberoActivo: async (_b: string, id: string) => (id === MATEO ? "Mateo" : id === DIEGO ? "Diego" : null),
+    comisionServicio: async () => opciones.porcentajeServicio ?? null,
     registrar: async (c: NuevoCobro, completo: boolean) => void cobros.push({ ...c, completo }),
     porCobrar: async () => [],
   };
@@ -295,6 +313,12 @@ describe("cerrar cita", () => {
     const m = mundo();
     await expect(m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", { ...sinDescuento, usarPremio: true })).rejects.toThrow(ErrorReglaNegocio);
     expect(m.cobros).toHaveLength(0);
+  });
+
+  it("barbero por servicio sin excepción: cobra el % que tiene el servicio", async () => {
+    const m = mundo({ porcentajeServicio: 30, acuerdo: { modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: {} } });
+    const cobro = await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", sinDescuento);
+    expect(cobro).toMatchObject({ comisionCentavos: 1500, porcentajeComision: 30 });
   });
 
   it("rechaza un barbero que no es de la barbería", async () => {

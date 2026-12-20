@@ -1,11 +1,13 @@
 import type { Actor } from "../../compartido/seguridad/actor.js";
 import type { RegistroAuditoria } from "../../compartido/puertos/registro-auditoria.js";
 import type { AlmacenArchivos } from "../../compartido/puertos/almacen-archivos.js";
-import { ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
+import type { AdministrarReglas } from "../../barberias/casos/administrar-reglas.js";
+import { ErrorNoEncontrado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { validarOrden } from "../../../domain/compartido/orden.js";
 import { Dinero } from "../../../domain/compartido/dinero.js";
 import {
   precioACentavos,
+  validarComisionServicio,
   validarDescripcionServicio,
   validarDuracion,
   validarNombreServicio,
@@ -20,6 +22,7 @@ export class AdministrarServicios {
     private readonly repositorio: RepositorioServiciosAdmin,
     private readonly auditoria: RegistroAuditoria,
     private readonly archivos: AlmacenArchivos,
+    private readonly reglas: Pick<AdministrarReglas, "obtener" | "exigir">,
   ) {}
 
   async listar(barberiaId: string): Promise<ServicioAdminDto[]> {
@@ -29,11 +32,17 @@ export class AdministrarServicios {
 
   async crear(actor: Actor, barberiaId: string, datos: DatosServicio): Promise<ServicioAdminDto> {
     const { moneda } = await this.barberia(barberiaId);
+    const comision = validarComisionServicio(datos.comisionPorcentaje ?? null);
+    if (comision !== null) await this.exigirComision(actor, barberiaId);
+    else if ((await this.reglas.obtener(barberiaId)).pagos.modalidades.comisionServicio) {
+      throw new ErrorValidacion("Pon el % de comisión del barbero en este servicio");
+    }
     const fila: FilaServicio = {
       nombre: validarNombreServicio(datos.nombre),
       descripcion: validarDescripcionServicio(datos.descripcion),
       precioCentavos: precioACentavos(datos.precio),
       duracionMin: validarDuracion(datos.duracionMin),
+      comisionPorcentaje: comision,
       activo: true,
     };
     const id = await this.repositorio.crear(barberiaId, fila, datos.asignarATodos ?? true);
@@ -43,8 +52,19 @@ export class AdministrarServicios {
 
   async actualizar(actor: Actor, barberiaId: string, servicioId: string, cambios: CambiosServicio): Promise<ServicioAdminDto> {
     const { moneda } = await this.barberia(barberiaId);
-    await this.uno(barberiaId, servicioId);
+    const actual = await this.uno(barberiaId, servicioId);
     const fila: Partial<FilaServicio> = {};
+    if (cambios.comisionPorcentaje !== undefined) {
+      const comision = validarComisionServicio(cambios.comisionPorcentaje);
+      if (comision === null && (await this.reglas.obtener(barberiaId)).pagos.modalidades.comisionServicio) {
+        throw new ErrorValidacion("Pon el % de comisión del barbero en este servicio");
+      }
+      // Rige desde el próximo cobro: lo ya cobrado tiene su comisión congelada.
+      if (comision !== actual.comisionPorcentaje) {
+        await this.exigirComision(actor, barberiaId);
+        fila.comisionPorcentaje = comision;
+      }
+    }
     if (cambios.nombre !== undefined) fila.nombre = validarNombreServicio(cambios.nombre);
     if (cambios.descripcion !== undefined) fila.descripcion = validarDescripcionServicio(cambios.descripcion);
     if (cambios.precio !== undefined) fila.precioCentavos = precioACentavos(cambios.precio);
@@ -67,6 +87,11 @@ export class AdministrarServicios {
     await this.repositorio.ordenar(barberiaId, ids);
     await this.auditoria.registrar(actor, { accion: "servicio.ordenar", entidad: "servicio", barberiaId, detalles: { ids } });
     return this.listar(barberiaId);
+  }
+
+  /** Poner o cambiar el % de un servicio es parte del pago al equipo: mismo permiso que los acuerdos. */
+  private async exigirComision(actor: Actor, barberiaId: string): Promise<void> {
+    if (actor.rol) await this.reglas.exigir(barberiaId, actor.rol, "cambiarAcuerdos");
   }
 
   private async barberia(barberiaId: string) {

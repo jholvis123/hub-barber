@@ -15,6 +15,11 @@ export class RepositorioCobrosPrisma implements RepositorioCobros {
     return fila?.nombre ?? null;
   }
 
+  async comisionServicio(barberiaId: string, servicioId: string): Promise<number | null> {
+    const fila = await this.db.servicio.findFirst({ where: { id: servicioId, barberiaId }, select: { comisionPorcentaje: true } });
+    return fila?.comisionPorcentaje ?? null;
+  }
+
   async registrar(cobro: NuevoCobro, completar: boolean): Promise<void> {
     await traducirUnicos({ reserva_id: "Esta cita ya se cobró" }, () =>
       this.db.$transaction(async (tx) => {

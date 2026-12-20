@@ -1,3 +1,12 @@
+import type { AcuerdoPago } from "../../../domain/pagos/acuerdo-pago.js";
+
+/** Forma de pago con la que entra un barbero nuevo (se guarda junto con él). */
+export interface AcuerdoInicial {
+  acuerdo: AcuerdoPago;
+  desde: Date;
+  creadoPorId: string | null;
+}
+
 export interface BarberoAdminLeido {
   id: string;
   nombre: string;
@@ -10,6 +19,8 @@ export interface BarberoAdminLeido {
   fotoCuerpo: string | null;
   servicioIds: string[];
   tieneHorario: boolean;
+  /** false = todavía no se definió cómo se le paga. */
+  tieneAcuerdo: boolean;
   reservasProximas: number;
 }
 
@@ -26,8 +37,8 @@ export interface RepositorioBarberosAdmin {
   idsServicios(barberiaId: string, soloActivos: boolean): Promise<string[]>;
   listar(barberiaId: string, desde: Date): Promise<BarberoAdminLeido[]>;
   obtener(barberiaId: string, barberoId: string, desde: Date): Promise<BarberoAdminLeido | null>;
-  /** Se agrega al final del orden. */
-  crear(barberiaId: string, datos: FilaBarbero, servicioIds: string[]): Promise<string>;
+  /** Se agrega al final del orden, con su forma de pago, en una sola transacción. */
+  crear(barberiaId: string, datos: FilaBarbero, servicioIds: string[], acuerdo: AcuerdoInicial): Promise<string>;
   actualizar(barberiaId: string, barberoId: string, cambios: Partial<FilaBarbero>): Promise<void>;
   asignarServicios(barberoId: string, servicioIds: string[]): Promise<void>;
   ordenar(barberiaId: string, ids: string[]): Promise<void>;

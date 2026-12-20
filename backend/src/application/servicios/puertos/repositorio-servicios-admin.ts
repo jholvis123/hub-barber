@@ -6,6 +6,8 @@ export interface ServicioAdminLeido {
   descripcion: string | null;
   precioCentavos: number;
   duracionMin: number;
+  /** % de comisión del barbero (null = sin definir). */
+  comisionPorcentaje: number | null;
   orden: number;
   activo: boolean;
   barberosActivos: number;
@@ -17,6 +19,7 @@ export interface FilaServicio {
   descripcion: string | null;
   precioCentavos: number;
   duracionMin: number;
+  comisionPorcentaje: number | null;
   activo: boolean;
 }
 
