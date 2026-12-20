@@ -110,6 +110,8 @@ export interface ServicioAdmin {
   precioCentavos: number;
   precioTexto: string;
   duracionMin: number;
+  /** % de comisión del barbero en este servicio (null = sin definir). */
+  comisionPorcentaje: number | null;
   orden: number;
   activo: boolean;
   barberosActivos: number;
@@ -122,6 +124,8 @@ export interface DatosServicioAdmin {
   /** En bolivianos. */
   precio: number;
   duracionMin: number;
+  /** % de comisión del barbero (0–100). Obligatorio si la barbería paga "por servicio". */
+  comisionPorcentaje?: number | null;
   asignarATodos?: boolean;
 }
 
@@ -139,6 +143,8 @@ export interface BarberoAdmin {
   fotoCuerpoUrl: string | null;
   servicioIds: string[];
   tieneHorario: boolean;
+  /** false = falta definir cómo se le paga. */
+  tieneAcuerdo: boolean;
   reservasProximas: number;
 }
 
@@ -147,9 +153,11 @@ export interface DatosBarberoAdmin {
   especialidad?: string | null;
   whatsapp?: string | null;
   servicioIds?: string[];
+  /** Cómo se le paga: obligatorio al agregarlo. */
+  acuerdo: AcuerdoPagoDatos;
 }
 
-export type CambiosBarberoAdmin = Partial<Omit<DatosBarberoAdmin, "servicioIds">> & { activo?: boolean };
+export type CambiosBarberoAdmin = Partial<Omit<DatosBarberoAdmin, "servicioIds" | "acuerdo">> & { activo?: boolean };
 
 export type TipoFotoBarbero = "retrato" | "cuerpo";
 
@@ -409,7 +417,7 @@ export interface AcuerdoPagoDatos {
   modalidad: ModalidadPago;
   sueldoCentavos: number;
   porcentaje: number;
-  /** { servicioId: % } */
+  /** Excepciones por servicio { servicioId: % }; el resto usa el % del servicio. */
   porcentajes: Record<string, number>;
 }
 

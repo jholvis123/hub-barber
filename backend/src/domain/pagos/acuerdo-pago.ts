@@ -11,7 +11,10 @@ export interface AcuerdoPago {
   sueldoCentavos: number;
   /** % de comisión (comisionFija y mixta). */
   porcentaje: number;
-  /** % por servicio (comisionServicio); el que falta paga 0 %. */
+  /**
+   * Excepciones de este barbero (comisionServicio): servicioId → %.
+   * El servicio que no está aquí paga el % que tiene el servicio en la barbería.
+   */
   porcentajes: Record<string, number>;
 }
 
@@ -31,9 +34,9 @@ export function validarAcuerdo(acuerdo: AcuerdoPago, reglas: ReglasBarberia, ser
     for (const [servicioId, pct] of Object.entries(acuerdo.porcentajes)) {
       if (!serviciosValidos.has(servicioId)) throw new ErrorValidacion("Uno de los servicios no es de esta barbería");
       if (!entero(pct, 0, 100)) throw new ErrorValidacion("Cada comisión debe ir de 0 a 100 %");
-      if (pct > 0) porcentajes[servicioId] = pct;
+      // Un 0 también es una excepción: ese barbero no cobra comisión en ese servicio.
+      porcentajes[servicioId] = pct;
     }
-    if (Object.keys(porcentajes).length === 0) throw new ErrorValidacion("Pon la comisión de al menos un servicio");
   }
   return {
     modalidad,
@@ -43,8 +46,11 @@ export function validarAcuerdo(acuerdo: AcuerdoPago, reglas: ReglasBarberia, ser
   };
 }
 
-/** % de comisión de un servicio según el acuerdo (0 si no hay acuerdo o es sueldo fijo). */
-export function porcentajeDe(acuerdo: AcuerdoPago | null, servicioId: string): number {
+/**
+ * % de comisión de un servicio según el acuerdo (0 si no hay acuerdo o es sueldo fijo).
+ * Por servicio: primero la excepción del barbero, luego el % del servicio, si no 0.
+ */
+export function porcentajeDe(acuerdo: AcuerdoPago | null, servicioId: string, porcentajeServicio: number | null = null): number {
   if (!acuerdo) return 0;
   switch (acuerdo.modalidad) {
     case "sueldo":
@@ -53,7 +59,7 @@ export function porcentajeDe(acuerdo: AcuerdoPago | null, servicioId: string): n
     case "mixta":
       return acuerdo.porcentaje;
     case "comisionServicio":
-      return acuerdo.porcentajes[servicioId] ?? 0;
+      return acuerdo.porcentajes[servicioId] ?? porcentajeServicio ?? 0;
   }
 }
 

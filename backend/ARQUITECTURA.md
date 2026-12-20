@@ -192,6 +192,10 @@ Los pagos del equipo están dentro de Equipo (`/mi/barberos/pagos`). El barbero 
   Si ya estaba atendida sin cobrar, aparece en "Por cobrar" y solo se registra el cobro.
 - La comisión se calcula al cobrar con el acuerdo vigente del barbero que atendió y la base de las reglas
   (lo cobrado, el precio normal o según quién dio el descuento), y queda congelada en `cobros`.
+- Cada servicio tiene su % de comisión (`servicios.comision_porcentaje`), obligatorio si la barbería paga "por servicio".
+  Un barbero "por servicio" cobra ese %; su acuerdo solo guarda las excepciones (servicio → %). Orden: excepción del barbero,
+  % del servicio, 0. Poner o cambiar el % pide el permiso `cambiarAcuerdos` y rige desde el próximo cobro.
+- Al agregar un barbero se elige cómo se le paga: el barbero y su acuerdo se guardan en la misma transacción.
 - Los acuerdos nunca se editan: cada cambio agrega una fila. Si las reglas no permiten cambios a mitad de periodo,
   el nuevo empieza con el próximo periodo (lunes, día 1 o 16, o día 1 del mes).
 - Solo una caja abierta por barbería (índice parcial). Debe haber = cambio inicial + efectivo − salidas; el QR no se cuenta.

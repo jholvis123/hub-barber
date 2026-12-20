@@ -113,6 +113,8 @@ model Servicio {
   descripcion    String?
   precioCentavos Int      @map("precio_centavos")
   duracionMin    Int      @map("duracion_min")
+  /// % de comisión del barbero en este servicio (barberos "por servicio"); null = sin definir.
+  comisionPorcentaje Int? @map("comision_porcentaje")
   orden          Int      @default(0)
   activo         Boolean  @default(true)
   /// "foto" o "video"; null = sin muestra.

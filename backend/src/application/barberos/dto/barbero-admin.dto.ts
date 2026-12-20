@@ -1,3 +1,5 @@
+import type { AcuerdoPago } from "../../../domain/pagos/acuerdo-pago.js";
+
 export interface BarberoAdminDto {
   id: string;
   nombre: string;
@@ -11,6 +13,8 @@ export interface BarberoAdminDto {
   servicioIds: string[];
   /** false = no aparece en la web hasta que se le cargue horario. */
   tieneHorario: boolean;
+  /** false = falta definir cómo se le paga (barberos creados antes de pedirlo al agregarlos). */
+  tieneAcuerdo: boolean;
   reservasProximas: number;
 }
 
@@ -20,6 +24,8 @@ export interface DatosBarbero {
   whatsapp?: string | null;
   /** Servicios que hace. */
   servicioIds?: string[];
+  /** Cómo se le paga: obligatorio al agregarlo. */
+  acuerdo: AcuerdoPago;
 }
 
-export type CambiosBarbero = Partial<Omit<DatosBarbero, "servicioIds">> & { activo?: boolean };
+export type CambiosBarbero = Partial<Omit<DatosBarbero, "servicioIds" | "acuerdo">> & { activo?: boolean };

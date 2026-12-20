@@ -2,6 +2,8 @@ import type { Actor } from "../../compartido/seguridad/actor.js";
 import { type AlmacenArchivos, urlOpcional } from "../../compartido/puertos/almacen-archivos.js";
 import type { RegistroAuditoria } from "../../compartido/puertos/registro-auditoria.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
+import type { AdministrarReglas } from "../../barberias/casos/administrar-reglas.js";
+import { validarAcuerdo } from "../../../domain/pagos/acuerdo-pago.js";
 import { ErrorNoEncontrado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { validarOrden } from "../../../domain/compartido/orden.js";
 import { telefonoOpcional } from "../../../domain/compartido/telefono.js";
@@ -14,6 +16,7 @@ interface Dependencias {
   archivos: AlmacenArchivos;
   auditoria: RegistroAuditoria;
   reloj: Reloj;
+  reglas: Pick<AdministrarReglas, "obtener" | "exigir">;
 }
 
 /** Equipo de una barbería. */
@@ -29,8 +32,16 @@ export class AdministrarBarberos {
     return this.aDto(await this.uno(barberiaId, barberoId));
   }
 
+  /** Agrega un barbero con su forma de pago: si algo no cuadra, no se guarda ninguno de los dos. */
   async crear(actor: Actor, barberiaId: string, datos: DatosBarbero): Promise<BarberoAdminDto> {
     await this.comprobarBarberia(barberiaId);
+    if (actor.rol) await this.deps.reglas.exigir(barberiaId, actor.rol, "cambiarAcuerdos");
+    if (!datos.acuerdo) throw new ErrorValidacion("Elige cómo se le paga al barbero");
+    const acuerdo = validarAcuerdo(
+      datos.acuerdo,
+      await this.deps.reglas.obtener(barberiaId),
+      new Set(await this.deps.repositorio.idsServicios(barberiaId, false)),
+    );
     const fila: FilaBarbero = {
       nombre: validarNombreBarbero(datos.nombre),
       especialidad: validarEspecialidad(datos.especialidad),
@@ -40,8 +51,18 @@ export class AdministrarBarberos {
     const servicioIds = datos.servicioIds
       ? await this.serviciosValidos(barberiaId, datos.servicioIds)
       : await this.deps.repositorio.idsServicios(barberiaId, true);
-    const id = await this.deps.repositorio.crear(barberiaId, fila, servicioIds);
-    await this.deps.auditoria.registrar(actor, { accion: "barbero.crear", entidad: "barbero", entidadId: id, barberiaId, detalles: { ...fila, servicioIds } });
+    const id = await this.deps.repositorio.crear(barberiaId, fila, servicioIds, {
+      acuerdo,
+      desde: this.deps.reloj.ahora(),
+      creadoPorId: actor.administradorId,
+    });
+    await this.deps.auditoria.registrar(actor, {
+      accion: "barbero.crear",
+      entidad: "barbero",
+      entidadId: id,
+      barberiaId,
+      detalles: { ...fila, servicioIds, modalidad: acuerdo.modalidad },
+    });
     return this.obtener(barberiaId, id);
   }
 

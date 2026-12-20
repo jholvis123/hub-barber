@@ -24,6 +24,13 @@ export function precioACentavos(precio: number): number {
   return Dinero.deUnidades(precio).centavos;
 }
 
+/** % de comisión del barbero en el servicio: entero de 0 a 100, o null (sin definir). */
+export function validarComisionServicio(porcentaje: number | null): number | null {
+  if (porcentaje === null) return null;
+  if (!Number.isInteger(porcentaje) || porcentaje < 0 || porcentaje > 100) throw new ErrorValidacion("La comisión debe ir de 0 a 100 %");
+  return porcentaje;
+}
+
 export function validarDuracion(minutos: number): number {
   if (!Number.isInteger(minutos) || minutos < PASO_DURACION_MIN || minutos > DURACION_MAXIMA_MIN || minutos % PASO_DURACION_MIN !== 0) {
     throw new ErrorValidacion(`La duración debe ser de ${PASO_DURACION_MIN} a ${DURACION_MAXIMA_MIN} minutos, en múltiplos de ${PASO_DURACION_MIN}`);
