@@ -1,3 +1,5 @@
+import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
+
 /** Conteo de citas de un cliente por resultado. */
 export interface ConteoCitasDto {
   total: number;
@@ -18,6 +20,8 @@ export interface ClienteResumenDto {
   ultimaCita: string | null;
   /** Próxima cita vigente, si tiene. */
   proximaCita: string | null;
+  /** Tarjeta de sellos (null si la barbería no la usa). */
+  tarjeta: TarjetaSellosDto | null;
 }
 
 export interface CitaHistorialDto {

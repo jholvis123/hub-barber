@@ -15,6 +15,8 @@ export interface ConfigMensajeria {
     equipo: string | null;
     /** Plantilla del resumen de caja al dueño. */
     cierreCaja: string | null;
+    /** Plantilla del aviso de sello sumado al cliente. */
+    sellos: string | null;
   };
 }
 

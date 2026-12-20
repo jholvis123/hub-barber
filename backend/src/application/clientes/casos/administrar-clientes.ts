@@ -1,6 +1,8 @@
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
 import { Dinero } from "../../../domain/compartido/dinero.js";
+import type { TarjetaSellos } from "../../fidelidad/casos/tarjeta-sellos.js";
+import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
 import type { ClienteDetalleDto, ClienteResumenDto } from "../dto/cliente-admin.dto.js";
 import type { ClienteLeido, ConsultasClientesAdmin } from "../puertos/consultas-clientes-admin.js";
 
@@ -11,6 +13,7 @@ export class AdministrarClientes {
   constructor(
     private readonly consultas: ConsultasClientesAdmin,
     private readonly reloj: Reloj,
+    private readonly tarjetas: Pick<TarjetaSellos, "deCliente" | "deClientes">,
   ) {}
 
   async listar(barberiaId: string, filtro: { buscar?: string; limite?: number }): Promise<ClienteResumenDto[]> {
@@ -18,15 +21,18 @@ export class AdministrarClientes {
     const buscar = filtro.buscar?.trim() || undefined;
     const limite = Math.min(Math.max(filtro.limite ?? 50, 1), 200);
     const ahora = this.reloj.ahora();
-    return (await this.consultas.listar(barberiaId, { buscar, limite })).map((c) => resumir(c, ahora));
+    const clientes = await this.consultas.listar(barberiaId, { buscar, limite });
+    const tarjetas = await this.tarjetas.deClientes(barberiaId, clientes.map((c) => c.id));
+    return clientes.map((c) => resumir(c, ahora, tarjetas?.get(c.id) ?? null));
   }
 
   async obtener(barberiaId: string, clienteId: string): Promise<ClienteDetalleDto> {
     const moneda = await this.exigirBarberia(barberiaId);
     const cliente = await this.consultas.obtener(barberiaId, clienteId);
     if (!cliente) throw new ErrorNoEncontrado("El cliente no existe");
+    const tarjeta = await this.tarjetas.deCliente(barberiaId, clienteId);
     return {
-      ...resumir(cliente, this.reloj.ahora()),
+      ...resumir(cliente, this.reloj.ahora(), tarjeta),
       historial: cliente.citas.map((c) => ({
         id: c.id,
         inicio: c.inicio.toISOString(),
@@ -46,7 +52,7 @@ export class AdministrarClientes {
 }
 
 /** Cuenta las citas por resultado y ubica la última y la próxima. */
-export function resumir(c: ClienteLeido, ahora: Date): ClienteResumenDto {
+export function resumir(c: ClienteLeido, ahora: Date, tarjeta: TarjetaSellosDto | null = null): ClienteResumenDto {
   const contar = (estado: string) => c.citas.filter((x) => x.estado === estado).length;
   const proximas = c.citas
     .filter((x) => VIGENTES.includes(x.estado) && x.inicio >= ahora)
@@ -66,5 +72,6 @@ export function resumir(c: ClienteLeido, ahora: Date): ClienteResumenDto {
     },
     ultimaCita: ultima?.toISOString() ?? null,
     proximaCita: proximas[0]?.inicio.toISOString() ?? null,
+    tarjeta,
   };
 }

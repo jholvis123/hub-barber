@@ -209,6 +209,16 @@ Los pagos del equipo están dentro de Equipo (`/mi/barberos/pagos`). El barbero 
   (con sus líneas congeladas), y cada cobro, devolución y adelanto queda enlazado a su liquidación. Lo que llega después entra en el siguiente.
 - Después marca cada liquidación como pagada (efectivo, transferencia o QR). Un total negativo no se paga: pasa al periodo siguiente.
 
+**Tarjeta de sellos (`TarjetaSellos`):** el cliente se identifica por su teléfono. La tarjeta es la suma de `movimientos_sello`
+(visita +1, manual +1, canje −meta, vencido −saldo); `reserva_id` es único, así una cita mueve la tarjeta una sola vez.
+- Cada cita cobrada (`CerrarCita`) suma un sello y, si las reglas lo piden, encola `sello-sumado`: el cliente recibe por WhatsApp
+  cuántos lleva (texto dentro de las 24 h; fuera, la plantilla `WHATSAPP_PLANTILLA_SELLOS`).
+- Con el premio listo, al cobrar se puede "usar premio": la cita sale gratis como descuento del dueño, el barbero cobra su comisión
+  sobre el precio normal y la tarjeta baja la meta. Esa cita no suma sello.
+- Si los sellos vencen, se pierden tras 180 días sin sumar uno (se anota un movimiento `vencido` al volver).
+- La web muestra la tarjeta en "Tus datos" solo cuando el teléfono viene verificado por el enlace del bot.
+  El dueño la ve en Clientes y puede sumar un sello a mano por una visita sin reserva.
+
 **Colores:** el superadmin usa un panel blanco y negro, adaptado a escritorio, tablet y celular. Los paneles del dueño,
 cajero y barbero son oscuros, pensados para el celular, y toman el color de la web de su barbería (`marca.colorPrimario`).
 `app/usar-tema-panel.ts` pone la clase `tema-marca` en `<html>` y las variables `--color-acento` y `--color-sobre-acento`;

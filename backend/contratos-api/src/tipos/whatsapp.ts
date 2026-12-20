@@ -9,6 +9,8 @@ export interface AjustesWhatsappAdmin {
     cancelacion: string | null;
     equipo: string | null;
     cierreCaja: string | null;
+    /** Sello sumado al cliente (tarjeta de sellos). */
+    sellos: string | null;
   };
 }
 

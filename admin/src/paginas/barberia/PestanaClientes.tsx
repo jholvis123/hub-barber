@@ -1,11 +1,15 @@
 import type { ClienteResumen } from "@bar/shared";
 import { useEffect, useState } from "react";
 import { useCliente, useClientes } from "../../core/consultas/agenda";
+import { useSumarSello } from "../../core/consultas/sellos";
 import { enlaceWhatsapp, ESTADOS_CITA } from "../../core/utilidades/citas";
 import { fechaCorta } from "../../core/utilidades/zona-horaria";
+import { avisar, avisarError } from "../../ui/avisos/avisos";
+import { Boton } from "../../ui/componentes/Boton";
 import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
+import { ChipSellos, TarjetaSellosCliente } from "../clientes/TarjetaSellosCliente";
 import { useBarberiaActual } from "./MarcoBarberia";
 
 /** Clientes de la barbería: quién viene seguido y quién falta. */
@@ -67,6 +71,11 @@ function FilaCliente({ cliente: c, zona, alAbrir }: { cliente: ClienteResumen; z
           {c.nombre ?? "Sin nombre"}
         </button>
         <span className="block text-xs text-tinta-tenue">{c.telefono}</span>
+        {c.tarjeta && (c.tarjeta.sellos > 0 || c.tarjeta.canjes > 0) && (
+          <span className="mt-1 block">
+            <ChipSellos tarjeta={c.tarjeta} />
+          </span>
+        )}
       </td>
       <td className="px-3 py-3 text-right tabular-nums">{c.citas.completadas}</td>
       <td className="px-3 py-3 text-right tabular-nums">
@@ -80,7 +89,14 @@ function FilaCliente({ cliente: c, zona, alAbrir }: { cliente: ClienteResumen; z
 
 function DetalleCliente({ barberiaId, zona, clienteId, alCerrar }: { barberiaId: string; zona: string; clienteId: string | null; alCerrar: () => void }) {
   const detalle = useCliente(barberiaId, clienteId);
+  const sumar = useSumarSello(barberiaId);
   const c = detalle.data;
+  const sumarSello = () =>
+    sumar.mutate(c!.id, {
+      onSuccess: ({ tarjeta: t }) =>
+        avisar(t.premioListo ? `Sello sumado: ${t.sellos}/${t.meta}. ¡Premio listo!` : `Sello sumado: ${t.sellos}/${t.meta}.`),
+      onError: avisarError,
+    });
   return (
     <Dialogo abierto={clienteId !== null} alCerrar={alCerrar} titulo={c?.nombre ?? "Cliente"}>
       {detalle.isPending ? (
@@ -99,6 +115,14 @@ function DetalleCliente({ barberiaId, zona, clienteId, alCerrar }: { barberiaId:
             {c!.citas.total} citas: {c!.citas.completadas} atendidas, {c!.citas.noAsistio} faltas, {c!.citas.canceladas} canceladas
             {c!.citas.proximas > 0 && `, ${c!.citas.proximas} por venir`}.
           </p>
+          {c!.tarjeta && (
+            <TarjetaSellosCliente tarjeta={c!.tarjeta}>
+              <Boton variante="secundario" onClick={sumarSello} cargando={sumar.isPending} className="self-start">
+                Sumar sello a mano
+              </Boton>
+              <p className="-mt-1 text-xs text-tinta-tenue">Para una visita sin reserva. Las citas cobradas suman solas.</p>
+            </TarjetaSellosCliente>
+          )}
           <ul className="max-h-80 divide-y divide-linea overflow-y-auto rounded-lg border border-linea">
             {c!.historial.map((h) => (
               <li key={h.id} className="flex items-center gap-3 px-3 py-2 text-sm">

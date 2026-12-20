@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { useCrearReserva } from "../../../core/reserva/hooks/use-crear-reserva";
 import { useFlujoReserva } from "../../../core/reserva/hooks/use-flujo-reserva";
+import { useTarjetaSellos } from "../../../core/reserva/hooks/use-tarjeta-sellos";
 import { fechaLarga, hora12 } from "../../../core/utilidades/fechas";
 import { errorTelefono, formatearTelefono } from "../../../core/utilidades/telefono";
 import { AvisoError } from "../../../ui/componentes/AvisoError";
 import { Boton } from "../../../ui/componentes/Boton";
 import { IconoFlecha, IconoWhatsapp } from "../../../ui/iconos";
 import { BarraAccion } from "../componentes/BarraAccion";
+import { TarjetaSellos } from "../componentes/TarjetaSellos";
 import { Titulo } from "../componentes/Titulo";
 
 export function DatosCliente() {
   const { barbero, servicio, fecha, horario, cliente, invitacion, actualizarCliente, retroceder } = useFlujoReserva();
   const crear = useCrearReserva();
+  const tarjeta = useTarjetaSellos();
   const [tocado, setTocado] = useState(false);
 
   // Con enlace del bot, el teléfono ya viene verificado por WhatsApp.
@@ -81,6 +84,8 @@ export function DatosCliente() {
             <span className="text-xs text-suave">Tu enlace de WhatsApp venció. Escribe tu número para reservar igual.</span>
           )}
         </label>
+
+        {verificado && tarjeta && <TarjetaSellos tarjeta={tarjeta} />}
 
         <AvisoError mensaje={crear.error?.message ?? null} />
         {horarioOcupado && (

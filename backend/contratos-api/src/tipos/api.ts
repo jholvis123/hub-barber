@@ -101,10 +101,28 @@ export interface SolicitudNuevaReserva {
 }
 
 /** Datos del cliente que trae el enlace del bot. */
+/** Tarjeta de sellos de un cliente (por su teléfono). */
+export interface TarjetaSellos {
+  sellos: number;
+  meta: number;
+  faltan: number;
+  /** Ej. "Corte gratis". */
+  premio: string;
+  premioListo: boolean;
+  /** Premios ya usados. */
+  canjes: number;
+  /** Nunca sumó un sello. */
+  nueva: boolean;
+  /** Se pierden tras 6 meses sin volver. */
+  vencen: boolean;
+}
+
 export interface InvitacionPublica {
   /** E.164, ej. "+59171234567". */
   telefono: string;
   nombre: string | null;
+  /** null si la barbería no usa la tarjeta de sellos. */
+  tarjeta: TarjetaSellos | null;
 }
 
 export interface ReservaPublica {

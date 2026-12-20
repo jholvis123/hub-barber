@@ -154,7 +154,7 @@ function reserva(estado: EstadoReserva, inicio = new Date("2026-12-18T19:00:00Z"
 }
 
 /** Caja y cobros en memoria, compartidos por los dos casos de uso. */
-function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null } = {}) {
+function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null; premioListo?: boolean } = {}) {
   const reglas = opciones.reglas ?? reglasPorDefecto();
   const cita = reserva(opciones.estado ?? "CONFIRMADA");
   const cobros: (NuevoCobro & { completo: boolean })[] = [];
@@ -202,12 +202,22 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
   };
   const permisos = { obtener: async () => reglas, exigir: async (_b: string, rol: Parameters<typeof exigirPermiso>[1], accion: Parameters<typeof exigirPermiso>[2]) => exigirPermiso(reglas, rol, accion) };
 
+  const tarjeta = {
+    premioListo: opciones.premioListo ?? false,
+    movimientos: [] as string[],
+    exigirPremio: async () => {
+      if (!tarjeta.premioListo) throw new ErrorReglaNegocio("Aún no tiene su premio");
+    },
+    canjear: async (_a: unknown, _b: string, reservaId: string) => (tarjeta.movimientos.push(`canje:${reservaId}`), null!),
+    sumarVisita: async (_a: unknown, _b: string, reservaId: string) => (tarjeta.movimientos.push(`visita:${reservaId}`), null),
+  };
   const cerrar = new CerrarCita({
     reservas: { buscarPorId: async () => cita, actualizar: async () => {}, guardarNuevaSiLibre: async () => {} },
     cobros: repoCobros,
     caja: repoCaja,
     acuerdos: { vigente: async () => (opciones.acuerdo === undefined ? { ...fija(40), id: "a", barberoId: MATEO, desde: AHORA } : opciones.acuerdo && { ...opciones.acuerdo, id: "a", barberoId: MATEO, desde: AHORA }) },
     reglas: permisos,
+    tarjeta,
     auditoria,
     reloj,
   });
@@ -218,10 +228,10 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
     auditoria,
     reloj,
   });
-  return { cerrar, caja, cobros, cajas, avisos, cita };
+  return { cerrar, caja, cobros, cajas, avisos, cita, tarjeta };
 }
 
-const sinDescuento = { barberoId: MATEO, metodo: "EFECTIVO" as const, descuentoCentavos: 0, descuentoPor: null };
+const sinDescuento = { barberoId: MATEO, metodo: "EFECTIVO" as const, descuentoCentavos: 0, descuentoPor: null, usarPremio: false };
 
 describe("cerrar cita", () => {
   it("marca atendida, cobra en la caja abierta y congela la comisión", async () => {
@@ -263,6 +273,28 @@ describe("cerrar cita", () => {
     const conDescuento = { ...sinDescuento, descuentoCentavos: 1000, descuentoPor: "dueno" as const };
     await expect(m.cerrar.ejecutar(cajero, BARBERIA, "cita-1", conDescuento)).rejects.toThrow(ErrorNoAutorizado);
     expect((await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", conDescuento)).cobradoCentavos).toBe(4000);
+  });
+
+  it("cada cita cobrada suma un sello", async () => {
+    const m = mundo();
+    await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", sinDescuento);
+    expect(m.tarjeta.movimientos).toEqual(["visita:cita-1"]);
+  });
+
+  it("con el premio la cita sale gratis, el barbero cobra comisión sobre el precio normal y no suma sello", async () => {
+    const reglas = reglasPorDefecto();
+    reglas.permisos.aplicarDescuento.CAJERO = false;
+    const m = mundo({ reglas, premioListo: true });
+    const cobro = await m.cerrar.ejecutar(cajero, BARBERIA, "cita-1", { ...sinDescuento, usarPremio: true });
+    expect(cobro).toMatchObject({ cobradoCentavos: 0, comisionCentavos: 2000, premioUsado: true });
+    expect(m.cobros[0]).toMatchObject({ descuentoCentavos: 5000, descuentoPor: "dueno", baseComisionCentavos: 5000 });
+    expect(m.tarjeta.movimientos).toEqual(["canje:cita-1"]);
+  });
+
+  it("no regala la cita si el premio no está listo", async () => {
+    const m = mundo();
+    await expect(m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", { ...sinDescuento, usarPremio: true })).rejects.toThrow(ErrorReglaNegocio);
+    expect(m.cobros).toHaveLength(0);
   });
 
   it("rechaza un barbero que no es de la barbería", async () => {
