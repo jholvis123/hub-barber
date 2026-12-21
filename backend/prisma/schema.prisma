@@ -49,6 +49,7 @@ model Barberia {
   activa                Boolean  @default(true)
   creadoEn              DateTime @default(now()) @map("creado_en")
   actualizadoEn         DateTime @updatedAt @map("actualizado_en")
+  revisionCatalogo      BigInt   @default(0) @map("revision_catalogo")
 
   barberos        Barbero[]
   servicios       Servicio[]
@@ -57,6 +58,7 @@ model Barberia {
   mensajes        MensajeWhatsapp[]
   hilosWhatsapp    HiloWhatsapp[]
   seguridadIaWhatsapp SeguridadIaWhatsapp[]
+  latenciaChatWhatsapp LatenciaChatWhatsapp[]
   entregasWhatsapp EntregaWhatsapp[]
   identidadesWhatsapp IdentidadWhatsapp[]
   contactosCoexistencia ContactoCoexistencia[]
@@ -628,6 +630,19 @@ model SeguridadIaWhatsapp {
 
   @@id([barberiaId, dia, motivo])
   @@map("seguridad_ia_whatsapp")
+}
+
+model LatenciaChatWhatsapp {
+  barberiaId String @map("barberia_id") @db.Uuid
+  dia DateTime @db.Date
+  etapa String
+  rango Int
+  total Int
+  sumaMs BigInt @map("suma_ms")
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@id([barberiaId, dia, etapa, rango])
+  @@map("latencia_chat_whatsapp")
 }
 
 model IdentidadWhatsapp {

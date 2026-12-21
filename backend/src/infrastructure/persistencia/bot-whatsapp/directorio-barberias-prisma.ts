@@ -11,6 +11,7 @@ const CAMPOS = {
   whatsappPhoneNumberId: true,
   temaId: true,
   marca: true,
+  revisionCatalogo: true,
 } as const;
 
 interface Fila {
@@ -22,6 +23,7 @@ interface Fila {
   whatsappPhoneNumberId: string | null;
   temaId: string;
   marca: unknown;
+  revisionCatalogo: bigint;
 }
 
 export class DirectorioBarberiasPrisma implements DirectorioBarberias {
@@ -91,6 +93,7 @@ function aBarberia(f: Fila): BarberiaMensajeria {
   const marca = (f.marca ?? {}) as { colorPrimario?: unknown };
   return {
     id: f.id,
+    revisionCatalogo: f.revisionCatalogo,
     slug: f.slug,
     nombre: f.nombre,
     direccion: f.direccion,

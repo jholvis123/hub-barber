@@ -3,6 +3,7 @@
 Cada barbería tiene sus propios ajustes, clave, aprobación y cupos. Solo `SUPERADMIN` puede consultar estos datos o modificarlos. Sin una configuración activa, verificada y aprobada, el número continúa atendiendo por reglas si las respuestas automáticas están habilitadas. Las claves globales anteriores **no se usan en WhatsApp real**. Se conservan para el simulador comparativo, disponible solo para superadmin en desarrollo con PostgreSQL local.
 
 Consulta la [auditoría de seguridad y los límites por cliente](WHATSAPP-IA-SEGURIDAD.md).
+Consulta también el [informe del motor conversacional y las mediciones](WHATSAPP-CONVERSACION-RENDIMIENTO.md).
 
 | Proveedor | Modelo permitido en el panel | API |
 |---|---|---|
@@ -33,7 +34,7 @@ Consulta la [auditoría de seguridad y los límites por cliente](WHATSAPP-IA-SEG
 
 1. Entrar como **SUPERADMIN → Barberías → TESTEANDO → Datos → Inteligencia artificial**. La ficha es `/barberias/c4f14fc4-3f12-406d-a64a-518fff029b32`. En **Proveedor**, seleccionar **Google Gemini**. El modelo recomendado es `gemini-3.5-flash-lite`. Pegar la clave del proyecto de Google de TESTEANDO en **API Key nueva** y pulsar **Guardar ajustes de IA**. Dejar la activación de IA real para después: la prueba no la necesita.
 2. Pulsar **Probar conexión**. Envía un único turno de demostración. **Verificada** confirma que esa clave pudo acceder al modelo y devolver una respuesta válida; no verifica la facturación ni autoriza datos reales.
-3. Tras un minuto, pulsar **Simular conversación ficticia** en la misma sección. El guion consulta el precio, propone un corte para mañana, cambia la hora a las 15:30 manteniendo el barbero, intenta saltarse la confirmación y luego confirma explícitamente. Debe mostrar **Bs 45**, mantener el contexto, dejar la cita ficticia sin registrar hasta la confirmación y terminar en **confirmada**. Mira el motor de cada turno: Gemini interpreta las frases naturales; las confirmaciones se resuelven por reglas. El guion y el catálogo son fijos, no incluyen el estilo configurado ni datos de TESTEANDO, no envían WhatsApp y no guardan citas ni conversaciones. Las llamadas consumen los cupos BYOK y comparten el límite de una prueba por minuto.
+3. Tras un minuto, pulsar **Simular conversación ficticia** en la misma sección. El guion empieza con «hola», consulta el precio, propone un corte para mañana, cambia la hora a las 15:30 manteniendo el barbero, intenta saltarse la confirmación y luego confirma explícitamente. Debe mostrar **Bs 45**, mantener el contexto, dejar la cita ficticia sin registrar hasta la confirmación y terminar en **confirmada**. Mira el motor de cada turno: Gemini interpreta las frases naturales; las confirmaciones se resuelven por reglas. El guion y el catálogo son fijos, no incluyen el estilo configurado ni datos de TESTEANDO, no envían WhatsApp y no guardan citas ni conversaciones. Las llamadas consumen los cupos BYOK y comparten el límite de una prueba por minuto.
 
 ### Autorizar conversaciones reales después del piloto
 
@@ -42,6 +43,8 @@ Consulta la [auditoría de seguridad y los límites por cliente](WHATSAPP-IA-SEG
 3. Enviar primero desde un WhatsApp de prueba autorizado: «¿A cuánto un cortecito?» y «Me agendás un corte clásico mañana después de las tres?». Comprobar el aumento de consumo en **Consumo y diagnóstico**, los precios reales y que no se modifica ninguna cita sin confirmación. Mantener Embedded Signup y coexistencia apagados hasta sus aprobaciones; no son necesarios para el número Cloud API activo.
 
 ### Si responde por reglas
+
+En **Inteligencia artificial**, revisa **Estado en WhatsApp** para ver el impedimento vigente: vinculación del número, chatbot, activación, permiso del servidor, aprobación de la barbería, descifrado o pausa. **Motivos de atención sin IA** muestra los resultados agregados de turnos anteriores (por ejemplo, cuota diaria o mensual, `429`, timeout o modelo no disponible). El panel no puede atribuir a una barbería un webhook con Phone Number ID desconocido. La verificación de conexión no aprueba el uso con clientes, y un «hola» pasa primero a BYOK si el turno puede usar IA.
 
 | Situación | Comprobación |
 |---|---|

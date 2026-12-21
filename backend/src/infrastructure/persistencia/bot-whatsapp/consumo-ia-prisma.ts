@@ -1,4 +1,4 @@
-import type { ConsumoDiaIa, ConsumoIa, LimitesIa, TurnoIa } from "../../../application/bot-whatsapp/puertos/consumo-ia.js";
+import type { ConsumoDiaIa, ConsumoIa, LimitesIa, RechazoCupoIa, TurnoIa } from "../../../application/bot-whatsapp/puertos/consumo-ia.js";
 import type { TokensInterpretacion } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
 import type { BaseDatos } from "../prisma.js";
 import { bloquearHiloWhatsapp } from "./bandeja-whatsapp-prisma.js";
@@ -7,37 +7,41 @@ import { contarBloqueo } from "./proteccion-chat-whatsapp-prisma.js";
 export class ConsumoIaPrisma implements ConsumoIa {
   constructor(private readonly db: BaseDatos) {}
 
-  reservar({ barberiaId, dia, proveedor, reservaTokens, cliente }: TurnoIa, limites: LimitesIa) {
-    return this.db.$transaction(async (tx) => {
+  async reservar(turno: TurnoIa, limites: LimitesIa) {
+    return await this.reservarConMotivo(turno, limites) === null;
+  }
+
+  reservarConMotivo({ barberiaId, dia, proveedor, reservaTokens, cliente }: TurnoIa, limites: LimitesIa) {
+    return this.db.$transaction<RechazoCupoIa | null>(async (tx) => {
       const llave = `consumo-ia:${barberiaId}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${llave}, 0))`;
-      const denegar = async () => {
+      const denegar = async (motivo: "cuota-dia" | "cuota-mes") => {
         await contarBloqueo(tx, barberiaId, "cuota-barberia", dia);
-        return false;
+        return motivo;
       };
       const { _sum } = await tx.consumoIaWhatsapp.aggregate({
         where: { barberiaId, dia }, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true },
       });
       const tokens = (_sum.entrada ?? 0) + (_sum.salida ?? 0) + (_sum.reservados ?? 0);
-      if ((_sum.solicitudes ?? 0) >= limites.solicitudes || tokens + reservaTokens > limites.tokens) return denegar();
+      if ((_sum.solicitudes ?? 0) >= limites.solicitudes || tokens + reservaTokens > limites.tokens) return denegar("cuota-dia");
       if (limites.mes) {
         const inicio = new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), 1));
         const { _sum: mes } = await tx.consumoIaWhatsapp.aggregate({
           where: { barberiaId, dia: { gte: inicio, lte: dia } }, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true },
         });
         const tokensMes = (mes.entrada ?? 0) + (mes.salida ?? 0) + (mes.reservados ?? 0);
-        if ((mes.solicitudes ?? 0) >= limites.mes.solicitudes || tokensMes + reservaTokens > limites.mes.tokens) return denegar();
+        if ((mes.solicitudes ?? 0) >= limites.mes.solicitudes || tokensMes + reservaTokens > limites.mes.tokens) return denegar("cuota-mes");
       }
       if (cliente) {
-        if (cliente.clave.barberiaId !== barberiaId) return false;
+        if (cliente.clave.barberiaId !== barberiaId) return "turno-no-vigente";
         await bloquearHiloWhatsapp(tx, cliente.clave);
         const hilo = await tx.hiloWhatsapp.findUnique({ where: { barberiaId_phoneNumberId_destinatario: cliente.clave } });
         if (!hilo || hilo.operacionBot !== cliente.operacion || !hilo.procesandoHasta || hilo.procesandoHasta <= new Date() ||
-          hilo.pausaAbusoHasta && hilo.pausaAbusoHasta > new Date()) return false;
+          hilo.pausaAbusoHasta && hilo.pausaAbusoHasta > new Date()) return "turno-no-vigente";
         const usadas = hilo.diaIa && +hilo.diaIa === +dia ? hilo.consultasIa : 0;
         if (usadas >= cliente.limite) {
           await contarBloqueo(tx, barberiaId, "cuota-cliente", dia);
-          return false;
+          return "cuota-cliente";
         }
         await tx.hiloWhatsapp.update({ where: { id: hilo.id }, data: { diaIa: dia, consultasIa: usadas + 1 } });
       }
@@ -46,7 +50,7 @@ export class ConsumoIaPrisma implements ConsumoIa {
         create: { barberiaId, dia, proveedor, solicitudes: 1, reservados: reservaTokens },
         update: { solicitudes: { increment: 1 }, reservados: { increment: reservaTokens } },
       });
-      return true;
+      return null;
     });
   }
 

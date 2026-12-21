@@ -41,8 +41,20 @@ export interface IaWhatsappAdmin {
     datosReales: boolean;
     datosRealesDisponibles: boolean;
     pausada: boolean;
+    pausaHasta: string | null;
+    impedimento: string | null;
   };
-  consumo: { dia: ConsumoIaWhatsapp; mes: ConsumoIaWhatsapp; seguridad: { motivo: string; total: number }[] };
+  impedimentoWhatsapp: "numero-no-vinculado" | "atencion-humana" | "chatbot-desactivado" | null;
+  consumo: {
+    dia: ConsumoIaWhatsapp;
+    mes: ConsumoIaWhatsapp;
+    seguridad: { motivo: string; total: number }[];
+    motivosReglas: { motivo: string; total: number }[];
+    rendimiento: {
+      respuestas: { motor: string; modelo: string | null; total: number }[];
+      latencia: { etapa: string; muestras: number; promedio: number; p50: number; p95: number; p99: number }[];
+    };
+  };
 }
 
 export interface SimulacionIaWhatsapp {
@@ -53,5 +65,6 @@ export interface SimulacionIaWhatsapp {
     fallback?: string;
     paso: string;
     cita: string | null;
+    ms?: number;
   }[];
 }

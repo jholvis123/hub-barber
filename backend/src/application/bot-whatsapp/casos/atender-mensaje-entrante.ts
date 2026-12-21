@@ -16,6 +16,9 @@ import type { ClaveAtencion } from "../puertos/atencion-whatsapp.js";
 import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
+import type { MedicionChat } from "../puertos/medicion-chat.js";
+import type { ResultadoInterpretacion } from "../puertos/interpretador-conversacion.js";
+import { MODELOS_IA } from "../puertos/configuracion-ia.js";
 
 type ResponderChat = (mensaje: MensajeSaliente) => Promise<boolean>;
 
@@ -43,6 +46,7 @@ export interface DependenciasAtender {
   conversar?: ConversarWhatsapp;
   atencion?: AtencionWhatsapp;
   proteccion?: { control: ProteccionChatWhatsapp; reloj: Reloj };
+  medicion?: MedicionChat;
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -60,6 +64,7 @@ export class AtenderMensajeEntrante {
     const esNuevo = await this.d.registro.registrarEntrante(barberia.id, { ...seguro, telefono: destinatario,
       texto: mensaje.texto === null ? null : texto.length > 1000 ? "[Mensaje demasiado largo]" : redactarCredenciales(mensaje.texto) });
     if (!esNuevo) return "duplicado";
+    this.d.medicion?.identificar(barberia.id);
     if (!this.d.atencion && barberia.ajustesWhatsapp?.atencionHumana) return "atencion-humana";
     const clave = { ...ambito, destinatario };
     const proteccion = this.d.proteccion;
@@ -71,8 +76,9 @@ export class AtenderMensajeEntrante {
         if (revision !== null && revision !== undefined) {
           const texto = admision.motivo === "longitud" ? "Tu mensaje es demasiado largo. Envía una consulta más breve."
             : "Recibí varios mensajes seguidos. Intenta de nuevo más tarde.";
-          await this.d.atencion?.automatico(clave, revision, barberia.messagingAccountId,
+          const enviada = await this.d.atencion?.automatico(clave, revision, barberia.messagingAccountId,
             () => this.d.enviador.enviar(barberia, destinatario, { tipo: "texto", texto }));
+          if (enviada) this.d.medicion?.respuesta("reglas");
         }
       }
       return "limitada";
@@ -88,15 +94,19 @@ export class AtenderMensajeEntrante {
     const revision = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "");
     if (revision === null) return "atencion-humana";
     const proteccion = this.d.proteccion;
-    const responder: ResponderChat = (saliente) => {
+    let motor: ResultadoInterpretacion["motor"] = "reglas";
+    const responder: ResponderChat = async (saliente) => {
       const enviar = async () => {
         if (operacion && proteccion && !await proteccion.control.vigente(clave, operacion, proteccion.reloj.ahora())) return false;
         return this.d.enviador.enviar(barberia, clave.destinatario, saliente);
       };
-      return this.d.atencion && revision !== undefined
-        ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar();
+      const enviada = await (this.d.atencion && revision !== undefined
+        ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar());
+      if (enviada) this.d.medicion?.respuesta(motor, MODELOS_IA[motor]);
+      return enviada;
     };
     if (!mensaje.telefono.startsWith("+")) {
+      await proteccion?.control.registrar(barberia.id, "reglas:sin-telefono", proteccion.reloj.ahora()).catch(() => {});
       const texto = `Para reservar o consultar una cita, entra a ${new URL(`/${barberia.slug}`, this.d.config.urlFrontend).href} o escribe «quiero hablar con una persona».`;
       return await responder({ tipo: "texto", texto }) ? "invitacion-enviada" : "atencion-humana";
     }
@@ -104,18 +114,26 @@ export class AtenderMensajeEntrante {
     const intencion = interpretarMensaje(mensaje);
     if (intencion.tipo === "reservar") {
       if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
+        await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
         return await responder(textos.bienvenidaEquipo(barberia.nombre)) ? "equipo-saludado" : "atencion-humana";
       }
-      if (this.d.conversar && barberia.ajustesWhatsapp?.chatbot) {
-        const respuesta = await this.d.conversar.ejecutar({
+      const ajustes = barberia.ajustesWhatsapp;
+      if (this.d.conversar && ajustes?.chatbot) {
+        const conversar = this.d.conversar;
+        const ejecutar = () => conversar.ejecutar({
           barberiaId: barberia.id, slug: barberia.slug, canal: `meta:${mensaje.phoneNumberId}`,
           interlocutor: mensaje.telefono, telefono: mensaje.telefono, nombre: mensaje.nombrePerfil,
-          texto: mensaje.texto ?? "", ajustes: barberia.ajustesWhatsapp, memoriaMensajes, recibidoEn: mensaje.recibidoEn,
+          texto: mensaje.texto ?? "", ajustes, memoriaMensajes, recibidoEn: mensaje.recibidoEn,
+          revisionCatalogo: barberia.revisionCatalogo,
           ...(operacion && { cliente: { clave, operacion } }),
         });
-        const actual = await this.d.directorio.porPhoneNumberId(mensaje.phoneNumberId);
-        if (actual?.id !== barberia.id || actual.messagingAccountId !== barberia.messagingAccountId || actual.ajustesWhatsapp?.atencionHumana) {
-          return "atencion-humana";
+        const respuesta = await (this.d.medicion ? this.d.medicion.medir("motor", ejecutar) : ejecutar());
+        motor = respuesta.motor ?? "reglas";
+        if (!this.d.atencion) {
+          const actual = await this.d.directorio.porPhoneNumberId(mensaje.phoneNumberId);
+          if (actual?.id !== barberia.id || actual.messagingAccountId !== barberia.messagingAccountId || actual.ajustesWhatsapp?.atencionHumana) {
+            return "atencion-humana";
+          }
         }
         if (respuesta.fallback === "limite" && operacion && proteccion &&
           !await proteccion.control.avisarCupo(clave, operacion, proteccion.reloj.ahora())) return "limitada";

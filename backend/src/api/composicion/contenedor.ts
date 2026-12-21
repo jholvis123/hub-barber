@@ -119,6 +119,7 @@ import { TarjetaControlador } from "../http/tarjetas/tarjeta.controlador.js";
 import { registrarRutasTarjeta } from "../http/tarjetas/tarjeta.rutas.js";
 
 import { AtenderMensajeEntrante } from "../../application/bot-whatsapp/casos/atender-mensaje-entrante.js";
+import { CatalogoChatCache } from "../../infrastructure/persistencia/bot-whatsapp/catalogo-chat-cache.js";
 import { AvisarCancelacionBarberia } from "../../application/bot-whatsapp/casos/avisar-cancelacion-barberia.js";
 import { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-equipo.js";
 import { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
@@ -305,7 +306,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   });
   const ia = componerIaWhatsapp(entorno, db, reloj);
   const dependenciasConversar = {
-    conversaciones: new ConversacionesWhatsappPrisma(db), catalogo: obtenerBarberiaPublica, disponibilidad: consultarDisponibilidad,
+    conversaciones: new ConversacionesWhatsappPrisma(db), catalogo: new CatalogoChatCache(obtenerBarberiaPublica), disponibilidad: consultarDisponibilidad,
     crear: crearReserva, reservas: reservasCliente, reloj, listar: consultasReserva.listarVigentesDelCliente.bind(consultasReserva),
     interpretador: ia.byok,
   };
@@ -347,14 +348,15 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
     new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
-      atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj } }),
+       atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
       verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : entorno.NODE_ENV === "production" ? () => false : null,
       appId: entorno.WHATSAPP_SIGNUP_APP_ID,
       revocarCuenta: (cuenta, fecha) => conexionesWhatsapp.revocarCuentaMeta(cuenta, fecha),
       atencion: atencionWhatsapp,
-      sincronizacion: altaWhatsapp.sincronizacion,
+       sincronizacion: altaWhatsapp.sincronizacion,
+       medicion: ia.medicion,
       cicloCoexistencia: (cuenta, fecha, evento) => conexionesWhatsapp.cicloCoexistencia(cuenta, fecha, evento,
         altaWhatsapp.servicio?.comprobar.bind(altaWhatsapp.servicio)),
     },
@@ -555,7 +557,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                  consultarIa: ia.consultar,
                  slugBarberia: async (id) => (await db.barberia.findUnique({ where: { id }, select: { slug: true } }))?.slug ?? null,
                });
-               registrarIaAdmin(superadmin, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen);
+                registrarIaAdmin(superadmin, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen, directorio, dependenciasConversar.conversaciones);
             });
 
             // SUPERADMIN o el equipo de esa barbería que atiende la caja (dueño y cajero).

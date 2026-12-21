@@ -1,5 +1,6 @@
 import type { CanalWhatsapp } from "../../../application/bot-whatsapp/puertos/canal-whatsapp.js";
 import type { MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
+import { medirEtapaChat } from "../../observabilidad/contexto-medicion-chat.js";
 
 export interface ConfigWhatsappCloud {
   /** Token de acceso permanente (usuario del sistema de Meta). */
@@ -122,6 +123,10 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
   }
 
   private async pedir<T>(ruta: string, init: RequestInit): Promise<T> {
+    return medirEtapaChat("envio", () => this.peticion<T>(ruta, init));
+  }
+
+  private async peticion<T>(ruta: string, init: RequestInit): Promise<T> {
     const respuesta = await fetch(`${this.base}/${ruta}`, {
       ...init,
       headers: { ...init.headers, Authorization: `Bearer ${this.config.token}` },

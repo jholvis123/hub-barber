@@ -6,6 +6,7 @@ import type { EntradaInterpretacion } from "../puertos/interpretador-conversacio
 const COMANDOS = new Set(["hola", "menu", "web", "equipo", "servicios", "barberos", "horarios", "reservar", "cancelar", "reprogramar", "mas", "anterior", "confirmar", "confirmar cita"]);
 const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const ORDINALES = ["primer[oa]?", "segund[oa]", "tercer[oa]?", "cuart[oa]", "quint[oa]", "sext[oa]", "septim[oa]", "octav[oa]"];
+export const OPCIONES_CHAT_POR_PAGINA = 4;
 
 export function normalizarChat(texto: string): string {
   return texto.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/^[¿¡]+|[.!?]+$/g, "").trim();
@@ -15,12 +16,21 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   const comando = normalizarChat(texto);
   if (/[¿?]/.test(texto) && /^(confirmar(?: cita)?|si\b|de acuerdo\b)/.test(comando)) return null;
   if (COMANDOS.has(comando) || /^[1-8]$/.test(comando)) return comando;
-  if (/^(no|no,? gracias)$/.test(comando) && estado.paso.startsWith("confirmar")) return "menu";
+  if (/^(?:muestrame )?mas opciones$/.test(comando)) return "mas";
+  if (/^(?:muestrame )?(?:la )?(?:lista|opciones) numeradas?$/.test(comando)) return "numerar";
+  if (/^(no|no,? gracias)$/.test(comando) && estado.paso.startsWith("confirmar")) return "rechazar";
   if (/^(buenas|buenos dias|buenas tardes|buenas noches)$/.test(comando)) return "hola";
   if (/^(que servicios (tienen|ofrecen)|precios)$/.test(comando)) return "servicios";
+  if (/^(hola|buenas)[, ]+(?:bro|amigo|joven)$/.test(comando)) return "hola";
+  if (/^(?:que (?:cortes|servicios)(?: (?:hay|tienen|ofrecen))?|que hacen)$/.test(comando)) return "servicios";
+  if (/^(?:cuanto (?:sale|cuesta|vale)|que precio tiene)$/.test(comando)) return "precio";
+  if (/^(?:mejor )?con otr[oa](?: barber[oa])?$/.test(comando)) return "otro_barbero";
+  if (/\b(?:no se que (?:hacerme|corte|elegir)|que me (?:puedes recomendar|recomiendas))\b/.test(comando)) {
+    return /\b(?:reserva|reservar|agendar)\b/.test(comando) ? "recomendar_reserva" : "recomendar";
+  }
   if (/^(mis citas|mis reservas|ver mis citas)$/.test(comando)) return "mis_citas";
   if (estado.opciones?.length) {
-    const ordinal = ORDINALES.findIndex((patron) => new RegExp(`^(?:(?:el|la) )?${patron}(?: opcion| horario)?$`).test(comando));
+    const ordinal = ORDINALES.findIndex((patron) => new RegExp(`^(?:con )?(?:(?:el|la) )?${patron}(?: opcion| horario)?$`).test(comando));
     if (ordinal >= 0) return String(ordinal + 1);
   }
   if (/^(si|si,? confirmo|de acuerdo|si,? cancela(la)?|si,? reserva(la)?)$/.test(comando)) {
@@ -29,15 +39,20 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
     if (estado.paso === "confirmar-cita" && !comando.includes("cancela")) return "confirmar cita";
     if (estado.paso === "confirmar-reprogramacion" && !/cancela|reserva/.test(comando)) return "confirmar";
   }
-  if (estado.paso === "fecha") {
-    if (/^\d{4}-\d\d-\d\d$/.test(comando)) return comando;
-    if (comando === "hoy") return hoy;
-    if (comando === "manana") return sumarDias(hoy, 1);
-    if (comando === "pasado manana") return sumarDias(hoy, 2);
-    const dia = DIAS.indexOf(comando.replace(/^el /, ""));
-    if (dia >= 0) return sumarDias(hoy, (dia - diaSemana(hoy) + 7) % 7);
-  }
+  if (!/[¿?]/.test(texto) && /^si,? a esa hora(?: nomas)?$/.test(comando) && estado.inicio &&
+    (estado.paso === "confirmar" || estado.paso === "confirmar-reprogramacion")) return "confirmar";
+  if (estado.intencion) return fechaDeChat(comando, hoy);
   return null;
+}
+
+export function fechaDeChat(comando: string, hoy: string) {
+  const texto = comando.replace(/^mejor /, "");
+  if (/^\d{4}-\d\d-\d\d$/.test(texto)) return texto;
+  if (texto === "hoy") return hoy;
+  if (texto === "manana") return sumarDias(hoy, 1);
+  if (texto === "pasado manana") return sumarDias(hoy, 2);
+  const dia = DIAS.indexOf(texto.replace(/^el /, ""));
+  return dia >= 0 ? sumarDias(hoy, (dia - diaSemana(hoy) + 7) % 7) : null;
 }
 
 export function minimizarTexto(texto: string, limite = 500): string {
@@ -70,9 +85,18 @@ export function contextoInterpretacion(
   texto: string, nombre: string | null, telefono: string, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date,
 ) {
   if (redactarCredenciales(texto) !== texto) return null;
-  const servicios = barberia.servicios.slice(0, 30);
-  const barberos = barberia.barberos.slice(0, 30);
-  const memoria = { ...estado.memoria, ...estado };
+  const memoria = estado.intencion
+    ? { ...estado, servicioId: estado.servicioId ?? (estado.paso === "servicio" ? estado.memoria?.servicioId : undefined) }
+    : estado.memoria ?? estado;
+  const mensajeNormalizado = normalizarChat(texto);
+  const seleccionar = <T extends { id: string; nombre: string }>(catalogo: T[], id?: string) => {
+    const destacados = catalogo.filter((opcion) => opcion.id === id ||
+      (opcion.nombre.length > 2 && mensajeNormalizado.includes(normalizarChat(opcion.nombre))));
+    const ids = new Set(destacados.map((opcion) => opcion.id));
+    return [...destacados, ...catalogo.filter((opcion) => !ids.has(opcion.id))].slice(0, 16);
+  };
+  const servicios = seleccionar(barberia.servicios, memoria.servicioId);
+  const barberos = seleccionar(barberia.barberos, memoria.barberoId);
   const indice = (opciones: { id: string }[], id?: string) => opciones.findIndex((x) => x.id === id) + 1 || null;
   const numeros = telefono.replace(/\D/g, "");
   const sinTelefono = numeros ? texto.replaceAll(telefono, "[teléfono]").replaceAll(numeros, "[teléfono]") : texto;
@@ -83,9 +107,13 @@ export function contextoInterpretacion(
     mensaje: minimizarTexto(mensaje, 1000),
     hoy: fechaLocal(ahora, barberia.zonaHoraria),
     zonaHoraria: barberia.zonaHoraria,
-    servicios: servicios.map((s) => minimizarTexto(s.nombre).slice(0, 80)),
-    barberos: barberos.map((b) => minimizarTexto(b.nombre).slice(0, 80)),
+    servicios: servicios.map((s) => minimizarTexto(s.nombre, 55)),
+    barberos: barberos.map((b) => minimizarTexto(b.nombre, 55)),
     ...(estado.historial?.length && { historial: estado.historial }),
+    ...(["servicio", "barbero", "hora", "lista"].includes(estado.paso) && estado.opciones?.length && {
+      opcionesRecientes: estado.opciones.slice((estado.pagina ?? 0) * OPCIONES_CHAT_POR_PAGINA, ((estado.pagina ?? 0) + 1) * OPCIONES_CHAT_POR_PAGINA)
+        .map((opcion) => minimizarTexto(opcion.texto, 60)),
+    }),
     contexto: {
       paso: estado.paso, intencion: estado.intencion ?? null,
       servicio: indice(servicios, memoria.servicioId), barbero: indice(barberos, memoria.barberoId),

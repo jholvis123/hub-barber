@@ -1,0 +1,97 @@
+import { Prisma } from "../generado/client.js";
+import type { BaseDatos } from "../prisma.js";
+import type { MedicionChat } from "../../../application/bot-whatsapp/puertos/medicion-chat.js";
+import { diaConsumoIa } from "../../../application/bot-whatsapp/casos/interpretar-con-limites.js";
+import { medicionChatActiva, medirEtapaChat, type TurnoMedido } from "../../observabilidad/contexto-medicion-chat.js";
+
+const rangos = [5, 10, 25, 50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 5000, 8000, 15000, 30000, 60000];
+
+export class MedicionChatPrisma implements MedicionChat {
+  constructor(private readonly db: BaseDatos) {}
+
+  identificar(id: string) {
+    const contexto = medicionChatActiva.getStore();
+    if (contexto) contexto.id = id;
+  }
+
+  respuesta(motor: string, modelo?: string | null) {
+    const contexto = medicionChatActiva.getStore();
+    if (contexto) {
+      contexto.motor = motor;
+      contexto.modelo = modelo;
+    }
+  }
+
+  medir = medirEtapaChat;
+
+  async trazar<T>(recepcion: number, cola: number, ejecutar: () => Promise<T>) {
+    const inicio = performance.now();
+    const contexto: TurnoMedido = { ms: new Map([["recepcion", recepcion], ["cola", cola]]), esperas: [] };
+    try { return await medicionChatActiva.run(contexto, ejecutar); }
+    finally {
+      if (contexto.id) {
+        const duracion = performance.now() - inicio;
+        let hasta = inicio;
+        let espera = 0;
+        for (const [desde, fin] of contexto.esperas.sort(([a], [b]) => a - b)) {
+          if (fin > hasta) {
+            espera += fin - Math.max(desde, hasta);
+            hasta = fin;
+          }
+        }
+        contexto.ms.set("procesamiento", Math.max(0, duracion - espera));
+        contexto.ms.set("total", recepcion + cola + duracion);
+        await this.guardar(contexto.id, contexto).catch(() => {}); // Telemetría auxiliar, independiente de la entrega.
+      }
+    }
+  }
+
+  private guardar(id: string, { ms, motor, modelo }: TurnoMedido) {
+    if (motor) ms.set(`respuesta:${motor}:${modelo ?? ""}`, 0);
+    const dia = diaConsumoIa(new Date());
+    // Orden fijo de adquisición de filas incluso cuando distintos turnos miden distintas etapas.
+    const filas = [...ms].sort(([a], [b]) => a.localeCompare(b)).map(([etapa, duracion]) => {
+      const rango = rangos.find((tope) => duracion <= tope) ?? -1;
+      return Prisma.sql`(${id}::uuid, ${dia}::date, ${etapa}, ${rango}, 1, ${Math.round(duracion)})`;
+    });
+    return this.db.$executeRaw`
+      INSERT INTO latencia_chat_whatsapp (barberia_id, dia, etapa, rango, total, suma_ms)
+      VALUES ${Prisma.join(filas)}
+      ON CONFLICT (barberia_id, dia, etapa, rango) DO UPDATE SET
+        total = latencia_chat_whatsapp.total + EXCLUDED.total,
+        suma_ms = latencia_chat_whatsapp.suma_ms + EXCLUDED.suma_ms`;
+  }
+
+  async resumen(barberiaId: string, desde: Date) {
+    const filas = await this.db.latenciaChatWhatsapp.groupBy({ by: ["etapa", "rango"],
+      where: { barberiaId, dia: { gte: desde } }, _sum: { total: true, sumaMs: true } });
+    const grupos = new Map<string, typeof filas>();
+    for (const fila of filas) {
+      const grupo = grupos.get(fila.etapa);
+      if (grupo) grupo.push(fila);
+      else grupos.set(fila.etapa, [fila]);
+    }
+    const respuestas: { motor: string; modelo: string | null; total: number }[] = [];
+    const latencia = [];
+    for (const [etapa, datos] of grupos) {
+      const muestras = datos.reduce((suma, fila) => suma + (fila._sum.total ?? 0), 0);
+      if (etapa.startsWith("respuesta:")) {
+        const [, motor, modelo] = etapa.split(":");
+        if (motor) respuestas.push({ motor, modelo: modelo || null, total: muestras });
+        continue;
+      }
+      datos.sort((a, b) => (a.rango < 0 ? Infinity : a.rango) - (b.rango < 0 ? Infinity : b.rango));
+      const percentil = (p: number) => {
+        let acumulado = 0;
+        for (const dato of datos) {
+          acumulado += dato._sum.total ?? 0;
+          if (acumulado >= Math.ceil(muestras * p)) return dato.rango;
+        }
+        return -1;
+      };
+      latencia.push({ etapa, muestras, promedio: Math.round(datos.reduce((suma, fila) => suma + Number(fila._sum.sumaMs ?? 0), 0) / muestras),
+        p50: percentil(0.5), p95: percentil(0.95), p99: percentil(0.99) });
+    }
+    return { latencia, respuestas };
+  }
+}

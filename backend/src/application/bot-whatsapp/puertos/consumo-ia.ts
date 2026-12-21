@@ -23,6 +23,8 @@ export interface TurnoIa {
   cliente?: { clave: ClaveAtencion; operacion: string; limite: number };
 }
 
+export type RechazoCupoIa = "cuota-dia" | "cuota-mes" | "cuota-cliente" | "turno-no-vigente";
+
 export interface ConsumoIa {
   reservar(turno: TurnoIa, limites: LimitesIa): Promise<boolean>;
   cerrar(turno: TurnoIa, resultado: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number; error?: string }): Promise<void>;

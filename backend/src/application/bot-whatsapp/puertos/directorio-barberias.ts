@@ -2,6 +2,7 @@ import type { AjustesWhatsapp } from "./conexiones-whatsapp.js";
 
 /** Datos de la barbería que necesita la mensajería. */
 export interface BarberiaMensajeria {
+  revisionCatalogo?: bigint;
   id: string;
   slug: string;
   nombre: string;

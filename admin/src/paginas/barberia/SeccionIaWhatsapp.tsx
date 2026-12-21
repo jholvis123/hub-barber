@@ -17,11 +17,36 @@ const proveedores = {
 
 const estados = { "sin-clave": "Sin clave", "sin-verificar": "Guardada, pendiente de verificación", verificada: "Verificada" };
 const errores: Record<string, string> = {
-  credencial: "Revisa la API Key y el acceso de la cuenta al modelo.", "429": "El proveedor rechazó la llamada por límite de frecuencia.",
+  credencial: "El proveedor rechazó la API Key o sus permisos.", "429": "El proveedor devolvió HTTP 429 (cuota o frecuencia).",
   "no-disponible": "No se pudo contactar al proveedor.", timeout: "El proveedor tardó demasiado en responder.",
   "respuesta-invalida": "El proveedor devolvió una respuesta que no se pudo usar.",
-  limite: "La barbería agotó su límite diario o mensual.", "pausa-proveedor": "Espera a que termine la pausa del proveedor.",
+  "salida-truncada": "Gemini alcanzó el límite de tokens antes de entregar una respuesta utilizable.",
+  "salida-filtrada": "Gemini filtró la entrada o su respuesta.",
+  limite: "Se alcanzó un cupo de IA.", "pausa-proveedor": "El proveedor está en pausa tras un fallo.",
   contexto: "El contexto supera el límite por llamada.", "configuracion-cambio": "La configuración cambió antes de la llamada.",
+  "modelo-no-disponible": "Gemini devolvió HTTP 404 para el modelo configurado. Revisa el acceso del proyecto.",
+  "solicitud-rechazada": "Gemini rechazó los parámetros de la solicitud (HTTP 400).",
+  "datos-reales-desactivados": "El servidor tiene desactivado el uso con clientes (WHATSAPP_IA_DATOS_REALES).",
+  "cifrado-no-configurado": "El servidor no tiene configurado el cifrado BYOK.",
+  "ia-inactiva": "La IA está desactivada en esta barbería.",
+  "proveedor-reglas": "La barbería no tiene un proveedor de IA seleccionado.",
+  "sin-clave": "No hay API Key guardada.",
+  "sin-verificar": "La API Key todavía no está verificada.",
+  "sin-aprobacion": "Falta aprobar el uso con clientes. Verificar la conexión no concede esa aprobación.",
+  descifrado: "El servidor no puede descifrar la API Key guardada.",
+  "cuota-dia": "La consulta excedía el cupo diario de la barbería.",
+  "cuota-mes": "La consulta excedía el cupo mensual de la barbería.",
+  "cuota-cliente": "El cliente alcanzó su cupo diario de IA.",
+  "turno-no-vigente": "El turno del cliente ya no estaba vigente.",
+  "sin-interpretacion": "El modelo no produjo una interpretación aplicable.",
+  "error-interno": "El servidor no pudo completar la interpretación.",
+  "numero-equipo": "El remitente pertenece al equipo; recibió el saludo interno.",
+  "sin-telefono": "WhatsApp no proporcionó un teléfono utilizable para el flujo de reservas.",
+  "numero-no-vinculado": "No hay un Phone Number ID activo que resuelva a esta barbería.",
+  "atencion-humana": "La atención humana está activada para la barbería.",
+  "chatbot-desactivado": "El chatbot de WhatsApp está desactivado para este número.",
+  "comando-local": "Comando atendido por el servidor (por ejemplo, una confirmación).",
+  "sin-texto": "El turno no tenía texto utilizable para interpretar.",
 };
 const limitesChat = [
   ["mensajesMinuto", "Mensajes por cliente por minuto", 1, 5],
@@ -36,6 +61,12 @@ const bloqueos: Record<string, string> = {
   pausa: "Chat en pausa por abuso", abuso: "Pausas iniciadas por abuso reiterado",
   "cuota-cliente": "Cupo individual de IA", "cuota-barberia": "Cupo de IA de la barbería", politica: "Política del asistente",
 };
+const etapas: Record<string, string> = {
+  recepcion: "Recepción y validación", cola: "Espera dentro del lote", postgres: "PostgreSQL (tiempo acumulado)",
+  motor: "Motor conversacional (incluye IA y consultas)", procesamiento: "Procesamiento local",
+  proveedor: "Proveedor de IA", envio: "Envío a WhatsApp", total: "Turno completo",
+};
+const milisegundos = (ms: number) => ms < 0 ? "> 60.000" : Math.round(ms).toLocaleString("es-BO");
 
 export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
   const ruta = `/barberias/${barberiaId}/whatsapp/ia`;
@@ -63,6 +94,10 @@ function FormularioIa({ datos, ruta, actualizar }: {
   const [mostrarClave, setMostrarClave] = useState(false);
   const [eliminar, setEliminar] = useState(false);
   const [revision, setRevision] = useState(false);
+  const [sesion, setSesion] = useState<string | null>(null);
+  const [chat, setChat] = useState<SimulacionIaWhatsapp["turnos"]>([]);
+  const [borrador, setBorrador] = useState("");
+  const [ficticio, setFicticio] = useState(false);
   const modelo = proveedores[proveedor].modelo;
 
   async function enviar(sufijo: string, cuerpo: Record<string, unknown>, exito: string) {
@@ -117,10 +152,40 @@ function FormularioIa({ datos, ruta, actualizar }: {
     }
   }
 
+  async function enviarTurno(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const texto = borrador.trim();
+    if (ocupado || !texto || !ficticio) return;
+    const id = sesion ?? crypto.randomUUID();
+    setSesion(id);
+    setOcupado(true);
+    setMensaje("Procesando el mensaje ficticio…");
+    try {
+      const turno = await pedirAdmin<Omit<SimulacionIaWhatsapp["turnos"][number], "mensaje">>(`${ruta}/simular/turno`, {
+        metodo: "POST", cuerpo: { version: cfg.version, sesion: id, mensaje: texto, ficticio },
+      });
+      setChat((anterior) => [...anterior, { ...turno, mensaje: texto }]);
+      setBorrador("");
+      setMensaje("Respuesta ficticia recibida.");
+      await actualizar();
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo enviar el mensaje ficticio.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return <div className="grid gap-4">
-    <p className="text-sm"><strong>Credencial:</strong> {estados[cfg.credencial]}. {cfg.pausada && "Proveedor en pausa temporal. "}
-      {cfg.datosReales && cfg.datosRealesDisponibles ? "Uso con clientes aprobado." : "Solo se pueden ejecutar pruebas ficticias; WhatsApp responde por reglas."}</p>
-    {!cfg.disponible && <p className="text-sm text-tinta-suave">El servidor aún no tiene configurado el cifrado de claves.</p>}
+    <div className="grid gap-1 text-sm">
+      <p><strong>Credencial:</strong> {estados[cfg.credencial]}. <strong>Uso con clientes:</strong> {cfg.datosReales ? "aprobado" : "pendiente de aprobación"}.</p>
+      <p><strong>Estado en WhatsApp:</strong> {datos.impedimentoWhatsapp || cfg.impedimento
+        ? "La IA no está disponible para este flujo."
+        : cfg.impedimento === null ? "La IA puede interpretar desde el primer mensaje, si el turno pasa los controles."
+          : "El servidor todavía no informa el estado de WhatsApp."}</p>
+      {datos.impedimentoWhatsapp && <p>{errores[datos.impedimentoWhatsapp]}</p>}
+      {cfg.impedimento && <p>{errores[cfg.impedimento] ?? "La configuración actual impide usar IA."}</p>}
+      {cfg.pausaHasta && <p>Fin de la pausa (UTC): <time dateTime={cfg.pausaHasta}>{cfg.pausaHasta.replace("T", " ").slice(0, 19)}</time>.</p>}
+    </div>
     <form method="post" action={`/api/admin${ruta}`} aria-labelledby={titulo} onSubmit={guardar} className="grid gap-4">
       <h3 id={titulo} className="text-sm font-semibold">Configuración del asistente</h3>
       <fieldset className="grid gap-2" disabled={ocupado}>
@@ -194,20 +259,58 @@ function FormularioIa({ datos, ruta, actualizar }: {
       <p className="text-sm text-tinta-suave">Prueba precios, memoria y una reserva ficticia con la API Key guardada. Usa un guion fijo, no envía WhatsApp y consume el cupo de la barbería. Espera un minuto después de probar la conexión.</p>
       <Boton type="button" variante="secundario" className="justify-self-start" disabled={ocupado || !cfg.disponible || cfg.credencial !== "verificada"}
         onClick={() => void simular()}>Simular conversación ficticia</Boton>
-      {simulacion && <ol className="grid gap-2">
-        {simulacion.turnos.map((turno, indice) => <li key={indice} className="grid min-w-0 gap-1 rounded-lg border border-linea p-3 text-sm">
+      <form action={`/api/admin${ruta}/simular/turno`} method="post" onSubmit={enviarTurno} aria-label="Chat ficticio interactivo" className="grid gap-2">
+        <label className="text-sm"><input type="checkbox" name="ficticio" required checked={ficticio}
+          onChange={(e) => setFicticio(e.currentTarget.checked)} /> Usaré solo datos inventados, sin datos de clientes ni credenciales.</label>
+        <Campo etiqueta="Mensaje ficticio" name="mensaje" value={borrador} onChange={(e) => setBorrador(e.currentTarget.value)}
+          maxLength={cfg.maxCaracteres} required enterKeyHint="send" disabled={ocupado || !cfg.disponible || cfg.credencial !== "verificada"} />
+        <div className="flex flex-wrap gap-2">
+          <Boton type="submit" disabled={ocupado || !cfg.disponible || cfg.credencial !== "verificada" || chat.length >= 16}>Enviar mensaje ficticio</Boton>
+          {sesion && <Boton type="button" variante="secundario" disabled={ocupado} onClick={() => {
+            setSesion(null);
+            setChat([]);
+            setBorrador("");
+            setMensaje("Conversación ficticia reiniciada.");
+          }}>Nueva conversación</Boton>}
+        </div>
+      </form>
+      {[{ titulo: "Chat interactivo", turnos: chat }, { titulo: "Guion de ejemplo", turnos: simulacion?.turnos ?? [] }].map(({ titulo, turnos }) =>
+        turnos.length > 0 && <ol key={titulo} aria-label={titulo} className="grid gap-2">
+        {turnos.map((turno, indice) => <li key={indice} className="grid min-w-0 gap-1 rounded-lg border border-linea p-3 text-sm">
           <p><strong>Cliente ficticio:</strong> {turno.mensaje}</p>
           <p className="whitespace-pre-wrap break-words">{turno.respuesta}</p>
           <p className="text-xs text-tinta-suave">
             {turno.motor === "reglas" ? "Reglas" : proveedores[turno.motor].nombre}
             {turno.fallback && ` · ${turno.fallback === "limite" ? "Cupo agotado" : "Proveedor sin respuesta utilizable"}`}
             {` · Cita: ${turno.cita?.toLowerCase() ?? "sin registrar"}`}
+            {turno.ms !== undefined && ` · ${turno.ms} ms`}
           </p>
         </li>)}
-      </ol>}
+      </ol>)}
     </section>
     <section id="consumo-diagnostico" className="grid scroll-mt-4 gap-3 sm:grid-cols-2" aria-label="Consumo y diagnóstico">
       <h3 className="font-semibold sm:col-span-2">Consumo y diagnóstico</h3>
+      <div className="grid min-w-0 gap-2 rounded-lg border border-linea p-3 text-sm sm:col-span-2">
+        <h4 className="font-semibold">Rendimiento · mes en curso (UTC)</h4>
+        <p>Configurado: {proveedores[cfg.proveedor].nombre}{cfg.modelo ? ` · ${cfg.modelo}` : ""}.</p>
+        {consumo.rendimiento?.respuestas.length ? <dl className="grid gap-1">
+          {consumo.rendimiento.respuestas.map(({ motor, modelo, total }) => <div key={`${motor}:${modelo}`} className="flex justify-between gap-3">
+            <dt>{motor === "reglas" ? "Respuestas por reglas" :
+              `Respuestas con ${proveedores[motor as ProveedorIaWhatsapp]?.nombre ?? motor}${modelo ? ` · ${modelo}` : ""}`}</dt><dd>{total}</dd>
+          </div>)}
+        </dl> : <p>Todavía no se registraron respuestas.</p>}
+        {!!consumo.rendimiento?.latencia.length && <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <caption className="text-left">Latencia en milisegundos; percentiles aproximados por rangos.</caption>
+            <thead><tr>{["Etapa", "Muestras", "Promedio", "p50", "p95", "p99"].map((columna) => <th key={columna} scope="col" className="p-1">{columna}</th>)}</tr></thead>
+            <tbody>{consumo.rendimiento.latencia.map((fila) => <tr key={fila.etapa}>
+              <th scope="row" className="p-1 font-medium">{etapas[fila.etapa] ?? fila.etapa}</th>
+              {[fila.muestras.toLocaleString("es-BO"), ...[fila.promedio, fila.p50, fila.p95, fila.p99].map(milisegundos)].map((valor, i) =>
+                <td key={i} className="p-1 tabular-nums">{valor}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </div>
       {(["dia", "mes"] as const).map((periodo) => {
         const c = consumo[periodo];
         return <div key={periodo} className="rounded-lg border border-linea p-3 text-sm">
@@ -216,6 +319,14 @@ function FormularioIa({ datos, ruta, actualizar }: {
           {c.ultimoError && <p>{errores[c.ultimoError] ?? "Error del proveedor"}</p>}
         </div>;
       })}
+      <div className="rounded-lg border border-linea p-3 text-sm sm:col-span-2">
+        <h4 className="font-semibold">Motivos de atención sin IA · mes en curso (UTC)</h4>
+        {consumo.motivosReglas?.length ? <dl className="mt-2 grid gap-1">
+          {consumo.motivosReglas.map(({ motivo, total }) => <div key={motivo} className="flex items-baseline justify-between gap-3">
+            <dt>{errores[motivo] ?? "Otro motivo"}</dt><dd>{total}</dd>
+          </div>)}
+        </dl> : <p>Sin motivos registrados.</p>}
+      </div>
       <div className="rounded-lg border border-linea p-3 text-sm sm:col-span-2">
         <h4 className="font-semibold">Bloqueos e incidentes · mes en curso (UTC)</h4>
         {consumo.seguridad?.length ? <dl className="mt-2 grid gap-1">

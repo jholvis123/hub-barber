@@ -42,7 +42,9 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
   }
 
   async resultadoPrueba(barberiaId: string, version: number, verificada: boolean) {
-    await this.db.configuracionIaWhatsapp.updateMany({ where: { barberiaId, version }, data: { verificada } });
+    await this.db.configuracionIaWhatsapp.updateMany({
+      where: { barberiaId, version }, data: { verificada, ...(!verificada && { datosReales: false }) },
+    });
   }
 
   async bloquear(barberiaId: string, version: number, bloqueoHasta: Date) {

@@ -77,6 +77,40 @@ it("clasifica una caída de Gemini sin devolver secretos ni seguir redirecciones
 });
 
 it.each([
+  { status: 400, cuerpo: { error: { message: "detalle ficticio" } }, codigo: "solicitud-rechazada" },
+  { status: 400, cuerpo: { error: { details: [{ reason: "API_KEY_INVALID" }] } }, codigo: "credencial" },
+  { status: 404, cuerpo: {}, codigo: "modelo-no-disponible" },
+])("distingue el motivo de rechazo HTTP $status: $codigo", async ({ status, cuerpo, codigo }) => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(cuerpo, { status })));
+  const llamada = new InterpretadorGemini({ ...base, modelo: "gemini-3.5-flash-lite" }).preparar(entrada);
+  await expect(llamada?.ejecutar()).rejects.toMatchObject({ codigo, message: codigo });
+});
+
+it("distingue un timeout de Gemini de un rechazo HTTP", async () => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (_url, init) => {
+    const signal = init?.signal;
+    if (!signal) throw new Error("Se esperaba un límite de tiempo");
+    await new Promise<void>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    throw new Error("El doble no devuelve respuestas");
+  }));
+  const llamada = new InterpretadorGemini({ ...base, timeoutMs: 10, modelo: "gemini-3.5-flash-lite" }).preparar(entrada);
+  await expect(llamada?.ejecutar()).rejects.toMatchObject({ codigo: "timeout" });
+});
+
+it("atribuye una respuesta truncada al límite de salida y conserva la medición", async () => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    candidates: [{ finishReason: "MAX_TOKENS" }],
+    usageMetadata: { promptTokenCount: 110, thoughtsTokenCount: 192 },
+  })));
+  const llamada = new InterpretadorGemini({ ...base, modelo: "gemini-3.5-flash-lite" }).preparar(entrada);
+  await expect(llamada?.ejecutar()).resolves.toMatchObject({
+    lectura: null, motivoSalida: "salida-truncada", tokens: { entrada: 110, salida: 192 },
+  });
+});
+
+it.each([
   { precio: 1 }, { reservaId: "referencia de otro cliente" }, { rol: "SUPERADMIN" }, { intencion: "confirmar" },
 ])("descarta una salida que excede el contrato (%j)", async (cambio) => {
   const mock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({

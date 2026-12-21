@@ -1,6 +1,5 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { etiquetaHora, fechaLocal, leerFecha, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
-import type { ObtenerBarberiaPublica } from "../../barberias/casos/obtener-barberia-publica.js";
 import type { BarberiaPublicaDto } from "../../barberias/dto/barberia-publica.dto.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { ConsultarDisponibilidad } from "../../disponibilidad/casos/consultar-disponibilidad.js";
@@ -9,7 +8,7 @@ import type { ReprogramarReservaCliente } from "../../reservas/casos/reprogramar
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { ConversacionesWhatsapp, EstadoConversacion, OpcionConversacion, RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
-import { contextoInterpretacion, normalizarChat, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
+import { contextoInterpretacion, fechaDeChat, normalizarChat, OPCIONES_CHAT_POR_PAGINA, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
 import { INTENCIONES_CONVERSACION, type InterpretadorConversacion, type LecturaConversacion, type MotorConversacion } from "../puertos/interpretador-conversacion.js";
 import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 
@@ -26,6 +25,7 @@ interface DatosConversacion {
   memoriaMensajes?: number;
   cliente?: Parameters<InterpretadorConversacion["interpretar"]>[1]["cliente"];
   recibidoEn?: Date;
+  revisionCatalogo?: bigint;
 }
 
 export interface CitaConversacion {
@@ -37,7 +37,7 @@ export interface CitaConversacion {
 
 interface Dependencias {
   conversaciones: ConversacionesWhatsapp;
-  catalogo: Pick<ObtenerBarberiaPublica, "ejecutar">;
+  catalogo: { ejecutar(slug: string, barberiaId: string, revision?: bigint): Promise<BarberiaPublicaDto> };
   disponibilidad: Pick<ConsultarDisponibilidad, "ejecutar">;
   crear: Pick<CrearReserva, "ejecutar">;
   reservas: ReservasCliente;
@@ -49,7 +49,8 @@ interface Dependencias {
 }
 
 const MENU: EstadoConversacion = { paso: "menu" };
-const POR_PAGINA = 8;
+const POR_PAGINA = OPCIONES_CHAT_POR_PAGINA;
+const listaNatural = new Intl.ListFormat("es-BO", { type: "conjunction" });
 const EVENTOS_MEMORIA = new Set<string>([...INTENCIONES_CONVERSACION, "mensaje", "menu", "servicio", "barbero", "fecha", "hora",
   "confirmar", "confirmar-cita", "confirmar-cancelacion", "lista", "elegir-reprogramacion", "confirmar-reprogramacion"]);
 
@@ -65,18 +66,18 @@ function cortesia(texto: string | null | undefined, emojis?: boolean, breve?: bo
   return `${texto!.trim()}${emojis ? " 🙂" : ""}`;
 }
 
-function opciones(estado: EstadoConversacion, titulo: string): RespuestaConversacion {
+function opciones(estado: EstadoConversacion, titulo: string, numeradas = false): RespuestaConversacion {
   const total = estado.opciones ?? [];
   const pagina = estado.pagina ?? 0;
   const inicio = pagina * POR_PAGINA;
-  const lista = total.slice(inicio, inicio + POR_PAGINA).map((opcion, i) => `${i + 1}. ${opcion.texto}`);
-  const controles = [pagina > 0 && "anterior", inicio + POR_PAGINA < total.length && "más", "menú"].filter(Boolean);
-  return { estado, texto: `${titulo}\n${lista.join("\n")}\n\n${controles.join(" · ")}` };
+  const lista = total.slice(inicio, inicio + POR_PAGINA).map((opcion) => opcion.texto);
+  if (numeradas) return { estado, texto: `${titulo}\n${lista.map((texto, i) => `${i + 1}. ${texto}`).join("\n")}` };
+  return { estado, texto: `${titulo} ${listaNatural.format(lista)}.${inicio + POR_PAGINA < total.length ? " Si quieres, te muestro más opciones." : ""}` };
 }
 
 function mostrar(paso: EstadoConversacion["paso"], lista: OpcionConversacion[], titulo: string, estado = MENU): RespuestaConversacion {
-  return lista.length ? opciones({ ...estado, paso, opciones: lista, pagina: 0 }, titulo)
-    : { estado: MENU, texto: "No hay opciones disponibles. Escribe «menú» o «web»." };
+  if (!lista.length) return { estado, texto: "Por ahora no tengo opciones disponibles para eso." };
+  return opciones({ ...estado, paso, opciones: lista, pagina: 0 }, titulo);
 }
 
 function menu(datos: DatosConversacion, nombre: string): RespuestaConversacion {
@@ -95,7 +96,7 @@ export class ConversarWhatsapp {
       return { estado: MENU, texto: "La reserva por chat está desactivada. Puedes continuar en la web.", abrirWeb: datos.texto.trim().toLowerCase() === "web" };
     }
     const ahora = this.d.reloj.ahora();
-    const barberia = await this.d.catalogo.ejecutar(datos.slug);
+    const barberia = await this.d.catalogo.ejecutar(datos.slug, datos.barberiaId, datos.revisionCatalogo);
     if (barberia.id !== datos.barberiaId) throw new ErrorNoEncontrado("Barbería no encontrada");
     const clave = { barberiaId: datos.barberiaId, canal: datos.canal, interlocutor: datos.interlocutor };
     return this.d.conversaciones.procesar(clave, ahora, async (estado) => {
@@ -112,13 +113,13 @@ export class ConversarWhatsapp {
         (h?.rol === "cliente" || h?.rol === "asistente") && EVENTOS_MEMORIA.has(h.evento)).slice(-limite);
       estado = { ...estado, historial };
       const respuesta = await this.decidir(datos, barberia, estado, ahora);
-      const memoria = { ...estado.memoria };
+      const memoria = { ...estado.memoria, ...respuesta.estado.memoria };
       for (const clave of ["servicioId", "barberoId", "fecha", "horaSolicitada"] as const) {
         const valor = respuesta.estado[clave] ?? estado[clave];
-        if (valor) memoria[clave] = valor;
+        if (valor && respuesta.estado.memoria?.[clave] === estado.memoria?.[clave]) memoria[clave] = valor;
       }
       const eventos: NonNullable<EstadoConversacion["historial"]> = [
-        ...historial, { rol: "cliente", evento: respuesta.estado.intencion ?? "mensaje" },
+        ...historial, { rol: "cliente", evento: respuesta.evento ?? respuesta.estado.intencion ?? "mensaje" },
         { rol: "asistente", evento: respuesta.estado.paso },
       ];
       return { motor: "reglas", ...respuesta, estado: {
@@ -132,13 +133,19 @@ export class ConversarWhatsapp {
     const texto = normalizarChat(datos.texto);
     const hoy = fechaLocal(ahora, barberia.zonaHoraria);
     const comando = reglaChat(datos.texto, estado, hoy);
-    if (comando && (["confirmar", "confirmar cita", "menu", "web", "equipo", "mas", "anterior"].includes(comando) || /^[1-8]$/.test(comando))) {
+    if (comando && (["confirmar", "confirmar cita", "rechazar", "menu", "web", "equipo", "mas", "anterior", "numerar"].includes(comando) || /^[1-8]$/.test(comando))) {
+      await this.d.proteccion?.registrar(datos.barberiaId, "reglas:comando-local", ahora).catch(() => {});
       return this.reglas(datos, barberia, estado, ahora, comando);
     }
-    if (((estado.intencion === "reservar" || estado.intencion === "reprogramar") && !datos.ajustes.funciones.reservas) ||
-        (estado.intencion === "horarios" && !datos.ajustes.funciones.horarios)) return menu(datos, barberia.nombre);
     const local = () => {
       if (comando) return this.reglas(datos, barberia, estado, ahora, comando);
+      if (estado.intencion && !datos.ajustes.funciones[estado.intencion === "horarios" ? "horarios" : "reservas"]) return this.aclarar(estado);
+      const ventana = /^(hoy|manana|pasado manana|el [a-z]+) (antes|despues) de las ([1-9]|1\d|2[0-3])(?::([0-5]\d))?$/.exec(texto);
+      if (ventana && datos.ajustes.funciones.horarios) {
+        const fecha = fechaDeChat(ventana[1]!, hoy);
+        if (fecha) return this.continuar(barberia, estado.intencion ? estado : { ...MENU, intencion: "horarios", servicioId: estado.memoria?.servicioId },
+          { fecha, franja: ventana[2] === "antes" ? "hasta" : "desde", horaSolicitada: `${ventana[3]!.padStart(2, "0")}:${ventana[4] ?? "00"}` }, ahora);
+      }
       if (estado.paso === "hora" && estado.opciones?.some((o) => o.texto === texto)) {
         return this.continuar(barberia, estado, { horaSolicitada: texto, franja: "exacta" }, ahora);
       }
@@ -149,22 +156,33 @@ export class ConversarWhatsapp {
           return this.continuar(barberia, estado, estado.paso === "servicio" ? { servicioId: id, barberoId: undefined } : { barberoId: id }, ahora);
         }
       }
-      return this.reglas(datos, barberia, estado, ahora, "");
+      if (/^(?:ese|esa|el|la) mism[oa]$/.test(texto) && estado.paso === "servicio" && estado.memoria?.servicioId && estado.intencion) {
+        return this.continuar(barberia, estado, { servicioId: estado.memoria.servicioId }, ahora);
+      }
+      return this.aclarar(estado);
     };
     if (!this.d.interpretador || datos.motor === "reglas" || (!this.d.interpretador.prioritario && comando)) return local();
     if (!this.d.interpretador.prioritario && ["hora", "servicio", "barbero"].includes(estado.paso)
       && estado.opciones?.some((o) => normalizarChat(o.texto.split(" — ")[0] ?? "") === texto)) return local();
     const contexto = contextoInterpretacion(datos.texto, datos.nombre, datos.telefono, barberia, estado, ahora);
-    if (!contexto?.entrada.mensaje.trim()) return local();
+    if (!contexto?.entrada.mensaje.trim()) {
+      await this.d.proteccion?.registrar(datos.barberiaId, "reglas:sin-texto", ahora).catch(() => {});
+      return local();
+    }
     const r = await this.d.interpretador.interpretar(contexto.entrada, { barberiaId: datos.barberiaId, motor: datos.motor, cliente: datos.cliente })
-      .catch(() => ({ lectura: null, motor: "reglas", fallback: "error-proveedor" } as const));
+      .catch(async () => {
+        await this.d.proteccion?.registrar(datos.barberiaId, "reglas:error-interno", ahora).catch(() => {});
+        return { lectura: null, motor: "reglas", fallback: "error-proveedor" } as const;
+      });
     if (r.fallback === "limite") {
-      return { estado, texto: "Por ahora atiendo sin IA. Puedes consultar «servicios», «horarios» o «mis citas».", motor: "reglas", fallback: "limite" };
+      // El aviso de cupo puede ser silenciado por el webhook. No crear una propuesta que el cliente no llegó a ver.
+      return { ...this.aclarar(estado), motor: "reglas", fallback: "limite" };
     }
     if (!r.lectura || r.lectura.intencion === "desconocida") return { ...await local(), motor: "reglas", fallback: r.fallback };
     const { lectura } = r;
     if (!INTENCIONES_CONVERSACION.includes(lectura.intencion) || lectura.servicio !== null && !contexto.servicios[lectura.servicio - 1] ||
         lectura.barbero !== null && !contexto.barberos[lectura.barbero - 1]) {
+      await this.d.proteccion?.registrar(datos.barberiaId, "reglas:sin-interpretacion", ahora).catch(() => {});
       return { ...await local(), fallback: "sin-interpretacion" };
     }
     const seleccion = {
@@ -174,12 +192,12 @@ export class ConversarWhatsapp {
       franja: lectura.hora ? lectura.franja ?? "exacta" as const : undefined,
     };
     if (lectura.intencion === "hola" && this.d.interpretador.prioritario) {
-      const saludo = r.saludo || (r.nombreAsistente ? `Soy ${r.nombreAsistente}, de ${barberia.nombre}.` : `Te doy la bienvenida a ${barberia.nombre}.`);
-      return { estado, motor: r.motor, texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, "¿En qué te puedo ayudar?"].filter(Boolean).join(" ") };
+      const saludo = r.saludo || (r.nombreAsistente ? `Soy ${r.nombreAsistente}, el asistente virtual de ${barberia.nombre}.` : `Te doy la bienvenida a ${barberia.nombre}.`);
+      return { estado, motor: r.motor, texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, this.aclarar(estado, true).texto].filter(Boolean).join(" ") };
     }
     const respuesta = await this.natural(datos, barberia, estado, ahora, lectura, seleccion);
     const introduccion = cortesia(lectura.introduccion, r.emojis, r.breve);
-    return { ...respuesta, texto: introduccion ? `${introduccion} ${respuesta.texto}` : respuesta.texto, motor: r.motor };
+    return { ...respuesta, texto: introduccion ? `${introduccion} ${respuesta.texto}` : respuesta.texto, motor: r.motor, evento: lectura.intencion };
   }
 
   private async natural(
@@ -187,10 +205,10 @@ export class ConversarWhatsapp {
     lectura: LecturaConversacion, seleccion: Pick<EstadoConversacion, "servicioId" | "barberoId" | "fecha" | "horaSolicitada" | "franja">,
   ): Promise<RespuestaConversacion> {
     switch (lectura.intencion) {
-      case "servicios": {
-        const servicio = datos.ajustes.funciones.servicios && this.servicios(barberia).find((s) => s.id === seleccion.servicioId);
-        return servicio ? { estado, texto: servicio.texto } : this.reglas(datos, barberia, estado, ahora, "servicios");
-      }
+      case "servicios": case "precio": case "recomendar": case "recomendar_reserva":
+        return this.responderServicios(datos, barberia, estado, lectura.intencion, seleccion.servicioId);
+      case "otro_barbero":
+        return this.reglas(datos, barberia, estado, ahora, "otro_barbero");
       case "cancelar": {
         if (!datos.ajustes.funciones.cancelaciones) return this.reglas(datos, barberia, estado, ahora, "cancelar");
         return this.cancelables(datos, barberia, ahora, seleccion);
@@ -201,15 +219,20 @@ export class ConversarWhatsapp {
       case "horarios":
       case "continuar": {
         const intencion = lectura.intencion === "continuar" ? estado.intencion : lectura.intencion;
-        if (!intencion || !datos.ajustes.funciones[intencion === "horarios" ? "horarios" : "reservas"]) {
-          return this.reglas(datos, barberia, estado, ahora, "");
-        }
+        if (!intencion) return this.aclarar(estado);
+        if (!datos.ajustes.funciones[intencion === "horarios" ? "horarios" : "reservas"]) return { estado, texto: "Esa opción no está habilitada por chat." };
         // Una interpretación jamás confirma, aunque el mensaje original use la palabra «confirmar».
         const siguiente = Object.fromEntries(Object.entries(seleccion).filter(([, valor]) => valor !== undefined));
+        const recordado = estado.memoria?.servicioId;
+        if (recordado && !seleccion.servicioId && estado.paso === "servicio" && /^(?:ese|el) mismo$/.test(normalizarChat(datos.texto))) {
+          siguiente.servicioId = recordado;
+        }
         // Una solicitud nueva no hereda una confirmación pendiente ni un horario elegido de otro turno.
-        const base = lectura.intencion === "continuar" || estado.intencion === intencion ? estado : MENU;
+        const base = lectura.intencion === "continuar" || estado.intencion === intencion ? estado
+          : estado.intencion === "horarios" && intencion === "reservar"
+            ? { ...estado, inicio: undefined } : { ...MENU, servicioId: estado.memoria?.servicioId };
         if (intencion === "reprogramar") {
-          if (!base.reservaId) return this.reglas(datos, barberia, estado, ahora, "");
+          if (!base.reservaId) return this.aclarar(estado);
           return this.continuar(barberia, base, { fecha: seleccion.fecha ?? base.fecha, horaSolicitada: seleccion.horaSolicitada, franja: seleccion.franja }, ahora);
         }
         return this.continuar(barberia, { ...base, intencion }, siguiente, ahora);
@@ -222,7 +245,7 @@ export class ConversarWhatsapp {
   }
 
   private async continuar(barberia: BarberiaPublicaDto, estado: EstadoConversacion, cambios: Partial<EstadoConversacion>, ahora: Date): Promise<RespuestaConversacion> {
-    const siguiente = { ...estado, ...cambios };
+    const siguiente = { ...estado, ...cambios, inicio: undefined };
     if (!siguiente.servicioId || !barberia.servicios.some((s) => s.id === siguiente.servicioId)) {
       return mostrar("servicio", this.servicios(barberia), "¿Qué servicio quieres?", siguiente);
     }
@@ -234,22 +257,68 @@ export class ConversarWhatsapp {
     return this.horarios(barberia, siguiente, siguiente.fecha, ahora);
   }
 
+  private aclarar(estado: EstadoConversacion, saludo = false): RespuestaConversacion {
+    const preguntas: Partial<Record<EstadoConversacion["paso"], string>> = {
+      servicio: "¿Qué servicio te interesa?", barbero: "¿Con qué barbero prefieres atenderte?",
+      fecha: "¿Qué día te queda bien?", hora: "¿Cuál de esos horarios te sirve?",
+      confirmar: "¿Confirmas la reserva que te propuse?", "confirmar-cita": "¿Quieres confirmar la cita registrada?",
+      "confirmar-cancelacion": "¿Confirmas que quieres cancelar esa cita?",
+      "confirmar-reprogramacion": "¿Confirmas el cambio de horario?",
+      cancelar: "¿Cuál de tus citas quieres cancelar?", "elegir-reprogramacion": "¿Cuál de tus citas quieres mover?",
+    };
+    return { estado, texto: preguntas[estado.paso] ?? (saludo ? "¿En qué te puedo ayudar?" : "¿Buscas un corte, un horario o ayuda con una cita?") };
+  }
+
+  private responderServicios(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion,
+    intencion: "servicios" | "precio" | "recomendar" | "recomendar_reserva", candidato?: string): RespuestaConversacion {
+    if (!datos.ajustes.funciones.servicios) return { estado, texto: "El catálogo no está habilitado por chat." };
+    const referencia = candidato ?? (intencion === "precio" ? estado.servicioId ?? estado.memoria?.servicioId : undefined);
+    const servicio = barberia.servicios.find((s) => s.id === referencia)
+      ?? (intencion === "precio" && barberia.servicios.length === 1 ? barberia.servicios[0] : undefined);
+    const consejo = intencion === "recomendar" || intencion === "recomendar_reserva";
+    const seguirReserva = intencion === "recomendar_reserva" && datos.ajustes.funciones.reservas &&
+      (!estado.intencion || estado.intencion === "reservar") && !estado.reservaId;
+    const siguiente: EstadoConversacion = seguirReserva
+      ? { ...estado, paso: "servicio", intencion: "reservar", inicio: undefined, opciones: [] } : estado;
+    if (servicio) return {
+      estado: { ...siguiente, memoria: { ...estado.memoria, servicioId: servicio.id } },
+      texto: consejo
+        ? `Una opción es ${servicio.nombre}, por ${servicio.precioTexto}. ¿Te gustaría ese servicio?`
+        : `${servicio.nombre} cuesta ${servicio.precioTexto} y toma unos ${servicio.duracionMin} minutos.`,
+    };
+    if (intencion === "precio") return { estado, texto: "¿De qué servicio quieres saber el precio?" };
+    if (consejo) return { estado: siguiente, texto: "¿Buscas algo fácil de mantener o prefieres un cambio de estilo?" };
+    const respuesta = mostrar("lista", this.servicios(barberia), "Tenemos", { ...estado, listaDe: "servicios" });
+    return estado.intencion || estado.reservaId ? { ...respuesta, estado } : respuesta;
+  }
+
   private async reglas(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date, comando: string): Promise<RespuestaConversacion> {
     const f = datos.ajustes.funciones;
     switch (comando) {
-      case "menu":
-      case "hola": return menu(datos, barberia.nombre);
+      case "menu": return menu(datos, barberia.nombre);
+      case "rechazar": return { estado: MENU, texto: "De acuerdo, no haré ese cambio. ¿En qué más te puedo ayudar?" };
+      case "hola": return { estado, texto: `¡Buenas! ${this.aclarar(estado, true).texto}` };
       case "web": return { estado: MENU, texto: "Continúa la reserva en la web.", abrirWeb: true };
-      case "equipo": return { estado: MENU, texto: barberia.direccion
-        ? `Puedes hablar con el equipo de ${barberia.nombre} en ${barberia.direccion}. Si prefieres reservar, escribe «web».`
-        : `Escribe «web» para abrir la ficha de ${barberia.nombre} y consultar sus datos de contacto.` };
-      case "servicios": return f.servicios ? mostrar("lista", this.servicios(barberia), "Servicios y precios:") : menu(datos, barberia.nombre);
-      case "barberos": return f.barberos ? mostrar("lista", barberia.barberos.map((b) => ({ id: b.id, texto: b.nombre })), "Barberos activos:") : menu(datos, barberia.nombre);
+      case "equipo": return { estado, texto: barberia.direccion
+        ? `Puedes hablar con el equipo de ${barberia.nombre} en ${barberia.direccion}.`
+        : `Puedes consultar cómo contactar al equipo en la ficha de ${barberia.nombre}.` };
+      case "servicios": case "precio": case "recomendar": case "recomendar_reserva": return this.responderServicios(datos, barberia, estado, comando);
+      case "barberos": {
+        if (!f.barberos) return { estado, texto: "La lista del equipo no está habilitada por chat." };
+        const respuesta = mostrar("lista", barberia.barberos.map((b) => ({ id: b.id, texto: b.nombre })), "Puedes atenderte con", { ...estado, listaDe: "barberos" });
+        return estado.intencion || estado.reservaId ? { ...respuesta, estado } : respuesta;
+      }
+      case "otro_barbero": {
+        if (!estado.intencion || !estado.servicioId || estado.intencion === "reprogramar") return this.aclarar(estado);
+        const barberos = barberia.barberos.filter((b) => b.id !== estado.barberoId && b.servicioIds.includes(estado.servicioId!));
+        return barberos.length ? mostrar("barbero", barberos.map((b) => ({ id: b.id, texto: b.nombre })), "También puedes elegir a",
+          { ...estado, inicio: undefined, barberoId: undefined, intencion: estado.intencion }) : { estado, texto: "No hay otro barbero para ese servicio." };
+      }
       case "horarios":
       case "reservar": return (comando === "reservar" ? f.reservas : f.horarios)
-        ? mostrar("servicio", this.servicios(barberia), "Envía el número del servicio:", { paso: "menu", intencion: comando })
-        : menu(datos, barberia.nombre);
-      case "cancelar": return f.cancelaciones ? this.cancelables(datos, barberia, ahora) : menu(datos, barberia.nombre);
+        ? this.continuar(barberia, estado.intencion === comando ? estado : { ...MENU, intencion: comando, servicioId: estado.memoria?.servicioId }, {}, ahora)
+        : { estado, texto: "Esa opción no está habilitada por chat." };
+      case "cancelar": return f.cancelaciones ? this.cancelables(datos, barberia, ahora) : { estado, texto: "La cancelación no está habilitada por chat." };
       case "reprogramar": return this.elegirReprogramacion(datos, barberia, ahora);
       case "mis_citas": {
         const citas = await this.d.listar(datos.barberiaId, datos.telefono, ahora);
@@ -258,44 +327,52 @@ export class ConversarWhatsapp {
       }
     }
     if (((estado.intencion === "reservar" || estado.intencion === "reprogramar") && !f.reservas) || (estado.intencion === "horarios" && !f.horarios) ||
-        (estado.paso.includes("cancel") && !f.cancelaciones)) return menu(datos, barberia.nombre);
+        (estado.paso.includes("cancel") && !f.cancelaciones)) return { estado, texto: "Esa opción ya no está habilitada por chat." };
     const pagina = estado.pagina ?? 0;
     if (estado.opciones && comando === "mas" && (pagina + 1) * POR_PAGINA < estado.opciones.length) {
       return opciones({ ...estado, pagina: pagina + 1 }, "Más opciones:");
     }
     if (estado.opciones && comando === "anterior" && pagina > 0) return opciones({ ...estado, pagina: pagina - 1 }, "Opciones:");
+    if (estado.opciones?.length && comando === "numerar") return opciones(estado, "Opciones:", true);
     const indice = /^[1-8]$/.test(comando) ? Number(comando) - 1 : -1;
-    const seleccion = indice >= 0 ? estado.opciones?.[pagina * POR_PAGINA + indice] : undefined;
+    const seleccion = indice >= 0 && indice < POR_PAGINA ? estado.opciones?.[pagina * POR_PAGINA + indice] : undefined;
+    if (estado.intencion && /^\d{4}-\d\d-\d\d$/.test(comando)) return this.continuar(barberia, estado, { fecha: comando }, ahora);
     switch (estado.paso) {
       case "servicio": {
-        if (!seleccion) return opciones(estado, "Envía el número del servicio:");
+        if (!seleccion) return this.aclarar(estado);
         return this.continuar(barberia, estado, { servicioId: seleccion.id }, ahora);
       }
       case "barbero":
         return seleccion ? this.continuar(barberia, estado, { barberoId: seleccion.id }, ahora)
-          : opciones(estado, "Envía el número del barbero:");
+          : this.aclarar(estado);
       case "fecha":
         return this.horarios(barberia, estado, comando, ahora);
       case "hora":
-        if (!seleccion) return opciones(estado, "Envía el número del horario:");
-        return this.proponerReserva(barberia, estado, seleccion);
+        if (!seleccion) return this.aclarar(estado);
+        return this.continuar(barberia, estado, { horaSolicitada: seleccion.texto, franja: "exacta" }, ahora);
       case "confirmar":
-        return comando === "confirmar" ? this.crear(datos, barberia, estado, ahora) : { estado, texto: "Escribe «confirmar» para reservar o «menú» para salir." };
+        return comando === "confirmar" ? this.crear(datos, barberia, estado, ahora) : this.aclarar(estado);
       case "confirmar-cita":
-        return comando === "confirmar cita" ? this.gestionar(datos, estado, "confirmar") : menu(datos, barberia.nombre);
+        return comando === "confirmar cita" ? this.gestionar(datos, estado, "confirmar") : this.aclarar(estado);
       case "cancelar":
-        if (!seleccion) return opciones(estado, "Envía el número de la cita:");
-        return { estado: { paso: "confirmar-cancelacion", reservaId: seleccion.id }, texto: `Elegiste ${seleccion.texto}. Escribe «confirmar» para cancelar o «menú» para conservar la cita.` };
+        if (!seleccion) return this.aclarar(estado);
+        return { estado: { paso: "confirmar-cancelacion", reservaId: seleccion.id }, texto: `¿Confirmas cancelar tu cita de ${seleccion.texto}?` };
       case "confirmar-cancelacion":
-        return comando === "confirmar" ? this.gestionar(datos, estado, "cancelar") : { estado, texto: "Escribe «confirmar» para cancelar o «menú» para conservar la cita." };
+        return comando === "confirmar" ? this.gestionar(datos, estado, "cancelar") : this.aclarar(estado);
       case "elegir-reprogramacion":
         return seleccion ? this.prepararReprogramacion(datos, barberia, estado, seleccion.id, ahora)
-          : opciones(estado, "¿Cuál de tus citas quieres mover? Puedes decir «la primera».");
+          : this.aclarar(estado);
       case "confirmar-reprogramacion":
         return comando === "confirmar" ? this.confirmarReprogramacion(datos, estado)
           : { estado, texto: "Responde «sí» para mover la cita o «no» para conservarla." };
+      case "lista":
+        if (seleccion && estado.listaDe === "servicios" && f.servicios) return this.responderServicios(datos, barberia, estado, "precio", seleccion.id);
+        if (seleccion && estado.listaDe === "horarios" && f.reservas) {
+          return this.continuar(barberia, { ...estado, intencion: "reservar" }, { horaSolicitada: seleccion.texto, franja: "exacta" }, ahora);
+        }
+        return this.aclarar(estado);
       default:
-        return menu(datos, barberia.nombre);
+        return this.aclarar(estado);
     }
   }
 
@@ -305,7 +382,7 @@ export class ConversarWhatsapp {
 
   private async horarios(barberia: BarberiaPublicaDto, estado: EstadoConversacion, fecha: string, ahora: Date): Promise<RespuestaConversacion> {
     const { barberoId, servicioId } = estado;
-    if (!barberoId || !servicioId) return { estado: MENU, texto: "Reinicia la consulta desde «menú»." };
+    if (!barberoId || !servicioId) return this.aclarar(estado);
     try { leerFecha(fecha); } catch (error) {
       if (!(error instanceof ErrorValidacion)) throw error;
       return { estado: { ...estado, paso: "fecha", fecha: undefined, inicio: undefined }, texto: "Envía una fecha válida, por ejemplo «mañana» o AAAA-MM-DD." };
@@ -321,23 +398,25 @@ export class ConversarWhatsapp {
         .map((h) => ({ id: h.inicio, texto: h.hora }));
       if (!lista.length && rango) return { estado: { ...estado, paso: "fecha", horaSolicitada: undefined, franja: undefined, opciones: [] },
         texto: "No hay horarios libres en esa franja. ¿Te sirve otra hora o fecha?" };
-      if (!lista.length) return { estado: { ...estado, paso: "fecha", fecha: undefined, opciones: [] }, texto: "No hay horarios libres ese día. Envía otra fecha." };
+      if (!lista.length) return { estado: { ...estado, paso: "fecha", fecha: undefined, opciones: [] }, texto: "No hay horarios libres ese día. ¿Qué otro día te queda bien?" };
       const solicitada = lista.find((o) => o.texto === estado.horaSolicitada);
       if (solicitada && estado.intencion !== "horarios") return this.proponerReserva(barberia, { ...estado, fecha }, solicitada);
       const titulo = estado.horaSolicitada && !rango
         ? `${solicitada ? `Sí, las ${solicitada.texto} están libres.` : `Las ${estado.horaSolicitada} no están disponibles.`}\nHorarios libres el ${fecha}:`
         : `Horarios libres el ${fecha}:`;
-      return mostrar(estado.intencion === "horarios" ? "lista" : "hora", lista, titulo, { ...estado, fecha, horaSolicitada: undefined });
+      return mostrar(estado.intencion === "horarios" ? "lista" : "hora", lista, titulo,
+        { ...estado, fecha, listaDe: "horarios", horaSolicitada: rango ? hora : undefined, franja: rango ? estado.franja : undefined });
     } catch (error) {
       if (!(error instanceof ErrorNoEncontrado)) throw error;
-      return { estado: MENU, texto: "El servicio o el barbero ya no está disponible. Escribe «menú»." };
+      return { estado: { ...estado, paso: "servicio", servicioId: undefined, barberoId: undefined, inicio: undefined, opciones: [] },
+        texto: "Esa combinación ya no está disponible. ¿Qué otro servicio te interesa?" };
     }
   }
 
   private proponerReserva(barberia: BarberiaPublicaDto, estado: EstadoConversacion, horario: OpcionConversacion): RespuestaConversacion {
     const servicio = barberia.servicios.find((s) => s.id === estado.servicioId);
     const barbero = barberia.barberos.find((b) => b.id === estado.barberoId);
-    if (!servicio || !barbero) return { estado: MENU, texto: "La selección cambió. Vuelve a «reservar»." };
+    if (!servicio || !barbero) return { estado, texto: "La selección cambió. ¿Qué servicio te interesa ahora?" };
     if (estado.intencion === "reprogramar") {
       return {
         estado: { ...estado, paso: "confirmar-reprogramacion", inicio: horario.id, horaSolicitada: horario.texto, opciones: [] },
@@ -346,7 +425,7 @@ export class ConversarWhatsapp {
     }
     return {
       estado: { ...estado, paso: "confirmar", inicio: horario.id, horaSolicitada: horario.texto, opciones: [] },
-      texto: `${servicio.nombre} con ${barbero.nombre} el ${estado.fecha} a las ${horario.texto} (${servicio.precioTexto}). ¿Confirmas la reserva? Responde «sí» o «confirmar».`,
+      texto: `${servicio.nombre} con ${barbero.nombre} el ${estado.fecha} a las ${horario.texto} (${servicio.precioTexto}). ¿Confirmas la reserva?`,
     };
   }
 
@@ -386,7 +465,7 @@ export class ConversarWhatsapp {
 
   private async crear(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion> {
     const { servicioId, barberoId, inicio, fecha } = estado;
-    if (!servicioId || !barberoId || !inicio || !fecha) return { estado: MENU, texto: "Reinicia la reserva desde «menú»." };
+    if (!servicioId || !barberoId || !inicio || !fecha) return { estado, texto: "Falta un dato de la reserva. ¿Qué horario quieres elegir?" };
     try {
       const reserva = await this.d.crear.ejecutar({
         barberiaId: datos.barberiaId, servicioId, barberoId, inicio: new Date(inicio),
@@ -395,7 +474,7 @@ export class ConversarWhatsapp {
       });
       return {
         estado: { paso: "confirmar-cita", reservaId: reserva.id },
-        texto: `Cita registrada: ${reserva.servicio.nombre} con ${reserva.barbero.nombre}, ${reserva.fecha} a las ${reserva.hora}. Escribe «confirmar cita» para confirmarla.`,
+        texto: `Cita registrada: ${reserva.servicio.nombre} con ${reserva.barbero.nombre}, ${reserva.fecha} a las ${reserva.hora}. ¿Quieres dejarla confirmada?`,
       };
     } catch (error) {
       if (!(error instanceof ErrorConflicto || error instanceof ErrorNoEncontrado || error instanceof ErrorReglaNegocio)) throw error;
@@ -424,8 +503,8 @@ export class ConversarWhatsapp {
       texto: `Encontré tu cita: ${candidatas[0]!.texto}. ¿Confirmas la cancelación? Responde «sí» o «confirmar».`,
     };
     const opciones = seleccion ? candidatas : lista;
-    return opciones.length ? mostrar("cancelar", opciones, "Envía el número de la cita que quieres cancelar:")
-      : { estado: MENU, texto: "No encontré una cita que coincida. Escribe «cancelar» para consultar tus citas activas." };
+    return opciones.length ? mostrar("cancelar", opciones, "Encontré estas citas:")
+      : { estado: MENU, texto: "No encontré una cita que coincida. ¿Quieres consultar tus citas activas?" };
   }
 
   private etiquetaCita(cita: CitaConversacion, zona: string) {
@@ -439,6 +518,6 @@ export class ConversarWhatsapp {
       if (!(error instanceof ErrorReglaNegocio || error instanceof ErrorNoEncontrado)) throw error;
       return { estado: MENU, texto: "Esa cita ya no se puede modificar." };
     }
-    return { estado: MENU, texto: `Cita ${accion === "confirmar" ? "confirmada" : "cancelada"}. Escribe «menú» para seguir.` };
+    return { estado: MENU, texto: `Cita ${accion === "confirmar" ? "confirmada" : "cancelada"}.` };
   }
 }

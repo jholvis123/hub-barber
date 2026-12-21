@@ -3,7 +3,7 @@ import type { ClaveAtencion } from "./atencion-whatsapp.js";
 export const MOTORES_CONVERSACION = ["reglas", "deepseek", "openai"] as const;
 export type MotorConversacion = typeof MOTORES_CONVERSACION[number];
 export type ProveedorConversacion = Exclude<MotorConversacion, "reglas"> | "gemini";
-export const INTENCIONES_CONVERSACION = ["hola", "servicios", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "desconocida"] as const;
+export const INTENCIONES_CONVERSACION = ["hola", "servicios", "precio", "recomendar", "recomendar_reserva", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "otro_barbero", "desconocida"] as const;
 
 export interface LecturaConversacion {
   intencion: typeof INTENCIONES_CONVERSACION[number];
@@ -23,6 +23,7 @@ export interface EntradaInterpretacion {
   servicios: string[];
   barberos: string[];
   historial?: { rol: "cliente" | "asistente"; evento: string }[];
+  opcionesRecientes?: string[];
   estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean; guiaDeCortesia?: string };
   contexto: {
     paso: string;
@@ -53,7 +54,8 @@ export interface InterpretadorConversacion {
 }
 
 export class ErrorProveedorIa extends Error {
-  constructor(readonly codigo: "credencial" | "429" | "timeout" | "no-disponible" | "respuesta-invalida",
+  constructor(readonly codigo: "credencial" | "429" | "timeout" | "no-disponible" | "respuesta-invalida" |
+    "modelo-no-disponible" | "solicitud-rechazada",
     readonly esperaMs?: number) {
     super(codigo);
   }
@@ -64,9 +66,11 @@ export interface TokensInterpretacion {
   salida: number;
 }
 
+export type MotivoSalidaIa = "salida-truncada" | "salida-filtrada" | "respuesta-invalida";
+
 export interface AdaptadorInterpretacion {
   preparar(entrada: EntradaInterpretacion): {
     tokensEstimados: number;
-    ejecutar(): Promise<{ lectura: LecturaConversacion | null; tokens: TokensInterpretacion | null }>;
+    ejecutar(): Promise<{ lectura: LecturaConversacion | null; tokens: TokensInterpretacion | null; motivoSalida?: MotivoSalidaIa }>;
   } | null;
 }

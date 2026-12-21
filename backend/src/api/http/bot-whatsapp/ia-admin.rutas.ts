@@ -5,6 +5,8 @@ import { LIMITES_SEGURIDAD_CHAT, MODELOS_IA } from "../../../application/bot-wha
 import { ErrorNoAutorizado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 import { actorDe } from "../sesiones/requerir-administrador.js";
+import type { DirectorioBarberias } from "../../../application/bot-whatsapp/puertos/directorio-barberias.js";
+import type { ConversacionesWhatsapp } from "../../../application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
 
 const version = z.number().int().nonnegative().max(2_000_000_000);
 const ajustesIa = z.strictObject({
@@ -25,7 +27,8 @@ const ajustesIa = z.strictObject({
   pausaAbusoMinutos: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.pausaAbusoMinutos).optional(),
 }).refine((a) => a.modelo === MODELOS_IA[a.proveedor], { message: "El modelo no corresponde al proveedor.", path: ["modelo"] });
 
-export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen: string, resumen: (id: string) => Promise<unknown>) {
+export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen: string, resumen: (id: string) => Promise<unknown>,
+  directorio: Pick<DirectorioBarberias, "porId" | "porPhoneNumberId">, conversaciones: ConversacionesWhatsapp) {
   const base = "/barberias/:barberiaId/whatsapp/ia";
   const ambito = (p: FastifyRequest) => ({
     id: esquemaParamsBarberiaAdmin.parse(p.params).barberiaId,
@@ -37,7 +40,12 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
   api.get(base, async (p, r) => {
     const { admin, id } = ambito(p);
     const configuracion = await ia.consultar(admin, id);
-    return r.header("Cache-Control", "no-store").send({ configuracion, consumo: await resumen(id) });
+    const barberia = await directorio.porId(id);
+    const vinculada = barberia?.phoneNumberId ? await directorio.porPhoneNumberId(barberia.phoneNumberId) : null;
+    const impedimentoWhatsapp = vinculada?.id !== id ? "numero-no-vinculado"
+      : vinculada.ajustesWhatsapp?.atencionHumana || vinculada.ajustesWhatsapp?.modalidad === "manual" ? "atencion-humana"
+      : !vinculada.ajustesWhatsapp?.chatbot || vinculada.ajustesWhatsapp.botHabilitado === false ? "chatbot-desactivado" : null;
+    return r.header("Cache-Control", "no-store").send({ configuracion, impedimentoWhatsapp, consumo: await resumen(id) });
   });
   api.post(base, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
@@ -59,6 +67,12 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
   api.post(`${base}/simular`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
     return r.header("Cache-Control", "no-store").send(await ia.simular(admin, id, z.strictObject({ version }).parse(p.body).version));
+  });
+  api.post(`${base}/simular/turno`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const datos = z.strictObject({ version, sesion: z.uuid(), mensaje: z.string().trim().min(1).max(2000), ficticio: z.literal(true) }).parse(p.body);
+    return r.header("Cache-Control", "no-store")
+      .send(await ia.turnoFicticio(admin, id, datos.version, datos.sesion, datos.mensaje, conversaciones));
   });
   api.post(`${base}/aprobar`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);

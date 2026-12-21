@@ -15,8 +15,51 @@ import { RepositorioReservasPrisma } from "../../src/infrastructure/persistencia
 import { HasheadorScrypt } from "../../src/infrastructure/seguridad/hasheador-scrypt.js";
 import { CifradoTokenWhatsapp } from "../../src/infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
 import type { EntradaInterpretacion, LecturaConversacion } from "../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
+import { CatalogoChatCache } from "../../src/infrastructure/persistencia/bot-whatsapp/catalogo-chat-cache.js";
+import { ObtenerBarberiaPublica } from "../../src/application/barberias/casos/obtener-barberia-publica.js";
+import { ConsultasBarberiaPrisma } from "../../src/infrastructure/persistencia/barberias/consultas-barberia-prisma.js";
 
 const urlPrueba = process.env.BARBERHUB_TEST_DATABASE_URL;
+
+it.skipIf(!urlPrueba)("invalida catálogo y asignaciones del chat después de cambios en otra conexión", async () => {
+  const url = new URL(urlPrueba!);
+  if (url.hostname !== "127.0.0.1" || !url.pathname.startsWith("/barberhub_wa_test")) throw new Error("Se requiere PostgreSQL local desechable.");
+  const db = crearBaseDatos(url.href);
+  const otraConexion = crearBaseDatos(url.href);
+  const ids: string[] = [];
+  try {
+    const obtener = new ObtenerBarberiaPublica(new ConsultasBarberiaPrisma(db), {
+      urlPublica: (ruta: string) => ruta, guardar: async () => {}, eliminar: async () => {},
+    });
+    const cargar = vi.fn(obtener.ejecutar.bind(obtener));
+    const cache = new CatalogoChatCache({ ejecutar: cargar });
+    const a = await db.barberia.create({ data: { nombre: "Catálogo ficticio", slug: `catalogo-${randomUUID()}` } });
+    ids.push(a.id);
+    const b = await db.barberia.create({ data: { nombre: "Otra barbería ficticia", slug: `catalogo-${randomUUID()}` } });
+    ids.push(b.id);
+    const servicio = await db.servicio.create({ data: { barberiaId: a.id, nombre: "Corte", precioCentavos: 4000, duracionMin: 30 } });
+    const barbero = await db.barbero.create({ data: { barberiaId: a.id, nombre: "Álex" } });
+    const leer = async (id: string) => {
+      const { slug, revisionCatalogo } = await db.barberia.findUniqueOrThrow({ where: { id }, select: { slug: true, revisionCatalogo: true } });
+      return cache.ejecutar(slug, id, revisionCatalogo);
+    };
+    expect((await leer(a.id)).servicios[0]?.precioCentavos).toBe(4000);
+    await leer(a.id);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect((await leer(b.id)).servicios).toEqual([]);
+    await otraConexion.servicio.update({ where: { id: servicio.id }, data: { precioCentavos: 5500 } });
+    await otraConexion.barberoServicio.create({ data: { barberoId: barbero.id, servicioId: servicio.id } });
+    const actualizado = await leer(a.id);
+    expect(actualizado.servicios[0]?.precioCentavos).toBe(5500);
+    expect(actualizado.barberos[0]?.servicioIds).toEqual([servicio.id]);
+    await otraConexion.barberoServicio.deleteMany({ where: { barberoId: barbero.id } });
+    expect((await leer(a.id)).barberos[0]?.servicioIds).toEqual([]);
+  } finally {
+    await db.barberia.deleteMany({ where: { id: { in: ids } } });
+    await otraConexion.$disconnect();
+    await db.$disconnect();
+  }
+});
 
 it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar datos reales ni guardar citas", async () => {
   const url = new URL(urlPrueba!);
@@ -42,11 +85,14 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
     const manana = new Date(`${entrada.hoy}T12:00:00Z`);
     manana.setUTCDate(manana.getUTCDate() + 1);
     const lecturas: LecturaConversacion[] = [
+      { intencion: "hola", servicio: null, barbero: null, fecha: null, hora: null },
       { intencion: "servicios", servicio: 1, barbero: null, fecha: null, hora: null },
       { intencion: "reservar", servicio: 1, barbero: 1, fecha: manana.toISOString().slice(0, 10), hora: "15:00" },
       { intencion: "continuar", servicio: null, barbero: null, fecha: null, hora: "15:30" },
     ];
-    return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(lecturas[entradas.length - 1]) }] } }],
+    const libre = entrada.mensaje === "Hola, bro." ? lecturas[0]
+      : entrada.mensaje === "Mañana a las tres con el primero" ? lecturas[2] : undefined;
+    return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(libre ?? lecturas[entradas.length - 1]) }] } }],
       usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 35 } });
   }));
   try {
@@ -83,10 +129,13 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
     expect(() => cifrado.descifrar(cfg.claveCifrada!, `ia-whatsapp:${otra}:gemini:${MODELOS_IA.gemini}`)).toThrow();
     await db.configuracionIaWhatsapp.update({ where: { barberiaId: id }, data: { verificada: true } });
     const ruta = `/api/admin/barberias/${id}/whatsapp/ia/simular`;
+    expect((await app.inject({ url: `/api/admin/barberias/${id}/whatsapp/ia`, headers })).json())
+      .toMatchObject({ impedimentoWhatsapp: "numero-no-vinculado", configuracion: { impedimento: "datos-reales-desactivados" } });
     expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1, texto: "No acepta entradas libres" } })).statusCode).toBe(400);
     const simulada = await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1 } });
     expect(simulada.statusCode, simulada.body).toBe(200);
     expect(simulada.json().turnos).toMatchObject([
+      { mensaje: "hola", motor: "gemini", cita: null, respuesta: expect.stringContaining("¿En qué te puedo ayudar?") },
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("Bs 45") },
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:00") },
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:30") },
@@ -94,14 +143,29 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
       { motor: "reglas", cita: "PENDIENTE" },
       { motor: "reglas", cita: "CONFIRMADA" },
     ]);
-    expect(entradas[2]?.contexto).toMatchObject({ servicio: 1, barbero: 1, hora: "15:00" });
-    expect(entradas).toHaveLength(3);
+    expect(entradas[3]?.contexto).toMatchObject({ servicio: 1, barbero: 1, hora: "15:00" });
+    expect(entradas).toHaveLength(4);
     expect(entradas.every((entrada) => !entrada.estilo && entrada.servicios[0] === "Corte clásico")).toBe(true);
     expect(await db.reserva.count({ where: { barberiaId: id } })).toBe(0);
     expect(await db.conversacionWhatsapp.count({ where: { barberiaId: id } })).toBe(0);
     expect(await db.consumoIaWhatsapp.count({ where: { barberiaId: otra } })).toBe(0);
     expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1 } })).statusCode).toBe(429);
     expect((await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: id } })).datosReales).toBe(false);
+    await db.configuracionIaWhatsapp.update({ where: { barberiaId: id }, data: { ultimaPrueba: null } });
+    const sesion = randomUUID();
+    const turno = async (mensaje: string) => {
+      const r = await app.inject({ method: "POST", url: `${ruta}/turno`, headers, payload: { version: 1, sesion, mensaje, ficticio: true } });
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json();
+    };
+    expect(await turno("Hola, bro.")).toMatchObject({ motor: "gemini", ms: expect.any(Number) });
+    expect(await turno("Mañana a las tres con el primero")).toMatchObject({ motor: "gemini", paso: "confirmar", cita: null });
+    expect(entradas.at(-1)?.historial).toBeDefined();
+    expect(await turno("Sí, a esa hora nomás")).toMatchObject({ motor: "reglas", cita: "PENDIENTE" });
+    expect(await turno("Quiero hablar con alguien")).toMatchObject({ motor: "reglas", respuesta: expect.stringContaining("el equipo recibiría") });
+    expect(entradas).toHaveLength(6);
+    expect(await db.reserva.count({ where: { barberiaId: id } })).toBe(0);
+    expect(await db.mensajeWhatsapp.count({ where: { barberiaId: id } })).toBe(0);
   } finally {
     await app.close();
     await db.registroAuditoria.deleteMany({ where: { barberiaId: { in: ids } } });
@@ -140,7 +204,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     if (credencialesVistas.at(-1) === secretos[1]) return Response.json({}, { status: 403 });
     if (respuestaProveedor !== 200) return Response.json({}, { status: respuestaProveedor });
     const mensaje = JSON.parse(JSON.parse(String(init?.body)).contents[0].parts[0].text).mensaje;
-    const lectura = { intencion: mensaje === "Hola" ? "hola" : "servicios", servicio: null, barbero: null,
+    const lectura = { intencion: mensaje === "hola" ? "hola" : "servicios", servicio: null, barbero: null,
       fecha: null, hora: null, franja: null, introduccion: "¡Claro, con gusto!" };
     return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(lectura) }] } }],
       usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 52, thoughtsTokenCount: 3 } });
@@ -207,45 +271,91 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(lectura.body).not.toContain(secretos[0]);
     expect(lectura.headers["cache-control"]).toBe("no-store");
 
-    const hola = async (i: number) => {
+    const hola = async (i: number, remitente = "15915550120") => {
       const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ changes: [{
         field: "messages", value: { metadata: { phone_number_id: `987654321234${i}` },
-          contacts: [{ wa_id: "15915550120", profile: { name: "Nombre ficticio cliente" } }],
-          messages: [{ id: `wamid.${randomUUID()}`, from: "15915550120", type: "text", timestamp: `${Math.floor(Date.now() / 1000)}`,
-            text: { body: "Hola" } }],
+           contacts: [{ wa_id: remitente, profile: { name: "Nombre ficticio cliente" } }],
+           messages: [{ id: `wamid.${randomUUID()}`, from: remitente, type: "text", timestamp: `${Math.floor(Date.now() / 1000)}`,
+             text: { body: "hola" } }],
         },
       }] }] });
       const r = await app.inject({ method: "POST", url: "/api/whatsapp/webhook", payload: body,
         headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${createHmac("sha256", appSecret).update(body).digest("hex")}` } });
       expect(r.statusCode).toBe(200);
     };
+    await hola(9); // Phone Number ID ajeno al directorio de prueba.
+    expect(salidas).toHaveLength(0);
     await hola(0);
     expect(credencialesVistas).toHaveLength(0);
+    expect((await app.inject({ url: base(a), headers: superadmin })).json()).toMatchObject({
+      impedimentoWhatsapp: null, configuracion: { impedimento: "sin-verificar" },
+    });
     expect((await post(a, "/probar", superadmin, { version: 1 })).json()).toMatchObject({ ok: true });
     expect((await post(a, "/probar", superadmin, { version: 1 })).statusCode).toBe(429);
     expect((await post(b, "/probar", superadmin, { version: 1 })).json()).toMatchObject({ ok: false, error: "credencial" });
     expect(cuerpos[0]).toContain("Corte ficticio");
     expect(cuerpos[0]).not.toContain("Asistente ficticio");
+    await hola(0);
+    expect(credencialesVistas).toHaveLength(2);
+    expect(salidas.at(-1)).toContain("¿En qué te puedo ayudar?");
+    expect((await app.inject({ url: base(a), headers: superadmin })).json()).toMatchObject({
+      configuracion: { credencial: "verificada", impedimento: "sin-aprobacion" },
+      consumo: { motivosReglas: expect.arrayContaining([{ motivo: "sin-aprobacion", total: 1 }]) },
+    });
     expect((await post(a, "/aprobar", duenoA, { version: 1, aprobar: true })).statusCode).toBe(403);
     expect((await post(a, "/aprobar", superadmin, { version: 1, aprobar: true })).statusCode).toBe(204);
-    await hola(0);
+    const clienteNuevo = "15915550121";
+    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { activa: false } });
+    await hola(0, "15915550123");
+    expect(credencialesVistas).toHaveLength(2);
+    expect((await app.inject({ url: base(a), headers: superadmin })).json())
+      .toMatchObject({ configuracion: { impedimento: "ia-inactiva" } });
+    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { activa: true } });
+    await hola(0, clienteNuevo);
     expect(salidas.at(-1)).toMatch(/¡Claro, con gusto! Soy Asistente ficticio/);
-    expect(cuerpos.at(-1)).not.toContain("15915550120");
+    expect(cuerpos.at(-1)).not.toContain(clienteNuevo);
     expect(cuerpos.at(-1)).not.toContain("Nombre ficticio cliente");
     expect(JSON.parse(JSON.parse(cuerpos.at(-1)!).contents[0].parts[0].text).estilo).toMatchObject({ guiaDeCortesia: conf.promptPersonalizado });
     expect(JSON.parse(cuerpos.at(-1)!).systemInstruction.parts[0].text).not.toContain(conf.promptPersonalizado);
 
+    const otroCifrado = new CifradoTokenWhatsapp(randomBytes(32));
+    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: {
+      claveCifrada: otroCifrado.cifrar(secretos[0]!, `ia-whatsapp:${a}:gemini:${MODELOS_IA.gemini}`),
+    } });
+    await hola(0, "15915550122");
+    expect(credencialesVistas).toHaveLength(3);
+    expect((await app.inject({ url: base(a), headers: superadmin })).json()).toMatchObject({
+      configuracion: { impedimento: "descifrado" },
+      consumo: { motivosReglas: expect.arrayContaining([{ motivo: "descifrado", total: 1 }]) },
+    });
+    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { claveCifrada: cfgA.claveCifrada } });
+
     respuestaProveedor = 429;
     await hola(0);
-    expect(salidas.at(-1)).toContain("bienvenida");
+    expect(salidas.at(-1)).toContain("¿En qué te puedo ayudar?");
     await hola(0);
     await hola(1);
     expect(credencialesVistas).toEqual([secretos[0], secretos[1], secretos[0], secretos[0]]);
     const vista = await app.inject({ url: base(a), headers: superadmin });
-    expect(vista.json()).toMatchObject({ configuracion: { pausada: true }, consumo: { mes: { solicitudes: 3, fallos: 1, ultimoError: "429" } } });
+    expect(vista.json()).toMatchObject({
+      configuracion: { pausada: true, impedimento: "pausa-proveedor" },
+      consumo: { mes: { solicitudes: 3, fallos: 1, ultimoError: "429", reservados: 0 } },
+    });
+    expect(vista.json().consumo.motivosReglas).toEqual(expect.arrayContaining([
+      { motivo: "429", total: 1 }, { motivo: "pausa-proveedor", total: 1 },
+    ]));
+    expect(vista.json().consumo.rendimiento).toMatchObject({
+      respuestas: expect.arrayContaining([
+        { motor: "gemini", modelo: MODELOS_IA.gemini, total: 1 }, { motor: "reglas", modelo: null, total: expect.any(Number) },
+      ]),
+      latencia: expect.arrayContaining(["recepcion", "cola", "postgres", "proveedor", "envio", "motor", "procesamiento", "total"]
+        .map((etapa) => expect.objectContaining({ etapa, p95: expect.any(Number), muestras: expect.any(Number) }))),
+    });
     await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { bloqueoHasta: null } });
-    await hola(0);
+    await hola(0, clienteNuevo);
     expect(credencialesVistas).toHaveLength(4); // Se acabó la cuota mensual, incluso sin la pausa.
+    expect((await app.inject({ url: base(a), headers: superadmin })).json().consumo.motivosReglas)
+      .toContainEqual({ motivo: "cuota-mes", total: 1 });
     expect((await post(a, "", superadmin, { ...conf, version: 2, clave: "clave-ficticia-de-reemplazo" })).statusCode).toBe(204);
     expect(await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } })).toMatchObject({ verificada: false, datosReales: false });
     expect((await post(a, "/eliminar", superadmin, { version: 3 })).statusCode).toBe(204);

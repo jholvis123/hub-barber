@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { diaConsumoIa } from "../../../application/bot-whatsapp/casos/interpretar-con-limites.js";
 import type { ClaveAtencion } from "../../../application/bot-whatsapp/puertos/atencion-whatsapp.js";
 import { LIMITES_SEGURIDAD_CHAT } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
-import type { AdmisionChat, MotivoBloqueoChat, ProteccionChatWhatsapp } from "../../../application/bot-whatsapp/puertos/proteccion-chat-whatsapp.js";
+import type { AdmisionChat, ProteccionChatWhatsapp } from "../../../application/bot-whatsapp/puertos/proteccion-chat-whatsapp.js";
 import type { BaseDatos } from "../prisma.js";
 import { bloquearHiloWhatsapp } from "./bandeja-whatsapp-prisma.js";
 
@@ -10,7 +10,7 @@ const VENTANA = 60_000;
 const VIGENCIA_TURNO = 90_000;
 const UMBRAL_ABUSO = 3;
 
-export async function contarBloqueo(db: Pick<BaseDatos, "seguridadIaWhatsapp">, barberiaId: string, motivo: MotivoBloqueoChat, dia: Date) {
+export async function contarBloqueo(db: Pick<BaseDatos, "seguridadIaWhatsapp">, barberiaId: string, motivo: Parameters<ProteccionChatWhatsapp["registrar"]>[1], dia: Date) {
   await db.seguridadIaWhatsapp.upsert({
     where: { barberiaId_dia_motivo: { barberiaId, dia, motivo } },
     create: { barberiaId, dia, motivo, total: 1 }, update: { total: { increment: 1 } },
@@ -77,7 +77,7 @@ export class ProteccionChatWhatsappPrisma implements ProteccionChatWhatsapp {
     return cambio.count === 1;
   }
 
-  registrar(barberiaId: string, motivo: MotivoBloqueoChat, ahora: Date) {
+  registrar(barberiaId: string, motivo: Parameters<ProteccionChatWhatsapp["registrar"]>[1], ahora: Date) {
     return contarBloqueo(this.db, barberiaId, motivo, diaConsumoIa(ahora));
   }
 

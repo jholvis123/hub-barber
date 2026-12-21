@@ -5,6 +5,7 @@ import { actividadDesdeWebhook, mensajesDesdeWebhook, revocacionesDesdeWebhook, 
 import type { AtencionWhatsapp } from "../../../application/bot-whatsapp/casos/atencion-whatsapp.js";
 import { leerCuerpoCrudo } from "./cuerpo-crudo.js";
 import type { SincronizarCoexistencia } from "../../../application/bot-whatsapp/casos/sincronizar-coexistencia.js";
+import type { MedicionChat } from "../../../application/bot-whatsapp/puertos/medicion-chat.js";
 
 export interface OpcionesWebhook {
   /** Texto que se pone en Meta al registrar el webhook (WHATSAPP_TOKEN_VERIFICACION). */
@@ -16,6 +17,7 @@ export interface OpcionesWebhook {
   cicloCoexistencia?: (cuenta: string, fecha: Date, evento: "suspender" | "reconectar") => Promise<void>;
   atencion?: AtencionWhatsapp;
   sincronizacion?: SincronizarCoexistencia | null;
+  medicion?: Pick<MedicionChat, "trazar">;
 }
 
 export class WebhookControlador {
@@ -61,6 +63,8 @@ export class WebhookControlador {
       return respuesta.send({ ok: true });
     }
 
+    const listos = performance.now();
+    const recepcion = respuesta.elapsedTime;
     if (verificarFirma && this.opciones.appId && this.opciones.revocarCuenta) {
       for (const { cuenta, fecha, accion } of revocacionesDesdeWebhook(cuerpo.data, this.opciones.appId)) {
         if (accion === "revocar") await this.opciones.revocarCuenta(cuenta, fecha);
@@ -75,7 +79,9 @@ export class WebhookControlador {
     }
     for (const mensaje of mensajesDesdeWebhook(cuerpo.data)) {
       try {
-        const resultado = await this.atender.ejecutar(mensaje);
+        const ejecutar = () => this.atender.ejecutar(mensaje);
+        const resultado = await (this.opciones.medicion
+          ? this.opciones.medicion.trazar(recepcion, performance.now() - listos, ejecutar) : ejecutar());
         peticion.log.info({ waMessageId: mensaje.waMessageId, resultado }, "Mensaje de WhatsApp atendido");
       } catch {
         peticion.log.error({ waMessageId: mensaje.waMessageId }, "No se pudo atender el mensaje de WhatsApp");
