@@ -154,9 +154,9 @@ export class IaPorBarberia implements InterpretadorConversacion {
       if ((estado.simulacion?.turnos ?? 0) >= 16) throw new ErrorReglaNegocio("La conversación ficticia alcanzó 16 mensajes. Inicia otra.");
       const simulada = await simularConversacionByok(id, ahora, this.interpretadorFicticio(id, cfg), estado, [mensaje]);
       const turno = simulada.turnos[0]!;
-      return { estado: simulada.estado, texto: turno.respuesta, motor: turno.motor, fallback: turno.fallback, ms: turno.ms };
+      return { estado: simulada.estado, texto: turno.respuesta, motor: turno.motor, fallback: turno.fallback, ms: turno.ms, redaccionIa: turno.redaccionIa };
     });
-    return { respuesta: respuesta.texto, motor: respuesta.motor ?? "reglas", fallback: respuesta.fallback, ms: respuesta.ms,
+    return { respuesta: respuesta.texto, motor: respuesta.motor ?? "reglas", fallback: respuesta.fallback, ms: respuesta.ms, redaccionIa: respuesta.redaccionIa,
       paso: respuesta.estado.paso, cita: respuesta.estado.simulacion?.cita?.estado ?? null };
   }
 

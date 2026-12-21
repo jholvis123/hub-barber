@@ -3,7 +3,7 @@ export interface OpcionConversacion {
   texto: string;
 }
 
-import type { LecturaConversacion, ResultadoInterpretacion } from "./interpretador-conversacion.js";
+import type { HechoCatalogo, IntencionCatalogo, LecturaConversacion, ResultadoInterpretacion } from "./interpretador-conversacion.js";
 import type { ReservaDto } from "../../reservas/dto/reserva.dto.js";
 
 export interface SeleccionConversacion {
@@ -26,7 +26,8 @@ export interface EstadoConversacion extends SeleccionConversacion {
   pagina?: number;
   historial?: { rol: "cliente" | "asistente"; evento: string }[];
   ultimoEntranteEn?: string;
-  simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin"> };
+  simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string };
+  intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: string[]; referencia?: string; presupuestoCentavos?: number };
 }
 
 export interface ClaveConversacion {
@@ -43,6 +44,8 @@ export interface RespuestaConversacion {
   fallback?: ResultadoInterpretacion["fallback"];
   evento?: LecturaConversacion["intencion"];
   ms?: number;
+  redaccionIa?: boolean;
+  resumenVerificado?: "horarios" | "propuesta" | "citas";
 }
 
 export interface ConversacionesWhatsapp {

@@ -4,6 +4,7 @@ Cada barbería tiene sus propios ajustes, clave, aprobación y cupos. Solo `SUPE
 
 Consulta la [auditoría de seguridad y los límites por cliente](WHATSAPP-IA-SEGURIDAD.md).
 Consulta también el [informe del motor conversacional y las mediciones](WHATSAPP-CONVERSACION-RENDIMIENTO.md).
+El [informe de redacción contextual](WHATSAPP-REDACCION-CONTEXTUAL.md) documenta los seguimientos de catálogo y la prueba optativa con Gemini.
 
 | Proveedor | Modelo permitido en el panel | API |
 |---|---|---|

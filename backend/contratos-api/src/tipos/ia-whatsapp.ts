@@ -66,5 +66,6 @@ export interface SimulacionIaWhatsapp {
     paso: string;
     cita: string | null;
     ms?: number;
+    redaccionIa?: boolean;
   }[];
 }

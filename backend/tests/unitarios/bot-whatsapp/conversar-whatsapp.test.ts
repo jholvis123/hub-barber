@@ -59,6 +59,72 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
 }
 
 describe("conversación de WhatsApp", () => {
+  it("distingue catálogo, único servicio conocido y recomendación sin repetir la ficha", async () => {
+    const lecturas: Partial<LecturaConversacion>[] = [
+      { intencion: "servicios", respuesta: "Puedes elegir entre {{dato}}." },
+      { intencion: "alternativas", respuesta: "Sí, ese es el único servicio." },
+      { intencion: "alternativas", respuesta: "Por ahora no tenemos más opciones." },
+      { intencion: "recomendar", respuesta: "¿Qué tipo de corte prefieres?" },
+      { intencion: "recomendar", servicio: 1, respuesta: "Podrías probar {{dato}}." },
+    ];
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockImplementation(async () => ({
+      motor: "gemini", lectura: { intencion: "desconocida", servicio: null, barbero: null, fecha: null, hora: null, ...lecturas.shift() },
+    }));
+    const c = preparar({ interpretar, prioritario: true });
+    const textos = [];
+    for (const texto of ["q cortes tienen", "No tienes otros.", "Solo tienes ese?", "No sé qué tienes que recomendarme.", "Busco algo práctico"]) {
+      const turno = await c.enviar(texto);
+      expect(turno.redaccionIa).toBe(true);
+      textos.push(turno.texto);
+    }
+    expect(textos).toEqual([
+      "Puedes elegir entre Corte — Bs 40 · 30 min.", "Sí, ese es el único servicio.", "Por ahora no tenemos más opciones.",
+      "¿Qué tipo de corte prefieres?", "Podrías probar Corte, por Bs 40.",
+    ]);
+    expect(new Set(textos).size).toBe(textos.length);
+    expect(interpretar).toHaveBeenCalledTimes(5);
+    expect(interpretar.mock.calls[1]?.[0]).toMatchObject({
+      totalServicios: 1, precios: [4000],
+      intercambioCatalogo: { pregunta: "servicios", respuesta: "catalogo", mostrados: [1], referencia: 1 },
+    });
+    expect(interpretar.mock.calls[2]?.[0].intercambioCatalogo).toMatchObject({ pregunta: "alternativas", respuesta: "unico_conocido" });
+  });
+
+  it("fundamenta comparaciones y presupuesto; descarta afirmaciones falsas sin alterar la cita", async () => {
+    const servicios = [
+      ...barberia.servicios,
+      { ...barberia.servicios[0]!, id: "s2", nombre: "Barba", precioCentavos: 2500, precioTexto: "Bs 25" },
+    ];
+    const lecturas: Partial<LecturaConversacion>[] = [
+      { intencion: "precio", servicio: 1, respuesta: "Te paso el precio: {{dato}}." },
+      { intencion: "mas_barato", respuesta: "Si buscas algo más barato, tienes {{dato}}." },
+      { intencion: "comparar", servicio: 1, compararCon: 2, respuesta: "Los precios son: {{dato}}." },
+      { intencion: "consultar_servicio", respuesta: "No tenemos ese servicio en el catálogo." },
+      { intencion: "recomendar", servicio: 2, presupuesto: 20, respuesta: "Podrías probar {{dato}}." },
+      { intencion: "reservar", servicio: 1, barbero: 1, fecha, hora: "10:00", respuesta: "Ya confirmamos tu cita." },
+      { intencion: "precio", servicio: 1, respuesta: "{{dato}}. Está en promoción por Bs 1." },
+      { intencion: "continuar", fecha: "2027-01-04", hora: "10:00", respuesta: "Sobre el horario: {{dato}}." },
+    ];
+    const c = preparar({ prioritario: true, interpretar: async () => ({
+      motor: "gemini", lectura: { intencion: "desconocida", servicio: null, barbero: null, fecha: null, hora: null, ...lecturas.shift() },
+    }) }, { ...barberia, servicios });
+    expect((await c.enviar("Cuánto sale el corte")).texto).toBe("Te paso el precio: Corte cuesta Bs 40.");
+    expect((await c.enviar("y algo mas barato bro?")).texto).toBe("Si buscas algo más barato, tienes Barba, por Bs 25.");
+    expect((await c.enviar("Compará corte y barba")).texto).toMatch(/Bs 40.*Bs 25/);
+    expect((await c.enviar("Hacen depilacion laser?")).texto).toBe("No tenemos ese servicio en el catálogo.");
+    expect(await c.enviar("¿Cuál me quedaría mejor? Solo puedo gastar hasta 20.")).toMatchObject({
+      texto: "No tenemos un servicio dentro de ese presupuesto.",
+    });
+    expect((await c.enviar("Agendame el corte mañana a las diez")).texto).toContain("¿Confirmas la reserva?");
+    const precioFalso = await c.enviar("Cuánto sale ese mismo");
+    expect(precioFalso.texto).not.toMatch(/promoción|Bs 1\b/);
+    expect(precioFalso.estado.paso).toBe("confirmar");
+    expect(precioFalso.redaccionIa).toBeUndefined();
+    expect(await c.enviar("Mejor el lunes")).toMatchObject({ redaccionIa: true, texto: expect.stringMatching(/^Sobre el horario: .*2027-01-04/) });
+    expect(c.disponibilidad).toHaveBeenLastCalledWith(expect.objectContaining({ fecha: "2027-01-04", servicioId: "s1" }));
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
   it("mantiene un diálogo natural, una llamada por turno y confirma solo una propuesta vigente", async () => {
     const lecturas: (Partial<LecturaConversacion> | null)[] = [
       { intencion: "hola" }, { intencion: "servicios" }, { intencion: "precio" }, { intencion: "recomendar" },

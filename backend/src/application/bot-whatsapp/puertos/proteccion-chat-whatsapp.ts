@@ -7,7 +7,7 @@ export type ImpedimentoIa = "datos-reales-desactivados" | "cifrado-no-configurad
   "proveedor-reglas" | "sin-clave" | "sin-verificar" | "sin-aprobacion" | "descifrado" | "pausa-proveedor";
 export type MotivoReglasIa = ImpedimentoIa | RechazoCupoIa | ErrorProveedorIa["codigo"] | MotivoSalidaIa |
   "contexto" | "configuracion-cambio" | "sin-interpretacion" | "error-interno" | "numero-equipo" | "sin-telefono" |
-  "comando-local" | "sin-texto";
+  "comando-local" | "sin-texto" | "redaccion-no-fundamentada";
 export type AdmisionChat = { operacion: string; memoriaMensajes: number } | { avisar: boolean; motivo: MotivoBloqueoChat };
 
 export interface ProteccionChatWhatsapp {

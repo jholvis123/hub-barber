@@ -3,7 +3,14 @@ import type { ClaveAtencion } from "./atencion-whatsapp.js";
 export const MOTORES_CONVERSACION = ["reglas", "deepseek", "openai"] as const;
 export type MotorConversacion = typeof MOTORES_CONVERSACION[number];
 export type ProveedorConversacion = Exclude<MotorConversacion, "reglas"> | "gemini";
-export const INTENCIONES_CONVERSACION = ["hola", "servicios", "precio", "recomendar", "recomendar_reserva", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "otro_barbero", "desconocida"] as const;
+export const INTENCIONES_CONVERSACION = ["hola", "servicios", "alternativas", "precio", "mas_barato", "comparar", "consultar_servicio",
+  "recomendar", "recomendar_reserva", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "otro_barbero", "desconocida"] as const;
+
+export type IntencionCatalogo = Extract<LecturaConversacion["intencion"], "servicios" | "alternativas" | "precio" | "mas_barato" |
+  "comparar" | "consultar_servicio" | "recomendar" | "recomendar_reserva">;
+
+export type HechoCatalogo = "catalogo" | "alternativas" | "unico" | "unico_conocido" | "sin_mas" | "precio" | "menor_precio" | "sin_menor_precio" |
+  "comparacion" | "falta_comparacion" | "falta_referencia" | "servicio_no_encontrado" | "aclarar_estilo" | "sugerencia" | "fuera_presupuesto" | "sin_catalogo";
 
 export interface LecturaConversacion {
   intencion: typeof INTENCIONES_CONVERSACION[number];
@@ -14,6 +21,10 @@ export interface LecturaConversacion {
   hora: string | null;
   franja?: "exacta" | "desde" | "hasta" | null;
   introduccion?: string | null;
+  compararCon?: number | null;
+  presupuesto?: number | null;
+  /** Redacción candidata; los datos de negocio se representan por {{dato}}. */
+  respuesta?: string | null;
 }
 
 export interface EntradaInterpretacion {
@@ -22,6 +33,10 @@ export interface EntradaInterpretacion {
   zonaHoraria: string;
   servicios: string[];
   barberos: string[];
+  precios?: number[];
+  moneda?: string;
+  totalServicios?: number;
+  intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: number[]; referencia: number | null; presupuestoCentavos?: number };
   historial?: { rol: "cliente" | "asistente"; evento: string }[];
   opcionesRecientes?: string[];
   estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean; guiaDeCortesia?: string };

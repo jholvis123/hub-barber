@@ -83,20 +83,22 @@ export function solicitudFueraDeAlcance(texto: string): boolean {
 
 export function contextoInterpretacion(
   texto: string, nombre: string | null, telefono: string, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date,
+  catalogoVisible: boolean,
 ) {
   if (redactarCredenciales(texto) !== texto) return null;
   const memoria = estado.intencion
     ? { ...estado, servicioId: estado.servicioId ?? (estado.paso === "servicio" ? estado.memoria?.servicioId : undefined) }
     : estado.memoria ?? estado;
   const mensajeNormalizado = normalizarChat(texto);
-  const seleccionar = <T extends { id: string; nombre: string }>(catalogo: T[], id?: string) => {
-    const destacados = catalogo.filter((opcion) => opcion.id === id ||
+  const intercambio = catalogoVisible ? estado.intercambioCatalogo : undefined;
+  const seleccionar = <T extends { id: string; nombre: string }>(catalogo: T[], referencias: (string | undefined)[]) => {
+    const destacados = catalogo.filter((opcion) => referencias.includes(opcion.id) ||
       (opcion.nombre.length > 2 && mensajeNormalizado.includes(normalizarChat(opcion.nombre))));
     const ids = new Set(destacados.map((opcion) => opcion.id));
     return [...destacados, ...catalogo.filter((opcion) => !ids.has(opcion.id))].slice(0, 16);
   };
-  const servicios = seleccionar(barberia.servicios, memoria.servicioId);
-  const barberos = seleccionar(barberia.barberos, memoria.barberoId);
+  const servicios = seleccionar(barberia.servicios, [memoria.servicioId, intercambio?.referencia, ...(intercambio?.mostrados ?? [])]);
+  const barberos = seleccionar(barberia.barberos, [memoria.barberoId]);
   const indice = (opciones: { id: string }[], id?: string) => opciones.findIndex((x) => x.id === id) + 1 || null;
   const numeros = telefono.replace(/\D/g, "");
   const sinTelefono = numeros ? texto.replaceAll(telefono, "[teléfono]").replaceAll(numeros, "[teléfono]") : texto;
@@ -108,9 +110,17 @@ export function contextoInterpretacion(
     hoy: fechaLocal(ahora, barberia.zonaHoraria),
     zonaHoraria: barberia.zonaHoraria,
     servicios: servicios.map((s) => minimizarTexto(s.nombre, 55)),
+    ...(catalogoVisible && { precios: servicios.map((s) => s.precioCentavos), moneda: barberia.moneda, totalServicios: barberia.servicios.length }),
+    ...(intercambio && {
+      intercambioCatalogo: { pregunta: intercambio.pregunta, respuesta: intercambio.respuesta,
+        mostrados: intercambio.mostrados.map((id) => indice(servicios, id)).filter((i): i is number => i !== null),
+        referencia: indice(servicios, intercambio.referencia), presupuestoCentavos: intercambio.presupuestoCentavos },
+    }),
     barberos: barberos.map((b) => minimizarTexto(b.nombre, 55)),
     ...(estado.historial?.length && { historial: estado.historial }),
-    ...(["servicio", "barbero", "hora", "lista"].includes(estado.paso) && estado.opciones?.length && {
+    ...(["servicio", "barbero", "hora", "lista"].includes(estado.paso) && estado.opciones?.length &&
+      !(intercambio && estado.paso === "lista" && estado.listaDe === "servicios") &&
+      (catalogoVisible || estado.paso !== "servicio" && estado.listaDe !== "servicios") && {
       opcionesRecientes: estado.opciones.slice((estado.pagina ?? 0) * OPCIONES_CHAT_POR_PAGINA, ((estado.pagina ?? 0) + 1) * OPCIONES_CHAT_POR_PAGINA)
         .map((opcion) => minimizarTexto(opcion.texto, 60)),
     }),
