@@ -65,6 +65,7 @@ model Barberia {
   conexionWhatsapp ConexionWhatsapp?
   conversacionesWhatsapp ConversacionWhatsapp[]
   consumoIaWhatsapp ConsumoIaWhatsapp[]
+  movimientosSello MovimientoSello[]
 
   @@map("barberias")
 }
@@ -112,6 +113,8 @@ model Servicio {
   descripcion    String?
   precioCentavos Int      @map("precio_centavos")
   duracionMin    Int      @map("duracion_min")
+  /// % de comisión del barbero en este servicio (barberos "por servicio"); null = sin definir.
+  comisionPorcentaje Int? @map("comision_porcentaje")
   orden          Int      @default(0)
   activo         Boolean  @default(true)
   /// "foto" o "video"; null = sin muestra.
@@ -188,6 +191,7 @@ model Cliente {
 
   barberia Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
   reservas Reserva[]
+  sellos   MovimientoSello[]
 
   @@unique([barberiaId, telefono])
   @@map("clientes")
@@ -230,6 +234,7 @@ model Reserva {
   cliente  Cliente  @relation(fields: [clienteId], references: [id])
   servicio Servicio @relation(fields: [servicioId], references: [id])
   cobro    Cobro?
+  sello    MovimientoSello?
 
   @@index([barberoId, inicio])
   @@index([barberiaId, inicio])
@@ -600,4 +605,27 @@ model RegistroAuditoria {
   @@index([barberiaId, creadoEn])
   @@index([administradorId, creadoEn])
   @@map("auditoria")
+}
+
+// ─── Fidelidad ───────────────────────────────────────────────────────
+
+/// Movimientos de la tarjeta de sellos de un cliente: el saldo es la suma de `cantidad`.
+model MovimientoSello {
+  id              String   @id @default(uuid()) @db.Uuid
+  barberiaId      String   @map("barberia_id") @db.Uuid
+  clienteId       String   @map("cliente_id") @db.Uuid
+  /// visita (+1) | manual (+1) | canje (−meta) | vencido (−saldo)
+  tipo            String
+  cantidad        Int
+  /// Cita que sumó o canjeó el sello: una cita mueve la tarjeta una sola vez.
+  reservaId       String?  @unique @map("reserva_id") @db.Uuid
+  registradoPorId String?  @map("registrado_por_id") @db.Uuid
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  cliente  Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  reserva  Reserva? @relation(fields: [reservaId], references: [id], onDelete: SetNull)
+
+  @@index([clienteId, creadoEn])
+  @@map("movimientos_sello")
 }

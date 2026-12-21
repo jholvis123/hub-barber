@@ -6,6 +6,8 @@ import type { AdministrarReglas } from "../../barberias/casos/administrar-reglas
 import type { RegistroAuditoria } from "../../compartido/puertos/registro-auditoria.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
+import type { TarjetaSellos } from "../../fidelidad/casos/tarjeta-sellos.js";
+import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
 import type { RepositorioAcuerdos } from "../../pagos/puertos/repositorio-acuerdos.js";
 import type { CobroRegistradoDto, DatosCerrarCitaDto } from "../dto/caja.dto.js";
 import type { RepositorioCaja } from "../puertos/repositorio-caja.js";
@@ -17,6 +19,7 @@ export interface DependenciasCerrarCita {
   caja: Pick<RepositorioCaja, "abierta">;
   acuerdos: Pick<RepositorioAcuerdos, "vigente">;
   reglas: Pick<AdministrarReglas, "obtener" | "exigir">;
+  tarjeta: Pick<TarjetaSellos, "exigirPremio" | "canjear" | "sumarVisita">;
   auditoria: RegistroAuditoria;
   reloj: Reloj;
 }
@@ -25,6 +28,8 @@ export interface DependenciasCerrarCita {
  * Cierra una cita atendida en un solo paso: quién atendió, descuento, cómo pagó.
  * Si la cita seguía vigente la marca atendida; si ya estaba atendida (sin cobrar) solo registra el cobro.
  * La comisión se calcula con el acuerdo vigente y queda congelada.
+ * Cada cita cobrada suma un sello a la tarjeta del cliente; con "usar premio" la cita sale gratis
+ * (la barbería absorbe el descuento y el barbero cobra su comisión sobre el precio normal) y no suma sello.
  */
 export class CerrarCita {
   constructor(private readonly d: DependenciasCerrarCita) {}
@@ -32,12 +37,13 @@ export class CerrarCita {
   async ejecutar(actor: Actor, barberiaId: string, reservaId: string, datos: DatosCerrarCitaDto): Promise<CobroRegistradoDto> {
     if (actor.rol) {
       await this.d.reglas.exigir(barberiaId, actor.rol, "cerrarCita");
-      if (datos.descuentoCentavos > 0) await this.d.reglas.exigir(barberiaId, actor.rol, "aplicarDescuento");
+      if (datos.descuentoCentavos > 0 && !datos.usarPremio) await this.d.reglas.exigir(barberiaId, actor.rol, "aplicarDescuento");
     }
 
     const reserva = await this.d.reservas.buscarPorId(barberiaId, reservaId);
     if (!reserva) throw new ErrorNoEncontrado("La cita no existe");
     if (await this.d.cobros.yaCobrada(barberiaId, reservaId)) throw new ErrorConflicto("Esta cita ya se cobró");
+    if (datos.usarPremio) await this.d.tarjeta.exigirPremio(barberiaId, reservaId);
 
     const ahora = this.d.reloj.ahora();
     const completar = reserva.estado !== "COMPLETADA";
@@ -52,16 +58,19 @@ export class CerrarCita {
     const nombreBarbero = await this.d.cobros.barberoActivo(barberiaId, datos.barberoId);
     if (!nombreBarbero) throw new ErrorValidacion("Elige un barbero activo de la barbería");
 
-    const [reglas, acuerdo, caja] = await Promise.all([
+    const [reglas, acuerdo, caja, porcentajeServicio] = await Promise.all([
       this.d.reglas.obtener(barberiaId),
       this.d.acuerdos.vigente(barberiaId, datos.barberoId, ahora),
       this.d.caja.abierta(barberiaId),
+      this.d.cobros.comisionServicio(barberiaId, reserva.servicioId),
     ]);
-    const descuentoPor = datos.descuentoCentavos > 0 ? datos.descuentoPor : null;
+    // El premio es un descuento total que pone el dueño: la comisión va sobre el precio normal.
+    const descuentoCentavos = datos.usarPremio ? reserva.precio.centavos : datos.descuentoCentavos;
+    const descuentoPor = datos.usarPremio ? "dueno" : descuentoCentavos > 0 ? datos.descuentoPor : null;
     const calculo = calcularCobro(
-      { precioCentavos: reserva.precio.centavos, descuentoCentavos: datos.descuentoCentavos, descuentoPor, servicioId: reserva.servicioId },
+      { precioCentavos: reserva.precio.centavos, descuentoCentavos, descuentoPor, servicioId: reserva.servicioId, porcentajeServicio },
       acuerdo,
-      reglas.pagos.baseComision,
+      datos.usarPremio ? "precioNormal" : reglas.pagos.baseComision,
     );
 
     await this.d.cobros.registrar(
@@ -72,7 +81,7 @@ export class CerrarCita {
         cajaId: caja?.id ?? null,
         metodo: datos.metodo,
         precioCentavos: reserva.precio.centavos,
-        descuentoCentavos: datos.descuentoCentavos,
+        descuentoCentavos,
         descuentoPor,
         ...calculo,
         modalidad: acuerdo?.modalidad ?? null,
@@ -89,11 +98,13 @@ export class CerrarCita {
       detalles: {
         metodo: datos.metodo,
         cobradoCentavos: calculo.cobradoCentavos,
-        descuentoCentavos: datos.descuentoCentavos,
+        descuentoCentavos,
         comisionCentavos: calculo.comisionCentavos,
         atendio: nombreBarbero,
+        ...(datos.usarPremio ? { premio: true } : {}),
       },
     });
+    const tarjeta = await this.moverTarjeta(actor, barberiaId, reservaId, datos.usarPremio);
 
     const moneda = reserva.precio.moneda;
     return {
@@ -105,6 +116,19 @@ export class CerrarCita {
       porcentajeComision: calculo.porcentajeComision,
       metodo: datos.metodo,
       enCaja: caja !== null,
+      tarjeta,
+      premioUsado: datos.usarPremio,
     };
+  }
+
+  /** El cobro ya quedó guardado: si la tarjeta falla no se deshace (se puede sumar a mano desde Clientes). */
+  private async moverTarjeta(actor: Actor, barberiaId: string, reservaId: string, usarPremio: boolean): Promise<TarjetaSellosDto | null> {
+    try {
+      return usarPremio
+        ? await this.d.tarjeta.canjear(actor, barberiaId, reservaId)
+        : await this.d.tarjeta.sumarVisita(actor, barberiaId, reservaId);
+    } catch {
+      return null;
+    }
   }
 }

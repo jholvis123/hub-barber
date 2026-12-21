@@ -1,5 +1,6 @@
 import type { MotivoSalida } from "../../../domain/caja/caja.js";
 import type { MetodoCobro, QuienDescuenta } from "../../../domain/pagos/comision.js";
+import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
 
 export interface DatosCerrarCitaDto {
   /** Quién atendió. */
@@ -7,6 +8,8 @@ export interface DatosCerrarCitaDto {
   metodo: MetodoCobro;
   descuentoCentavos: number;
   descuentoPor: QuienDescuenta | null;
+  /** El cliente usa el premio de su tarjeta de sellos: la cita sale gratis. */
+  usarPremio: boolean;
 }
 
 export interface CobroRegistradoDto {
@@ -19,6 +22,9 @@ export interface CobroRegistradoDto {
   metodo: MetodoCobro;
   /** false si no había caja abierta: el efectivo no se sumó a ninguna. */
   enCaja: boolean;
+  /** Tarjeta de sellos del cliente después del cobro (null si la barbería no la usa). */
+  tarjeta: TarjetaSellosDto | null;
+  premioUsado: boolean;
 }
 
 export interface MovimientoCajaDto {

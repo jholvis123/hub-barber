@@ -24,8 +24,9 @@ const avisos = ["avisarCliente", "avisarBarbero", "avisarDueno"] as const;
 const nombresPlantilla = {
   confirmacion: "Solicitud de confirmación", recordatorio: "Recordatorio",
   cancelacion: "Cancelación", equipo: "Aviso al equipo", cierreCaja: "Cierre de caja",
+  sellos: "Sello sumado",
 } as const;
-const plantillas = ["confirmacion", "recordatorio", "cancelacion", "equipo", "cierreCaja"] as const;
+const plantillas = ["confirmacion", "recordatorio", "cancelacion", "equipo", "cierreCaja", "sellos"] as const;
 const estados = { pendiente: "Pendiente de verificar", verificada: "Acceso al número verificado", expirada: "Credencial vencida", revocada: "Desvinculada de BarberHub" };
 
 export function SeccionWhatsapp({ barberiaId, administrarConexion = false }: { barberiaId: string; administrarConexion?: boolean }) {

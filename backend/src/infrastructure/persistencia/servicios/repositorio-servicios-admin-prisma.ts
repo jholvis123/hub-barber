@@ -8,6 +8,7 @@ const SELECCION = {
   descripcion: true,
   precioCentavos: true,
   duracionMin: true,
+  comisionPorcentaje: true,
   orden: true,
   activo: true,
   mediaTipo: true,

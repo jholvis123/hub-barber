@@ -52,7 +52,7 @@ export const AJUSTES_WHATSAPP: AjustesWhatsapp = {
     servicios: true, barberos: true, horarios: true, reservas: true, cancelaciones: true,
     avisarCliente: true, avisarBarbero: true, avisarDueno: true,
   },
-  plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null },
+  plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null },
 };
 
 export function conexionVigente(conexion: Pick<ConexionWhatsapp, "phoneNumberId" | "verificadaEn" | "revocadaEn" | "expiraEn">, ahora: Date): boolean {

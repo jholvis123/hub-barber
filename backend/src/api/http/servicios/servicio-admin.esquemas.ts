@@ -8,6 +8,7 @@ export const esquemaNuevoServicio = z.object({
   descripcion: textoBorrable(200),
   precio: z.number(),
   duracionMin: z.number().int(),
+  comisionPorcentaje: z.number().int().min(0).max(100).nullable().optional(),
   asignarATodos: z.boolean().optional(),
 });
 

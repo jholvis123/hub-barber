@@ -168,6 +168,13 @@ import { LiquidarPagos } from "../../application/pagos/casos/liquidar-pagos.js";
 import { RepositorioLiquidacionesPrisma } from "../../infrastructure/persistencia/pagos/repositorio-liquidaciones-prisma.js";
 import { PagosAdminControlador } from "../http/pagos/pagos-admin.controlador.js";
 import { registrarRutaMisPagos, registrarRutasPagosAdmin } from "../http/pagos/pagos-admin.rutas.js";
+import { TarjetaSellos } from "../../application/fidelidad/casos/tarjeta-sellos.js";
+import { RepositorioSellosPrisma } from "../../infrastructure/persistencia/fidelidad/repositorio-sellos-prisma.js";
+import { NotificadorSellosCola } from "../../infrastructure/mensajeria/notificador-sellos-cola.js";
+import { AvisarSello } from "../../application/bot-whatsapp/casos/avisar-sello.js";
+import { TarjetasClientesAdaptador } from "../../infrastructure/mensajeria/whatsapp/tarjetas-clientes-adaptador.js";
+import { SellosAdminControlador } from "../http/fidelidad/sellos-admin.controlador.js";
+import { registrarRutaTarjetaReserva, registrarRutasSellosCliente } from "../http/fidelidad/sellos-admin.rutas.js";
 
 export interface Infraestructura {
   db: BaseDatos;
@@ -193,6 +200,17 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   // ── disponibilidad ──
   const consultarDisponibilidad = new ConsultarDisponibilidad(new FuenteDatosDisponibilidadPrisma(db), reloj);
   const disponibilidadControlador = new DisponibilidadControlador(resolverBarberia, consultarDisponibilidad);
+
+  // ── reglas y tarjeta de sellos ── (antes que las reservas: la invitación muestra la tarjeta)
+  const auditoria = new RegistroAuditoriaPrisma(db, logger);
+  const reglas = new AdministrarReglas({ repositorio: new RepositorioReglasBarberiaPrisma(db), auditoria });
+  const tarjetaSellos = new TarjetaSellos({
+    sellos: new RepositorioSellosPrisma(db),
+    reglas,
+    notificador: new NotificadorSellosCola(cola, logger),
+    auditoria,
+    reloj,
+  });
 
   // ── clientes ──
   const asegurarCliente = new AsegurarCliente(new RepositorioClientesPrisma(db));
@@ -223,6 +241,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     acceso: new AccesoReserva(firmador),
     leerInvitacion: new LeerInvitacion(firmador),
     avisarLlegada: new AvisarLlegada(new RepositorioLlegadasPrisma(db), reloj),
+    tarjetaSellos,
   });
 
   // ── tarjetas ──
@@ -253,6 +272,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       cancelacion: entorno.WHATSAPP_PLANTILLA_CANCELACION || null,
       equipo: entorno.WHATSAPP_PLANTILLA_EQUIPO || null,
       cierreCaja: entorno.WHATSAPP_PLANTILLA_CIERRE_CAJA || null,
+      sellos: entorno.WHATSAPP_PLANTILLA_SELLOS || null,
     },
   };
   const directorio = new DirectorioBarberiasPrisma(db, conexionesWhatsapp,
@@ -303,8 +323,6 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   );
 
   // ── pagos y caja ── (antes que los trabajadores: el aviso de cierre lee la caja)
-  const auditoria = new RegistroAuditoriaPrisma(db, logger);
-  const reglas = new AdministrarReglas({ repositorio: new RepositorioReglasBarberiaPrisma(db), auditoria });
   const repositorioAcuerdos = new RepositorioAcuerdosPrisma(db);
   const repositorioCaja = new RepositorioCajaPrisma(db);
   const repositorioCobros = new RepositorioCobrosPrisma(db);
@@ -323,6 +341,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       caja: repositorioCaja,
       acuerdos: repositorioAcuerdos,
       reglas,
+      tarjeta: tarjetaSellos,
       auditoria,
       reloj,
     }),
@@ -376,6 +395,14 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         reloj,
         config: configMensajeria,
       }),
+      avisarSello: new AvisarSello({
+        directorio,
+        tarjetas: new TarjetasClientesAdaptador(tarjetaSellos),
+        registro: registroMensajes,
+        enviador,
+        reloj,
+        config: configMensajeria,
+      }),
     },
     logger,
   );
@@ -418,7 +445,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     new FotoEntrada({ repositorio: repositorioBarberiasAdmin, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
   );
   const servicioAdminControlador = new ServicioAdminControlador(
-    new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos),
+    new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos, reglas),
     new MediaServicio({
       repositorio: new RepositorioMediaServicioPrisma(db),
       optimizador: new OptimizadorImagenesSharp(),
@@ -429,7 +456,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     }),
   );
   const barberoAdminControlador = new BarberoAdminControlador({
-    barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj }),
+    barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj, reglas }),
     actualizarFoto: new ActualizarFotoBarbero({ fotos: fotosBarbero, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
     eliminarFoto: new EliminarFotoBarbero({ fotos: fotosBarbero, archivos, auditoria }),
   });
@@ -442,7 +469,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const agendaAdminControlador = new AgendaAdminControlador(
     new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj, permisos: reglas }),
   );
-  const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj));
+  const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj, tarjetaSellos));
+  const sellosAdminControlador = new SellosAdminControlador(tarjetaSellos);
 
   // Solo se publica la carpeta si la URL es local; con un CDN/S3 la sirve el proveedor.
   if (entorno.URL_ARCHIVOS.startsWith("/")) await registrarArchivosPublicos(servidor, CARPETA_ARCHIVOS_PUBLICOS, entorno.URL_ARCHIVOS);
@@ -489,6 +517,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutaListarBarberos(equipo, barberoAdminControlador);
               registrarRutasCajaAdmin(equipo, cajaAdminControlador);
               registrarRutasDevolucionAdmin(equipo, devolucionAdminControlador);
+              registrarRutaTarjetaReserva(equipo, sellosAdminControlador);
             });
 
             // SUPERADMIN o el dueño de esa barbería.
@@ -507,6 +536,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                registrarRutasAccesoBarbero(barberia, accesoBarbero);
               registrarRutasHorarioAdmin(barberia, horarioAdminControlador);
               registrarRutasClienteAdmin(barberia, clienteAdminControlador);
+              registrarRutasSellosCliente(barberia, sellosAdminControlador);
               registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
               registrarRutasPagosAdmin(barberia, pagosAdminControlador);
             });

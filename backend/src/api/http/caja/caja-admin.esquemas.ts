@@ -12,6 +12,8 @@ export const esquemaCerrarCita = z.strictObject({
   metodo: z.enum(METODOS_COBRO),
   descuentoCentavos: centavos.default(0),
   descuentoPor: z.enum(QUIENES_DESCUENTAN).nullable().default(null),
+  /** Usa el premio de la tarjeta de sellos: la cita sale gratis. */
+  usarPremio: z.boolean().default(false),
 });
 
 export const esquemaAbrirCaja = z.strictObject({ inicialCentavos: centavos });

@@ -16,6 +16,8 @@ export const claves = {
   acuerdo: (barberiaId: string, barberoId: string) => ["barberias", barberiaId, "barberos", barberoId, "acuerdo"] as const,
   pagos: (barberiaId: string, desde?: string) => ["barberias", barberiaId, "pagos", desde ?? "abierto"] as const,
   misPagos: ["mis-pagos"] as const,
+  clientes: (barberiaId: string) => ["barberias", barberiaId, "clientes"] as const,
+  tarjetaReserva: (barberiaId: string, reservaId: string) => ["barberias", barberiaId, "reservas", reservaId, "tarjeta"] as const,
   usuarios: ["usuarios"] as const,
   actividad: (barberiaId?: string) => ["actividad", barberiaId ?? "todas"] as const,
 };

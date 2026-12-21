@@ -14,6 +14,8 @@ export interface DatosCobro {
   /** Obligatorio si hay descuento. */
   descuentoPor: QuienDescuenta | null;
   servicioId: string;
+  /** % de comisión que tiene el servicio en la barbería (null si no tiene). */
+  porcentajeServicio?: number | null;
 }
 
 export interface CalculoCobro {
@@ -37,7 +39,7 @@ export function calcularCobro(datos: DatosCobro, acuerdo: AcuerdoPago | null, ba
   const cobrado = precio - descuento;
   const sobrePrecio = base === "precioNormal" || (base === "segunQuien" && datos.descuentoPor === "dueno");
   const baseComision = sobrePrecio ? precio : cobrado;
-  const porcentaje = porcentajeDe(acuerdo, datos.servicioId);
+  const porcentaje = porcentajeDe(acuerdo, datos.servicioId, datos.porcentajeServicio ?? null);
   return {
     cobradoCentavos: cobrado,
     porcentajeComision: porcentaje,

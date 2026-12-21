@@ -1,6 +1,6 @@
 // Contrato de la API del panel (/api/admin).
 
-import type { EstadoLlegada, EstiloBarberos, EstiloServicios, MediaServicio, Ubicacion } from "./api.js";
+import type { EstadoLlegada, EstiloBarberos, EstiloServicios, MediaServicio, TarjetaSellos, Ubicacion } from "./api.js";
 
 export type RolAdministrador = "SUPERADMIN" | "DUENO" | "BARBERO" | "CAJERO";
 /** Roles del equipo de una barbería. */
@@ -110,6 +110,8 @@ export interface ServicioAdmin {
   precioCentavos: number;
   precioTexto: string;
   duracionMin: number;
+  /** % de comisión del barbero en este servicio (null = sin definir). */
+  comisionPorcentaje: number | null;
   orden: number;
   activo: boolean;
   barberosActivos: number;
@@ -122,6 +124,8 @@ export interface DatosServicioAdmin {
   /** En bolivianos. */
   precio: number;
   duracionMin: number;
+  /** % de comisión del barbero (0–100). Obligatorio si la barbería paga "por servicio". */
+  comisionPorcentaje?: number | null;
   asignarATodos?: boolean;
 }
 
@@ -139,6 +143,8 @@ export interface BarberoAdmin {
   fotoCuerpoUrl: string | null;
   servicioIds: string[];
   tieneHorario: boolean;
+  /** false = falta definir cómo se le paga. */
+  tieneAcuerdo: boolean;
   reservasProximas: number;
 }
 
@@ -147,9 +153,11 @@ export interface DatosBarberoAdmin {
   especialidad?: string | null;
   whatsapp?: string | null;
   servicioIds?: string[];
+  /** Cómo se le paga: obligatorio al agregarlo. */
+  acuerdo: AcuerdoPagoDatos;
 }
 
-export type CambiosBarberoAdmin = Partial<Omit<DatosBarberoAdmin, "servicioIds">> & { activo?: boolean };
+export type CambiosBarberoAdmin = Partial<Omit<DatosBarberoAdmin, "servicioIds" | "acuerdo">> & { activo?: boolean };
 
 export type TipoFotoBarbero = "retrato" | "cuerpo";
 
@@ -249,6 +257,8 @@ export interface ClienteResumen {
   citas: { total: number; completadas: number; noAsistio: number; canceladas: number; proximas: number };
   ultimaCita: string | null;
   proximaCita: string | null;
+  /** null si la barbería no usa la tarjeta de sellos. */
+  tarjeta: TarjetaSellos | null;
 }
 
 export interface ClienteDetalle extends ClienteResumen {
@@ -329,6 +339,8 @@ export interface DatosCerrarCita {
   metodo: MetodoCobro;
   descuentoCentavos: number;
   descuentoPor: QuienDescuenta | null;
+  /** Usa el premio de la tarjeta de sellos: la cita sale gratis. */
+  usarPremio?: boolean;
 }
 
 export interface CobroRegistrado {
@@ -341,6 +353,9 @@ export interface CobroRegistrado {
   metodo: MetodoCobro;
   /** false si no había caja abierta. */
   enCaja: boolean;
+  /** Tarjeta del cliente después del cobro (null si la barbería no la usa). */
+  tarjeta: TarjetaSellos | null;
+  premioUsado: boolean;
 }
 
 export interface MovimientoCaja {
@@ -402,7 +417,7 @@ export interface AcuerdoPagoDatos {
   modalidad: ModalidadPago;
   sueldoCentavos: number;
   porcentaje: number;
-  /** { servicioId: % } */
+  /** Excepciones por servicio { servicioId: % }; el resto usa el % del servicio. */
   porcentajes: Record<string, number>;
 }
 

@@ -55,6 +55,17 @@ describe("comisión al cobrar", () => {
     expect(calcularCobro(datos, null, "cobrado")).toMatchObject({ cobradoCentavos: 4000, comisionCentavos: 0, baseComisionCentavos: 0 });
   });
 
+  it("por servicio: la excepción del barbero manda; si no tiene, el % del servicio; si tampoco, 0", () => {
+    const porServicio: AcuerdoPago = { modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: { [BARBA]: 50, [CORTE]: 0 } };
+    expect(calcularCobro({ ...datos, servicioId: BARBA, porcentajeServicio: 30 }, porServicio, "cobrado").comisionCentavos).toBe(2000);
+    expect(calcularCobro({ ...datos, porcentajeServicio: 40 }, porServicio, "cobrado").comisionCentavos).toBe(0);
+    const soloBarberia: AcuerdoPago = { ...porServicio, porcentajes: {} };
+    expect(calcularCobro({ ...datos, porcentajeServicio: 40 }, soloBarberia, "cobrado").comisionCentavos).toBe(1600);
+    expect(calcularCobro({ ...datos, porcentajeServicio: null }, soloBarberia, "cobrado").comisionCentavos).toBe(0);
+    // Las otras formas de pago no miran el % del servicio.
+    expect(calcularCobro({ ...datos, porcentajeServicio: 90 }, fija(40), "cobrado").comisionCentavos).toBe(1600);
+  });
+
   it("no deja descontar más que el precio ni descontar sin decir quién", () => {
     expect(() => calcularCobro({ ...datos, descuentoCentavos: 6000 }, null, "cobrado")).toThrow(ErrorValidacion);
     expect(() => calcularCobro({ ...datos, descuentoPor: null }, null, "cobrado")).toThrow(ErrorValidacion);
@@ -76,6 +87,12 @@ describe("acuerdos de pago", () => {
     expect(() => validarAcuerdo({ modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: { otro: 40 } }, reglas, servicios)).toThrow(ErrorValidacion);
     // Por defecto la mixta está apagada.
     expect(() => validarAcuerdo({ modalidad: "mixta", sueldoCentavos: 1000, porcentaje: 10, porcentajes: {} }, reglas, servicios)).toThrow(/no usa/);
+  });
+
+  it("por servicio: sin excepciones usa el % de cada servicio; un 0 también es excepción", () => {
+    const sinExcepciones = { modalidad: "comisionServicio" as const, sueldoCentavos: 0, porcentaje: 0, porcentajes: {} };
+    expect(validarAcuerdo(sinExcepciones, reglas, servicios)).toEqual(sinExcepciones);
+    expect(validarAcuerdo({ ...sinExcepciones, porcentajes: { [CORTE]: 0, [BARBA]: 45 } }, reglas, servicios).porcentajes).toEqual({ [CORTE]: 0, [BARBA]: 45 });
   });
 
   it("el periodo siguiente empieza el lunes, el 1 o el 16, o el 1 del mes", () => {
@@ -154,7 +171,7 @@ function reserva(estado: EstadoReserva, inicio = new Date("2026-12-18T19:00:00Z"
 }
 
 /** Caja y cobros en memoria, compartidos por los dos casos de uso. */
-function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null } = {}) {
+function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null; premioListo?: boolean; porcentajeServicio?: number | null } = {}) {
   const reglas = opciones.reglas ?? reglasPorDefecto();
   const cita = reserva(opciones.estado ?? "CONFIRMADA");
   const cobros: (NuevoCobro & { completo: boolean })[] = [];
@@ -197,17 +214,28 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
   const repoCobros = {
     yaCobrada: async () => cobros.length > 0,
     barberoActivo: async (_b: string, id: string) => (id === MATEO ? "Mateo" : id === DIEGO ? "Diego" : null),
+    comisionServicio: async () => opciones.porcentajeServicio ?? null,
     registrar: async (c: NuevoCobro, completo: boolean) => void cobros.push({ ...c, completo }),
     porCobrar: async () => [],
   };
   const permisos = { obtener: async () => reglas, exigir: async (_b: string, rol: Parameters<typeof exigirPermiso>[1], accion: Parameters<typeof exigirPermiso>[2]) => exigirPermiso(reglas, rol, accion) };
 
+  const tarjeta = {
+    premioListo: opciones.premioListo ?? false,
+    movimientos: [] as string[],
+    exigirPremio: async () => {
+      if (!tarjeta.premioListo) throw new ErrorReglaNegocio("Aún no tiene su premio");
+    },
+    canjear: async (_a: unknown, _b: string, reservaId: string) => (tarjeta.movimientos.push(`canje:${reservaId}`), null!),
+    sumarVisita: async (_a: unknown, _b: string, reservaId: string) => (tarjeta.movimientos.push(`visita:${reservaId}`), null),
+  };
   const cerrar = new CerrarCita({
     reservas: { buscarPorId: async () => cita, actualizar: async () => {}, guardarNuevaSiLibre: async () => {} },
     cobros: repoCobros,
     caja: repoCaja,
     acuerdos: { vigente: async () => (opciones.acuerdo === undefined ? { ...fija(40), id: "a", barberoId: MATEO, desde: AHORA } : opciones.acuerdo && { ...opciones.acuerdo, id: "a", barberoId: MATEO, desde: AHORA }) },
     reglas: permisos,
+    tarjeta,
     auditoria,
     reloj,
   });
@@ -218,10 +246,10 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
     auditoria,
     reloj,
   });
-  return { cerrar, caja, cobros, cajas, avisos, cita };
+  return { cerrar, caja, cobros, cajas, avisos, cita, tarjeta };
 }
 
-const sinDescuento = { barberoId: MATEO, metodo: "EFECTIVO" as const, descuentoCentavos: 0, descuentoPor: null };
+const sinDescuento = { barberoId: MATEO, metodo: "EFECTIVO" as const, descuentoCentavos: 0, descuentoPor: null, usarPremio: false };
 
 describe("cerrar cita", () => {
   it("marca atendida, cobra en la caja abierta y congela la comisión", async () => {
@@ -263,6 +291,34 @@ describe("cerrar cita", () => {
     const conDescuento = { ...sinDescuento, descuentoCentavos: 1000, descuentoPor: "dueno" as const };
     await expect(m.cerrar.ejecutar(cajero, BARBERIA, "cita-1", conDescuento)).rejects.toThrow(ErrorNoAutorizado);
     expect((await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", conDescuento)).cobradoCentavos).toBe(4000);
+  });
+
+  it("cada cita cobrada suma un sello", async () => {
+    const m = mundo();
+    await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", sinDescuento);
+    expect(m.tarjeta.movimientos).toEqual(["visita:cita-1"]);
+  });
+
+  it("con el premio la cita sale gratis, el barbero cobra comisión sobre el precio normal y no suma sello", async () => {
+    const reglas = reglasPorDefecto();
+    reglas.permisos.aplicarDescuento.CAJERO = false;
+    const m = mundo({ reglas, premioListo: true });
+    const cobro = await m.cerrar.ejecutar(cajero, BARBERIA, "cita-1", { ...sinDescuento, usarPremio: true });
+    expect(cobro).toMatchObject({ cobradoCentavos: 0, comisionCentavos: 2000, premioUsado: true });
+    expect(m.cobros[0]).toMatchObject({ descuentoCentavos: 5000, descuentoPor: "dueno", baseComisionCentavos: 5000 });
+    expect(m.tarjeta.movimientos).toEqual(["canje:cita-1"]);
+  });
+
+  it("no regala la cita si el premio no está listo", async () => {
+    const m = mundo();
+    await expect(m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", { ...sinDescuento, usarPremio: true })).rejects.toThrow(ErrorReglaNegocio);
+    expect(m.cobros).toHaveLength(0);
+  });
+
+  it("barbero por servicio sin excepción: cobra el % que tiene el servicio", async () => {
+    const m = mundo({ porcentajeServicio: 30, acuerdo: { modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: {} } });
+    const cobro = await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", sinDescuento);
+    expect(cobro).toMatchObject({ comisionCentavos: 1500, porcentajeComision: 30 });
   });
 
   it("rechaza un barbero que no es de la barbería", async () => {

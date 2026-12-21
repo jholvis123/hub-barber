@@ -6,6 +6,7 @@ import type { CrearReserva } from "../../../application/reservas/casos/crear-res
 import type { LeerInvitacion } from "../../../application/reservas/casos/leer-invitacion.js";
 import type { ObtenerReserva } from "../../../application/reservas/casos/obtener-reserva.js";
 import type { AvisarLlegada } from "../../../application/reservas/casos/avisar-llegada.js";
+import type { TarjetaSellos } from "../../../application/fidelidad/casos/tarjeta-sellos.js";
 import {
   esquemaCuerpoGestion,
   esquemaCuerpoInvitacion,
@@ -24,18 +25,23 @@ export interface CasosUsoReserva {
   acceso: AccesoReserva;
   leerInvitacion: LeerInvitacion;
   avisarLlegada: AvisarLlegada;
+  tarjetaSellos: Pick<TarjetaSellos, "porTelefono">;
 }
 
 export class ReservaControlador {
   constructor(private readonly casos: CasosUsoReserva) {}
 
-  /** Datos que trae el enlace del bot, para rellenar el formulario (el teléfono no se puede cambiar). */
+  /**
+   * Datos que trae el enlace del bot, para rellenar el formulario (el teléfono no se puede cambiar).
+   * El teléfono viene verificado, así que también se muestra su tarjeta de sellos.
+   */
   invitacion = async (peticion: FastifyRequest, respuesta: FastifyReply) => {
     const { slug } = esquemaParamsBarberia.parse(peticion.params);
     const { token } = esquemaCuerpoInvitacion.parse(peticion.body);
     const barberiaId = await this.casos.resolverBarberia.ejecutar(slug);
     const { telefono, nombre } = await this.casos.leerInvitacion.ejecutar(token, barberiaId);
-    return respuesta.send({ telefono, nombre });
+    const tarjeta = await this.casos.tarjetaSellos.porTelefono(barberiaId, telefono);
+    return respuesta.send({ telefono, nombre, tarjeta });
   };
 
   crear = async (peticion: FastifyRequest, respuesta: FastifyReply) => {

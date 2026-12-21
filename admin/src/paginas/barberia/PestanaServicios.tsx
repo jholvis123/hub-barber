@@ -1,7 +1,10 @@
 import type { ServicioAdmin } from "@bar/shared";
 import { useState, type FormEvent } from "react";
 import { type CambioMedia, useActualizarServicio, useCrearServicio, useMediaServicio, useOrdenarServicios, useServicios } from "../../core/consultas/servicios";
+import { useReglas } from "../../core/consultas/reglas";
+import { useSesion } from "../../core/consultas/use-sesion";
 import { centavosAEntrada, entradaAPrecio } from "../../core/utilidades/barberia";
+import { formatearDinero } from "../../core/utilidades/dinero";
 import { moverEnLista } from "../../core/utilidades/listas";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
@@ -17,6 +20,8 @@ import { SelectorMedia } from "./SelectorMedia";
 export function PestanaServicios() {
   const b = useBarberiaActual();
   const { data, isPending, error, refetch } = useServicios(b.id);
+  // Solo se marca el % que falta si la barbería paga "por servicio".
+  const porServicio = useReglas(b.id).data?.pagos.modalidades.comisionServicio ?? false;
   const actualizar = useActualizarServicio(b.id);
   const ordenar = useOrdenarServicios(b.id);
   const [editando, setEditando] = useState<ServicioAdmin | "nuevo" | null>(null);
@@ -52,14 +57,19 @@ export function PestanaServicios() {
                   <p className={`font-semibold ${s.activo ? "" : "text-tinta-tenue"}`}>
                     {s.nombre} {!s.activo && <Insignia>Desactivado</Insignia>}
                     {s.activo && s.barberosActivos === 0 && <Insignia tono="alerta">Ningún barbero lo hace</Insignia>}
+                    {s.activo && porServicio && s.comisionPorcentaje === null && <Insignia tono="alerta">Falta %</Insignia>}
                   </p>
                   {s.descripcion && <p className="truncate text-xs text-tinta-tenue">{s.descripcion}</p>}
                   <p className="text-xs text-tinta-suave tabular-nums sm:hidden">
                     {s.duracionMin} min · <span className="font-semibold">{s.precioTexto}</span>
+                    {s.comisionPorcentaje !== null && ` · ${s.comisionPorcentaje} % barbero`}
                   </p>
                 </div>
                 <span className="hidden w-20 text-right text-sm tabular-nums sm:block">{s.duracionMin} min</span>
                 <span className="hidden w-24 text-right text-sm font-semibold tabular-nums sm:block">{s.precioTexto}</span>
+                <span className="hidden w-20 text-right text-sm tabular-nums text-tinta-suave sm:block" title="Comisión del barbero">
+                  {s.comisionPorcentaje === null ? "—" : `${s.comisionPorcentaje} %`}
+                </span>
                 <Boton variante="fantasma" pequeno onClick={() => setEditando(s)}>
                   Editar
                 </Boton>
@@ -79,17 +89,22 @@ export function PestanaServicios() {
           </ul>
         </div>
       )}
-      <DialogoServicio barberiaId={b.id} servicio={editando} alCerrar={() => setEditando(null)} />
+      <DialogoServicio barberiaId={b.id} moneda={b.moneda} servicio={editando} alCerrar={() => setEditando(null)} />
     </>
   );
 }
 
-function DialogoServicio({ barberiaId, servicio, alCerrar }: { barberiaId: string; servicio: ServicioAdmin | "nuevo" | null; alCerrar: () => void }) {
+function DialogoServicio({ barberiaId, moneda, servicio, alCerrar }: { barberiaId: string; moneda: string; servicio: ServicioAdmin | "nuevo" | null; alCerrar: () => void }) {
   const crear = useCrearServicio(barberiaId);
   const actualizar = useActualizarServicio(barberiaId);
   const existente = servicio && servicio !== "nuevo" ? servicio : null;
   const media = useMediaServicio(barberiaId);
   const ocupado = crear.isPending || actualizar.isPending || media.isPending;
+  const reglas = useReglas(barberiaId).data;
+  const rol = useSesion().data?.rol;
+  // Poner el % es parte del pago al equipo: mismo permiso que los acuerdos.
+  const puedeComision = rol === "SUPERADMIN" || (rol === "DUENO" && reglas?.permisos.cambiarAcuerdos.DUENO !== false);
+  const comisionObligatoria = reglas?.pagos.modalidades.comisionServicio ?? false;
 
   return (
     <Dialogo abierto={servicio !== null} alCerrar={alCerrar} titulo={existente ? `Editar ${existente.nombre}` : "Nuevo servicio"}>
@@ -98,6 +113,9 @@ function DialogoServicio({ barberiaId, servicio, alCerrar }: { barberiaId: strin
           key={existente?.id ?? "nuevo"}
           existente={existente}
           ocupado={ocupado}
+          moneda={moneda}
+          puedeComision={puedeComision}
+          comisionObligatoria={comisionObligatoria}
           alCancelar={alCerrar}
           alGuardar={async (datos, cambio) => {
             let guardado: ServicioAdmin;
@@ -127,17 +145,24 @@ interface DatosFormulario {
   descripcion: string | null;
   precio: number;
   duracionMin: number;
+  comisionPorcentaje?: number | null;
   asignarATodos?: boolean;
 }
 
 function FormularioServicio({
   existente,
   ocupado,
+  moneda,
+  puedeComision,
+  comisionObligatoria,
   alCancelar,
   alGuardar,
 }: {
   existente: ServicioAdmin | null;
   ocupado: boolean;
+  moneda: string;
+  puedeComision: boolean;
+  comisionObligatoria: boolean;
   alCancelar: () => void;
   alGuardar: (d: DatosFormulario, cambio: CambioMedia) => void;
 }) {
@@ -145,19 +170,29 @@ function FormularioServicio({
   const [descripcion, setDescripcion] = useState(existente?.descripcion ?? "");
   const [precio, setPrecio] = useState(existente ? centavosAEntrada(existente.precioCentavos) : "");
   const [duracion, setDuracion] = useState(String(existente?.duracionMin ?? 30));
+  const [comision, setComision] = useState(existente?.comisionPorcentaje == null ? "" : String(existente.comisionPorcentaje));
   const [asignarATodos, setAsignarATodos] = useState(true);
   const [cambioMedia, setCambioMedia] = useState<CambioMedia>(null);
   const precioBs = entradaAPrecio(precio);
   const errorPrecio = precio && precioBs === null ? "Usa un número, con hasta 2 decimales (ej. 45 o 35,50)" : null;
+  const comisionNum = comision.trim() === "" ? null : /^\d{1,3}$/.test(comision.trim()) && Number(comision) <= 100 ? Number(comision) : NaN;
+  const errorComision = Number.isNaN(comisionNum) ? "Un número entero de 0 a 100" : null;
+  const faltaComision = puedeComision && comisionObligatoria && comisionNum === null;
+  const ejemplo =
+    precioBs !== null && typeof comisionNum === "number" && !Number.isNaN(comisionNum)
+      ? `${formatearDinero(Math.round(precioBs * 100), moneda)} · ${comisionNum} % → ${formatearDinero(Math.round(precioBs * comisionNum), moneda)} para el barbero`
+      : "Lo cobran los barberos que se pagan “por servicio”. Puedes ajustarlo para alguno en su ficha.";
+  const comisionCambio = existente ? comisionNum !== existente.comisionPorcentaje : comisionNum !== null;
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    if (precioBs === null) return;
+    if (precioBs === null || errorComision || faltaComision) return;
     alGuardar({
       nombre: nombre.trim(),
       descripcion: descripcion.trim() || null,
       precio: precioBs,
       duracionMin: Number(duracion),
+      ...(puedeComision && comisionCambio ? { comisionPorcentaje: comisionNum } : {}),
       ...(existente ? {} : { asignarATodos }),
     }, cambioMedia);
   };
@@ -180,6 +215,22 @@ function FormularioServicio({
           ayuda="En bloques de 5"
         />
       </div>
+      {puedeComision ? (
+        <Campo
+          etiqueta="Comisión del barbero (%)"
+          required={comisionObligatoria}
+          inputMode="numeric"
+          placeholder="Ej. 40"
+          value={comision}
+          onChange={(e) => setComision(e.target.value)}
+          error={errorComision}
+          ayuda={ejemplo}
+        />
+      ) : (
+        <p className="text-sm text-tinta-suave">
+          Comisión del barbero: {existente?.comisionPorcentaje == null ? "sin definir" : `${existente.comisionPorcentaje} %`}. Tu rol no puede cambiarla.
+        </p>
+      )}
       <SelectorMedia actual={existente?.media ?? null} cambio={cambioMedia} alCambiar={setCambioMedia} />
       {!existente && (
         <Interruptor activo={asignarATodos} alCambiar={setAsignarATodos} etiqueta="Lo hacen todos los barberos" descripcion="Si no, asígnalo luego a cada barbero." />
@@ -188,7 +239,7 @@ function FormularioServicio({
         <Boton variante="secundario" onClick={alCancelar} disabled={ocupado}>
           Cancelar
         </Boton>
-        <Boton type="submit" cargando={ocupado} disabled={precioBs === null}>
+        <Boton type="submit" cargando={ocupado} disabled={precioBs === null || !!errorComision || faltaComision}>
           Guardar
         </Boton>
       </div>
