@@ -3,6 +3,7 @@ import type { ProveedorConversacion, TokensInterpretacion } from "./interpretado
 export interface LimitesIa {
   solicitudes: number;
   tokens: number;
+  mes?: { solicitudes: number; tokens: number };
 }
 
 export interface ConsumoDiaIa extends TokensInterpretacion {
@@ -22,6 +23,6 @@ export interface TurnoIa {
 
 export interface ConsumoIa {
   reservar(turno: TurnoIa, limites: LimitesIa): Promise<boolean>;
-  cerrar(turno: TurnoIa, resultado: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number }): Promise<void>;
+  cerrar(turno: TurnoIa, resultado: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number; error?: string }): Promise<void>;
   consultar(barberiaId: string, dia: Date): Promise<ConsumoDiaIa[]>;
 }

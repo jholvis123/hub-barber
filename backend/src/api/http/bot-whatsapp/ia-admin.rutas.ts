@@ -1,0 +1,58 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import type { IaPorBarberia } from "../../../application/bot-whatsapp/casos/ia-por-barberia.js";
+import { MODELOS_IA } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { ErrorNoAutorizado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
+import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
+import { actorDe, sesionDe } from "../sesiones/requerir-administrador.js";
+
+const version = z.number().int().nonnegative().max(2_000_000_000);
+const ajustesIa = z.strictObject({
+  version, activa: z.boolean(), proveedor: z.enum(["reglas", "gemini", "openai", "deepseek"]),
+  modelo: z.enum(["gemini-3.5-flash-lite", "gpt-6-luna", "deepseek-flash"]).nullable(),
+  clave: z.string().trim().min(16).max(512).regex(/^[A-Za-z0-9._~-]+$/).optional(),
+  nombre: z.string().trim().max(40), tono: z.enum(["cercano", "formal", "casual"]),
+  saludo: z.string().trim().max(160), personalidad: z.string().trim().max(400),
+  longitud: z.enum(["breve", "normal"]), emojis: z.boolean(),
+  solicitudesDia: z.number().int().min(0).max(1000), solicitudesMes: z.number().int().min(0).max(20_000),
+  tokensDia: z.number().int().min(0).max(2_000_000), tokensMes: z.number().int().min(0).max(30_000_000),
+}).refine((a) => a.modelo === MODELOS_IA[a.proveedor], { message: "El modelo no corresponde al proveedor.", path: ["modelo"] });
+
+export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen: string, resumen: (id: string) => Promise<unknown>) {
+  const base = "/barberias/:barberiaId/whatsapp/ia";
+  const ambito = (p: FastifyRequest) => ({
+    id: esquemaParamsBarberiaAdmin.parse(p.params).barberiaId,
+    admin: { actor: actorDe(p), barberiaAsignada: sesionDe(p).administrador.barberiaId ?? null },
+  });
+  const mutacion = { bodyLimit: 4096, onRequest: async (p: FastifyRequest) => {
+    if (p.headers.origin !== origen) throw new ErrorNoAutorizado("Origen del panel no autorizado.");
+  } };
+  api.get(base, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const configuracion = await ia.consultar(admin, id);
+    return r.header("Cache-Control", "no-store").send({ configuracion, consumo: await resumen(id) });
+  });
+  api.post(base, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const valido = ajustesIa.safeParse(p.body);
+    if (!valido.success) throw new ErrorValidacion("Revisa el proveedor, el formato de la clave y los límites.");
+    const { version, clave, modelo: _modelo, ...ajustes } = valido.data;
+    await ia.guardar(admin, id, version, ajustes, clave);
+    return r.code(204).send();
+  });
+  api.post(`${base}/eliminar`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    await ia.eliminar(admin, id, z.strictObject({ version }).parse(p.body).version);
+    return r.code(204).send();
+  });
+  api.post(`${base}/probar`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    return r.header("Cache-Control", "no-store").send(await ia.probar(admin, id, z.strictObject({ version }).parse(p.body).version));
+  });
+  api.post(`${base}/aprobar`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const datos = z.strictObject({ version, aprobar: z.boolean() }).parse(p.body);
+    await ia.aprobar(admin, id, datos.version, datos.aprobar);
+    return r.code(204).send();
+  });
+}

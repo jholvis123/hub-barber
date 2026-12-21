@@ -9,6 +9,7 @@ export interface ReservaParaAviso {
   telefono: string;
   nombreCliente: string | null;
   servicio: string;
+  servicioId?: string;
   barberoId: string;
   barbero: string;
   precioTexto: string;

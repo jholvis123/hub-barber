@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { InterpretadorDeepSeek, InterpretadorOpenAI } from "../../../src/infrastructure/mensajeria/ia/interpretadores-http.js";
+import { InterpretadorDeepSeek, InterpretadorGemini, InterpretadorOpenAI } from "../../../src/infrastructure/mensajeria/ia/interpretadores-http.js";
 import { InterpretarConLimites } from "../../../src/application/bot-whatsapp/casos/interpretar-con-limites.js";
 import type { EntradaInterpretacion } from "../../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
 
@@ -62,4 +62,16 @@ it("no llama al proveedor si el cupo del tenant está agotado y contabiliza el u
   expect(await d.interpretar(entrada, { barberiaId: "otra" })).toMatchObject({ motor: "deepseek" });
   expect(cerrar).toHaveBeenCalledWith({ barberiaId: "otra", dia: new Date("2026-12-20T00:00Z"), proveedor: "deepseek", reservaTokens: 1000 },
     { tokens: { entrada: 100, salida: 30 }, fallo: false, costoMicrousd: 66 });
+});
+
+it("clasifica una caída de Gemini sin devolver secretos ni seguir redirecciones", async () => {
+  const mock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ error: { mensaje: "detalle privado" } }, { status: 503 }));
+  vi.stubGlobal("fetch", mock);
+  const llamada = new InterpretadorGemini({ ...base, modelo: "gemini-3.5-flash-lite" }).preparar(entrada);
+  await expect(llamada?.ejecutar()).rejects.toMatchObject({ codigo: "no-disponible", message: "no-disponible" });
+  const [url, opciones] = mock.mock.calls[0]!;
+  expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+  expect(opciones?.redirect).toBe("error");
+  expect(new Headers(opciones?.headers).get("x-goog-api-key")).toBe(base.clave);
+  expect(opciones?.body).not.toContain(base.clave);
 });

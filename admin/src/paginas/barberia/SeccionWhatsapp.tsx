@@ -8,6 +8,7 @@ import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { AltaMetaWhatsapp } from "./AltaMetaWhatsapp";
+import { SeccionIaWhatsapp } from "./SeccionIaWhatsapp";
 
 const etiquetas = {
   servicios: "Servicios y precios",
@@ -46,6 +47,7 @@ export function SeccionWhatsapp({ barberiaId, administrarConexion = false }: { b
           <FormularioConexion key={`${barberiaId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
       </Tarjeta>
       <FormularioChatbot key={`${barberiaId}:${JSON.stringify(datos.ajustes)}`} barberiaId={barberiaId} ajustes={datos.ajustes} />
+      <SeccionIaWhatsapp barberiaId={barberiaId} superadmin={administrarConexion} />
       {datos.simuladorDisponible && <SimuladorWhatsapp key={barberiaId} barberiaId={barberiaId} />}
     </section>
   );

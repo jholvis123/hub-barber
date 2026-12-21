@@ -10,14 +10,16 @@ export interface SeleccionConversacion {
   barberoId?: string;
   fecha?: string;
   horaSolicitada?: string;
+  franja?: "exacta" | "desde" | "hasta";
 }
 
 export interface EstadoConversacion extends SeleccionConversacion {
-  paso: "menu" | "servicio" | "barbero" | "fecha" | "hora" | "confirmar" | "confirmar-cita" | "cancelar" | "confirmar-cancelacion" | "lista";
-  intencion?: "horarios" | "reservar";
+  paso: "menu" | "servicio" | "barbero" | "fecha" | "hora" | "confirmar" | "confirmar-cita" | "cancelar" | "confirmar-cancelacion" | "lista" | "elegir-reprogramacion" | "confirmar-reprogramacion";
+  intencion?: "horarios" | "reservar" | "reprogramar";
   memoria?: SeleccionConversacion;
   inicio?: string;
   reservaId?: string;
+  inicioAnterior?: string;
   opciones?: OpcionConversacion[];
   pagina?: number;
 }

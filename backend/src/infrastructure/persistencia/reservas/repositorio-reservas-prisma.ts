@@ -49,16 +49,29 @@ export class RepositorioReservasPrisma implements RepositorioReservas {
   }
 
   async actualizar(reserva: Reserva): Promise<void> {
-    const { id, barberiaId, inicio, fin, estado, notas, confirmadaEn, canceladaEn } = reservaAFila(reserva);
+    const { id, barberiaId, estado, notas, confirmadaEn, canceladaEn } = reservaAFila(reserva);
     try {
       await this.db.reserva.update({
         where: { id, barberiaId },
-        data: { inicio, fin, estado, notas, confirmadaEn, canceladaEn },
+        data: { estado, notas, confirmadaEn, canceladaEn },
       });
     } catch (error) {
       if (error instanceof Error && error.message.includes(RESTRICCION_SIN_SOLAPE)) {
         throw new ErrorConflicto(MENSAJE_OCUPADO);
       }
+      throw error;
+    }
+  }
+
+  async guardarReprogramacion(reserva: Reserva, inicioAnterior: Date): Promise<void> {
+    const { id, barberiaId, inicio, fin, estado } = reservaAFila(reserva);
+    try {
+      const cambio = await this.db.reserva.updateMany({
+        where: { id, barberiaId, inicio: inicioAnterior, estado }, data: { inicio, fin },
+      });
+      if (!cambio.count) throw new ErrorConflicto("La cita cambió. Vuelve a consultar tus citas.");
+    } catch (error) {
+      if (error instanceof Error && error.message.includes(RESTRICCION_SIN_SOLAPE)) throw new ErrorConflicto(MENSAJE_OCUPADO);
       throw error;
     }
   }

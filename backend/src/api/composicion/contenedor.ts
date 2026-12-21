@@ -137,6 +137,8 @@ import { ConversacionesWhatsappPrisma } from "../../infrastructure/persistencia/
 import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/administrar-whatsapp.js";
 import { ConversarWhatsapp } from "../../application/bot-whatsapp/casos/conversar-whatsapp.js";
 import { registrarRutasWhatsappAdmin } from "../http/bot-whatsapp/whatsapp-admin.rutas.js";
+import { registrarIaAdmin } from "../http/bot-whatsapp/ia-admin.rutas.js";
+import { ReprogramarReservaCliente } from "../../application/reservas/casos/reprogramar-reserva-cliente.js";
 import { componerIaWhatsapp } from "./ia-whatsapp.js";
 import { componerAltaWhatsapp } from "./alta-whatsapp.js";
 import { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
@@ -284,9 +286,15 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     (barberiaId) => modoSimuladoLegado || (!!entorno.WHATSAPP_TOKEN && barberiaId === entorno.WHATSAPP_LEGACY_BARBERIA_ID));
   const registroMensajes = new RegistroMensajesPrisma(db);
   const enviador = new EnviadorMensajes(canal, registroMensajes);
+  const obtenerContacto = new ObtenerContactoReserva(consultasReserva);
+  const programadorAvisos = new ProgramadorAvisosCola(cola);
+  const reprogramarReserva = new ReprogramarReservaCliente({
+    reservas: repositorioReservas, contacto: obtenerContacto, catalogo: dependenciasCrear.catalogo,
+    verificador: dependenciasCrear.verificador, reloj,
+  });
   const reservasCliente = new ReservasClienteAdaptador({
     obtener: obtenerReserva,
-    obtenerContacto: new ObtenerContactoReserva(consultasReserva),
+    obtenerContacto,
     confirmar: confirmarReserva,
     cancelar: cancelarReserva,
   });
@@ -294,9 +302,20 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const dependenciasConversar = {
     conversaciones: new ConversacionesWhatsappPrisma(db), catalogo: obtenerBarberiaPublica, disponibilidad: consultarDisponibilidad,
     crear: crearReserva, reservas: reservasCliente, reloj, listar: consultasReserva.listarVigentesDelCliente.bind(consultasReserva),
-    interpretador: ia.interpretador,
+    interpretador: ia.byok,
   };
-  const conversar = new ConversarWhatsapp(dependenciasConversar);
+  const conversar = new ConversarWhatsapp({
+    ...dependenciasConversar,
+    reprogramar: async (datos) => {
+      await reprogramarReserva.ejecutar(datos);
+      const cuando = new Date(datos.inicio.getTime() - configMensajeria.horasRecordatorio * 3_600_000);
+      if (cuando > reloj.ahora()) {
+        await programadorAvisos.programarRecordatorio({
+          barberiaId: datos.barberiaId, reservaId: datos.reservaId, inicio: datos.inicio,
+        }, cuando).catch(() => logger.warn("No se pudo programar el recordatorio de una cita reprogramada"));
+      }
+    },
+  });
   const baseLocal = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(entorno.DATABASE_URL).hostname);
   const sinAvisos = {
     reservaCreada: async () => {}, reservaConfirmada: async () => {},
@@ -306,6 +325,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const confirmarSimulada = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, sinAvisos);
   const simulador = entorno.NODE_ENV === "development" && baseLocal ? new ConversarWhatsapp({
     ...dependenciasConversar,
+    interpretador: ia.interpretador,
     crear: new CrearReserva({ ...dependenciasCrear, notificador: sinAvisos }),
     reservas: {
       obtener: reservasCliente.obtener.bind(reservasCliente),
@@ -376,7 +396,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         reservas: reservasCliente,
         registro: registroMensajes,
         tarjetas: new GeneradorTarjetasAdaptador(generarTarjeta),
-        programador: new ProgramadorAvisosCola(cola),
+         programador: programadorAvisos,
         enviador,
         reloj,
         config: configMensajeria,
@@ -541,6 +561,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                 consultarIa: ia.consultar,
                 slugActivo: async (id) => (await db.barberia.findFirst({ where: { id, activa: true }, select: { slug: true } }))?.slug ?? null,
               });
+              registrarIaAdmin(barberia, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen);
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);
                registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
                registrarRutasAccesoBarbero(barberia, accesoBarbero);

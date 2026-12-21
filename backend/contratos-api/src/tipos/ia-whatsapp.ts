@@ -1,0 +1,39 @@
+export type ProveedorIaWhatsapp = "reglas" | "gemini" | "openai" | "deepseek";
+export type ModeloIaWhatsapp = "gemini-3.5-flash-lite" | "gpt-6-luna" | "deepseek-flash";
+
+export interface AjustesIaWhatsapp {
+  version: number;
+  activa: boolean;
+  proveedor: ProveedorIaWhatsapp;
+  modelo: ModeloIaWhatsapp | null;
+  nombre: string;
+  tono: "cercano" | "formal" | "casual";
+  saludo: string;
+  personalidad: string;
+  longitud: "breve" | "normal";
+  emojis: boolean;
+  solicitudesDia: number;
+  solicitudesMes: number;
+  tokensDia: number;
+  tokensMes: number;
+}
+
+export interface ConsumoIaWhatsapp {
+  solicitudes: number;
+  entrada: number;
+  salida: number;
+  reservados: number;
+  fallos: number;
+  ultimoError: string | null;
+}
+
+export interface IaWhatsappAdmin {
+  configuracion: AjustesIaWhatsapp & {
+    credencial: "sin-clave" | "verificada" | "sin-verificar";
+    disponible: boolean;
+    datosReales: boolean;
+    datosRealesDisponibles: boolean;
+    pausada: boolean;
+  };
+  consumo: { dia: ConsumoIaWhatsapp; mes: ConsumoIaWhatsapp };
+}

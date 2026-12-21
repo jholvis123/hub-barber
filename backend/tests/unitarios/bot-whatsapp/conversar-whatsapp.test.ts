@@ -28,6 +28,7 @@ function preparar(interpretador?: InterpretadorConversacion) {
   const crear = vi.fn().mockResolvedValue(reserva);
   const confirmar = vi.fn().mockResolvedValue(undefined);
   const cancelar = vi.fn().mockResolvedValue(undefined);
+  const reprogramar = vi.fn().mockResolvedValue(undefined);
   const obtener = vi.fn().mockResolvedValue({ id: reserva.id, telefono });
   const listar = vi.fn().mockResolvedValue([{ id: reserva.id, inicio: new Date(inicio), servicio: reserva.servicio, barbero: reserva.barbero }]);
   const disponibilidad = vi.fn().mockResolvedValue({
@@ -45,7 +46,7 @@ function preparar(interpretador?: InterpretadorConversacion) {
     },
     catalogo: { ejecutar: async (slug) => ({ ...barberia, id: slug === "otra" ? "b2" : "b1" }) },
     disponibilidad: { ejecutar: disponibilidad }, crear: { ejecutar: crear },
-    reservas: { obtener, confirmar, cancelar }, listar, reloj: { ahora: () => new Date("2027-01-01T02:00:00Z") }, interpretador,
+    reservas: { obtener, confirmar, cancelar }, listar, reloj: { ahora: () => new Date("2027-01-01T02:00:00Z") }, interpretador, reprogramar,
   });
   const enviar = (texto: string, barberiaId = "b1", interlocutor = telefono) => bot.ejecutar({
     texto, barberiaId, slug: barberiaId === "b2" ? "otra" : "demo",
@@ -54,7 +55,7 @@ function preparar(interpretador?: InterpretadorConversacion) {
   async function elegirCita() {
     for (const comando of ["reservar", "1", "1", fecha, "1"]) await enviar(comando);
   }
-  return { enviar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes };
+  return { enviar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes, reprogramar };
 }
 
 describe("conversación de WhatsApp", () => {
@@ -161,5 +162,40 @@ describe("conversación de WhatsApp", () => {
     await c.enviar("Sí, cancélala");
     expect(c.cancelar).toHaveBeenCalledExactlyOnceWith("b1", "r1");
     expect(interpretar).toHaveBeenCalledTimes(1);
+  });
+
+  it("usa IA desde el saludo, consulta horarios reales por franja y confirma solo con el texto del cliente", async () => {
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>();
+    const lectura = { servicio: null, barbero: null, fecha: null, hora: null };
+    interpretar
+      .mockResolvedValueOnce({ motor: "gemini", saludo: "Soy el asistente del salón.",
+        lectura: { ...lectura, intencion: "hola", introduccion: "¡Buenas!" } })
+      .mockResolvedValueOnce({ motor: "gemini", lectura: { ...lectura, intencion: "servicios", servicio: 1, introduccion: "Vale 900 Bs" } })
+      .mockResolvedValueOnce({ motor: "gemini", lectura: { ...lectura, intencion: "reservar", servicio: 1, barbero: 1, fecha, hora: "09:30", franja: "desde" } })
+      .mockResolvedValue({ motor: "gemini", lectura: { ...lectura, intencion: "continuar", hora: "10:00" } });
+    const c = preparar({ interpretar, prioritario: true });
+    expect((await c.enviar("Hola")).texto).toContain("¡Buenas! Soy el asistente");
+    const precios = (await c.enviar("servicios")).texto;
+    expect(precios).toContain("Bs 40");
+    expect(precios).not.toContain("900");
+    expect((await c.enviar("pal domingo despue de nueve y media, mismo corte con el barbr")).texto).toContain("10:00");
+    expect((await c.enviar("a las diez está bien")).estado.paso).toBe("confirmar");
+    expect((await c.enviar("¿Confirmar?")).estado.paso).toBe("confirmar");
+    expect(c.crear).not.toHaveBeenCalled();
+    await c.enviar("Sí, confirmo");
+    expect(c.crear).toHaveBeenCalledOnce();
+  });
+
+  it("propone mover una cita propia y exige confirmar el nuevo horario", async () => {
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockResolvedValue({
+      motor: "gemini", lectura: { intencion: "reprogramar", servicio: null, barbero: null, fecha, hora: "10:00" },
+    });
+    const c = preparar({ interpretar, prioritario: true });
+    const inicioAnterior = new Date("2027-01-02T14:00:00Z");
+    c.obtener.mockResolvedValue({ id: "r1", telefono, servicioId: "s1", barberoId: "m1", inicio: inicioAnterior });
+    expect((await c.enviar("podis mover mi corte pal domingo a las diez")).estado.paso).toBe("confirmar-reprogramacion");
+    expect(c.reprogramar).not.toHaveBeenCalled();
+    await c.enviar("sí");
+    expect(c.reprogramar).toHaveBeenCalledExactlyOnceWith({ barberiaId: "b1", reservaId: "r1", telefono, inicioAnterior, inicio: new Date(inicio) });
   });
 });

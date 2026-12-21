@@ -1,7 +1,7 @@
 export const MOTORES_CONVERSACION = ["reglas", "deepseek", "openai"] as const;
 export type MotorConversacion = typeof MOTORES_CONVERSACION[number];
-export type ProveedorConversacion = Exclude<MotorConversacion, "reglas">;
-export const INTENCIONES_CONVERSACION = ["servicios", "barberos", "horarios", "reservar", "cancelar", "web", "equipo", "continuar", "desconocida"] as const;
+export type ProveedorConversacion = Exclude<MotorConversacion, "reglas"> | "gemini";
+export const INTENCIONES_CONVERSACION = ["hola", "servicios", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "desconocida"] as const;
 
 export interface LecturaConversacion {
   intencion: typeof INTENCIONES_CONVERSACION[number];
@@ -10,6 +10,8 @@ export interface LecturaConversacion {
   barbero: number | null;
   fecha: string | null;
   hora: string | null;
+  franja?: "exacta" | "desde" | "hasta" | null;
+  introduccion?: string | null;
 }
 
 export interface EntradaInterpretacion {
@@ -18,9 +20,10 @@ export interface EntradaInterpretacion {
   zonaHoraria: string;
   servicios: string[];
   barberos: string[];
+  estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean };
   contexto: {
     paso: string;
-    intencion: "horarios" | "reservar" | null;
+    intencion: "horarios" | "reservar" | "reprogramar" | null;
     servicio: number | null;
     barbero: number | null;
     fecha: string | null;
@@ -30,13 +33,25 @@ export interface EntradaInterpretacion {
 
 export interface ResultadoInterpretacion {
   lectura: LecturaConversacion | null;
-  motor: MotorConversacion;
+  motor: MotorConversacion | "gemini";
+  saludo?: string;
+  nombreAsistente?: string;
+  emojis?: boolean;
+  breve?: boolean;
   fallback?: "sin-credencial" | "limite" | "sin-interpretacion" | "error-proveedor";
 }
 
 /** Propone una intención y datos candidatos; no ejecuta operaciones. */
 export interface InterpretadorConversacion {
+  prioritario?: boolean;
   interpretar(entrada: EntradaInterpretacion, ambito: { barberiaId: string; motor?: MotorConversacion }): Promise<ResultadoInterpretacion>;
+}
+
+export class ErrorProveedorIa extends Error {
+  constructor(readonly codigo: "credencial" | "429" | "timeout" | "no-disponible" | "respuesta-invalida",
+    readonly esperaMs?: number) {
+    super(codigo);
+  }
 }
 
 export interface TokensInterpretacion {

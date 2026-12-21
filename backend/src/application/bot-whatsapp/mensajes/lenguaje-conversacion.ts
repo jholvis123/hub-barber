@@ -3,7 +3,7 @@ import { diaSemana, fechaLocal, sumarDias } from "../../../domain/compartido/zon
 import type { EstadoConversacion } from "../puertos/conversaciones-whatsapp.js";
 import type { EntradaInterpretacion } from "../puertos/interpretador-conversacion.js";
 
-const COMANDOS = new Set(["hola", "menu", "web", "equipo", "servicios", "barberos", "horarios", "reservar", "cancelar", "mas", "anterior", "confirmar", "confirmar cita"]);
+const COMANDOS = new Set(["hola", "menu", "web", "equipo", "servicios", "barberos", "horarios", "reservar", "cancelar", "reprogramar", "mas", "anterior", "confirmar", "confirmar cita"]);
 const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const ORDINALES = ["primer[oa]?", "segund[oa]", "tercer[oa]?", "cuart[oa]", "quint[oa]", "sext[oa]", "septim[oa]", "octav[oa]"];
 
@@ -18,6 +18,7 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   if (/^(no|no,? gracias)$/.test(comando) && estado.paso.startsWith("confirmar")) return "menu";
   if (/^(buenas|buenos dias|buenas tardes|buenas noches)$/.test(comando)) return "hola";
   if (/^(que servicios (tienen|ofrecen)|precios)$/.test(comando)) return "servicios";
+  if (/^(mis citas|mis reservas|ver mis citas)$/.test(comando)) return "mis_citas";
   if (estado.opciones?.length) {
     const ordinal = ORDINALES.findIndex((patron) => new RegExp(`^(?:(?:el|la) )?${patron}(?: opcion| horario)?$`).test(comando));
     if (ordinal >= 0) return String(ordinal + 1);
@@ -26,6 +27,7 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
     if (estado.paso === "confirmar" && !comando.includes("cancela")) return "confirmar";
     if (estado.paso === "confirmar-cancelacion" && !comando.includes("reserva")) return "confirmar";
     if (estado.paso === "confirmar-cita" && !comando.includes("cancela")) return "confirmar cita";
+    if (estado.paso === "confirmar-reprogramacion" && !/cancela|reserva/.test(comando)) return "confirmar";
   }
   if (estado.paso === "fecha") {
     if (/^\d{4}-\d\d-\d\d$/.test(comando)) return comando;
@@ -38,10 +40,11 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   return null;
 }
 
-function minimizarTexto(texto: string): string {
+export function minimizarTexto(texto: string): string {
   return texto.replace(/https?:\/\/\S+/gi, "[enlace]")
     .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "[correo]")
-    .replace(/(?<!\w)(?:\+?\d[\s().-]*){9,}(?!\d)/g, "[número] ")
+    .replace(/(?<!\w)(?:\+?\d[\s().-]*){8,}(?!\d)/g, "[número] ")
+    .replace(/\b(?:ci|c\.i\.|carnet|cédula|documento)\s*(?:n[.º°]?\s*)?[:#]?\s*\d[\d.-]*/gi, "[documento]")
     .replace(/[a-z0-9_+/=-]{24,}/gi, "[dato privado]")
     .slice(0, 500);
 }

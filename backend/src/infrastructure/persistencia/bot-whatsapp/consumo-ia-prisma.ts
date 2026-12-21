@@ -7,13 +7,21 @@ export class ConsumoIaPrisma implements ConsumoIa {
 
   reservar({ barberiaId, dia, proveedor, reservaTokens }: TurnoIa, limites: LimitesIa) {
     return this.db.$transaction(async (tx) => {
-      const llave = `consumo-ia:${barberiaId}:${dia.toISOString()}`;
+      const llave = `consumo-ia:${barberiaId}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${llave}, 0))`;
       const { _sum } = await tx.consumoIaWhatsapp.aggregate({
         where: { barberiaId, dia }, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true },
       });
       const tokens = (_sum.entrada ?? 0) + (_sum.salida ?? 0) + (_sum.reservados ?? 0);
       if ((_sum.solicitudes ?? 0) >= limites.solicitudes || tokens + reservaTokens > limites.tokens) return false;
+      if (limites.mes) {
+        const inicio = new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), 1));
+        const { _sum: mes } = await tx.consumoIaWhatsapp.aggregate({
+          where: { barberiaId, dia: { gte: inicio, lte: dia } }, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true },
+        });
+        const tokensMes = (mes.entrada ?? 0) + (mes.salida ?? 0) + (mes.reservados ?? 0);
+        if ((mes.solicitudes ?? 0) >= limites.mes.solicitudes || tokensMes + reservaTokens > limites.mes.tokens) return false;
+      }
       await tx.consumoIaWhatsapp.upsert({
         where: { barberiaId_dia_proveedor: { barberiaId, dia, proveedor } },
         create: { barberiaId, dia, proveedor, solicitudes: 1, reservados: reservaTokens },
@@ -23,17 +31,32 @@ export class ConsumoIaPrisma implements ConsumoIa {
     });
   }
 
-  async cerrar({ barberiaId, dia, proveedor, reservaTokens }: TurnoIa, r: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number }) {
+  async cerrar({ barberiaId, dia, proveedor, reservaTokens }: TurnoIa, r: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number; error?: string }) {
     await this.db.consumoIaWhatsapp.update({
       where: { barberiaId_dia_proveedor: { barberiaId, dia, proveedor } },
       data: {
         fallos: { increment: r.fallo ? 1 : 0 },
+        ultimoError: r.error,
+        ultimoErrorEn: r.error ? new Date() : undefined,
         ...(r.tokens ? {
           entrada: { increment: r.tokens.entrada }, salida: { increment: r.tokens.salida },
           reservados: { decrement: reservaTokens }, costoMicrousd: { increment: BigInt(r.costoMicrousd) },
         } : {}),
       },
     });
+  }
+
+  async resumen(barberiaId: string, desde: Date, hasta: Date) {
+    const where = { barberiaId, dia: { gte: desde, lte: hasta } };
+    const [{ _sum }, ultimo] = await Promise.all([
+      this.db.consumoIaWhatsapp.aggregate({ where, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true, fallos: true } }),
+      this.db.consumoIaWhatsapp.findFirst({ where: { ...where, ultimoErrorEn: { not: null } },
+        select: { ultimoError: true }, orderBy: { ultimoErrorEn: "desc" } }),
+    ]);
+    return {
+      solicitudes: _sum.solicitudes ?? 0, entrada: _sum.entrada ?? 0, salida: _sum.salida ?? 0,
+      reservados: _sum.reservados ?? 0, fallos: _sum.fallos ?? 0, ultimoError: ultimo?.ultimoError ?? null,
+    };
   }
 
   async consultar(barberiaId: string, dia: Date): Promise<ConsumoDiaIa[]> {

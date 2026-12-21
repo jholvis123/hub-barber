@@ -28,12 +28,12 @@ Railway **→ servicio de la API → Variables**:
 | `WHATSAPP_TOKEN_VERIFICACION` | Valor aleatorio elegido por el responsable; introducir el mismo en Meta al guardar el callback. |
 | `WHATSAPP_CONN_<PHONE_NUMBER_ID>` | Token de acceso de Meta con permiso `whatsapp_business_messaging` y acceso al activo. Para `1505885722610919`, el nombre exacto es `WHATSAPP_CONN_1505885722610919`. La variante con UUID sigue disponible si la corta falta o está vacía. |
 | `PERMITIR_WHATSAPP_SIMULADO`, `WHATSAPP_SIGNUP_HABILITADO` | `false`. El alta manual no utiliza las credenciales de Embedded Signup. |
-| `WHATSAPP_IA_PROVEEDOR` | `reglas` al probar primero WhatsApp. |
+| IA del chatbot | La primera prueba puede usar reglas sin aprovisionar ninguna clave. Para BYOK, consulta [la guía de IA](WHATSAPP-IA.md). |
 | `RECORDATORIO_HORAS_ANTES` | `2` por defecto; el recordatorio se omite si ya pasó el momento de programarlo. |
 
 No uses `WHATSAPP_TOKEN`, `WHATSAPP_LEGACY_BARBERIA_ID`, `WHATSAPP_PHONE_NUMBER_ID` ni `WHATSAPP_NUMERO` para una nueva conexión dedicada. Los dos últimos son variables de siembra local. Si hay una conexión heredada operativa, no retires su configuración durante la prueba. En Pages solo se necesita el `BACKEND_URL` existente para el proxy; no coloques allí secretos de WhatsApp ni de IA.
 
-`WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_VERIFICACION`, `WHATSAPP_IA_PROVEEDOR` y `WHATSAPP_SIGNUP_HABILITADO` se aplican a todo el servicio. Si ya hay otras barberías conectadas, conserva los valores compartidos y valida su compatibilidad antes de cambiarlos. Los comandos reconocidos siguen usando reglas aunque el proveedor de IA esté activo; puedes probar el recorrido determinista sin cambiar el motor global. Tampoco cambies el App Secret para añadir un número cuya cuenta pueda suscribirse a la app existente.
+`WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_VERIFICACION` y `WHATSAPP_SIGNUP_HABILITADO` se aplican a todo el servicio. Si ya hay otras barberías conectadas, conserva los valores compartidos y valida su compatibilidad antes de cambiarlos. Sin BYOK activo y aprobado, el bot usa reglas. Tampoco cambies el App Secret para añadir un número cuya cuenta pueda suscribirse a la app existente.
 
 ### Vincular y verificar
 
@@ -48,7 +48,7 @@ No uses `WHATSAPP_TOKEN`, `WHATSAPP_LEGACY_BARBERIA_ID`, `WHATSAPP_PHONE_NUMBER_
 2. Desde el teléfono de prueba escribe `hola`, `barberos` y `horarios`. Al consultar disponibilidad selecciona servicio, barbero y fecha. Luego escribe `reservar` y selecciona servicio, barbero, fecha y turno libre. Verifica que el resumen en el chat corresponde a esa barbería y a su zona horaria.
 3. Responde `confirmar`: en el panel debe aparecer **una sola** cita `PENDIENTE`. Responde `confirmar cita`: la misma cita debe quedar `CONFIRMADA`. `web` permite comprobar aparte que la invitación firmada abre la web pública correcta. Para limpiar, cancela la cita de prueba mediante el bot o el panel y verifica el estado final.
 4. Prueba los avisos en una segunda pasada, habilitando **Avisos al cliente**, **Avisos al barbero** y **Avisos al propietario** solo para contactos de prueba. Cliente: solicitud de confirmación, recordatorio antes del turno y aviso si la barbería cancela; el cliente que nunca escribió no recibe estos avisos. Equipo: nueva cita, confirmada o cancelada. Cada destinatario tiene su propia ventana de 24 h por número de negocio. Fuera de ella se requiere una plantilla aprobada y el consentimiento aplicable. En conexiones dedicadas el nombre e idioma de las plantillas se configuran en el panel de la barbería; las `WHATSAPP_PLANTILLA_*` globales son para el flujo heredado. BarberHub no consulta actualmente el estado de aprobación de plantillas.
-5. Para probar IA, configura **un proveedor a la vez** en Railway, verifica que la clave tenga acceso al modelo y prueba una frase informal. `deepseek`: `DEEPSEEK_API_KEY` y `WHATSAPP_IA_DEEPSEEK_MODELO=deepseek-flash`. `openai`: `OPENAI_API_KEY` y `WHATSAPP_IA_OPENAI_MODELO=gpt-6-luna`. Los límites y tarifas exactos están en [`.env.example`](.env.example). La selección del bot real es global para el despliegue; los cupos diarios se contabilizan por barbería y el simulador comparativo solo existe localmente. Volver a `reglas` desactiva las llamadas de IA.
+5. Para probar IA, guarda la clave **en el panel de esa barbería** y ejecuta la prueba de conexión ficticia. Antes de habilitar el chat con clientes, sigue el procedimiento de aprobación de [IA por barbería](WHATSAPP-IA.md). La selección del bot real y los límites diarios y mensuales son independientes por barbería.
 
 ### Qué queda pendiente
 

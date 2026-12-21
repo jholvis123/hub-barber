@@ -43,6 +43,8 @@ const esquemaEntorno = z
     WHATSAPP_IDIOMA_PLANTILLAS: z.string().default("es"),
     RECORDATORIO_HORAS_ANTES: z.coerce.number().min(0).max(48).default(2),
     WHATSAPP_IA_PROVEEDOR: z.enum(["reglas", "deepseek", "openai"]).default("reglas"),
+    WHATSAPP_IA_CLAVE_MAESTRA: z.string().trim().regex(/^(?:[a-f0-9]{64})?$/i).default(""),
+    WHATSAPP_IA_DATOS_REALES: z.stringbool().default(false),
     WHATSAPP_IA_DEEPSEEK_MODELO: z.string().trim().min(1).default("deepseek-flash"),
     WHATSAPP_IA_OPENAI_MODELO: z.string().trim().min(1).default("gpt-6-luna"),
     DEEPSEEK_API_KEY: z.string().trim().default(""),

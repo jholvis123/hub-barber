@@ -1,7 +1,11 @@
 import { diaConsumoIa, InterpretarConLimites } from "../../application/bot-whatsapp/casos/interpretar-con-limites.js";
 import type { Reloj } from "../../application/compartido/puertos/reloj.js";
 import type { Entorno } from "../../infrastructure/configuracion/entorno.js";
-import { InterpretadorDeepSeek, InterpretadorOpenAI } from "../../infrastructure/mensajeria/ia/interpretadores-http.js";
+import { InterpretadorDeepSeek, InterpretadorGemini, InterpretadorOpenAI } from "../../infrastructure/mensajeria/ia/interpretadores-http.js";
+import { IaPorBarberia } from "../../application/bot-whatsapp/casos/ia-por-barberia.js";
+import { MODELOS_IA } from "../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { ConfiguracionIaPrisma } from "../../infrastructure/persistencia/bot-whatsapp/configuracion-ia-prisma.js";
+import { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
 import { ConsumoIaPrisma } from "../../infrastructure/persistencia/bot-whatsapp/consumo-ia-prisma.js";
 import type { BaseDatos } from "../../infrastructure/persistencia/prisma.js";
 
@@ -9,6 +13,11 @@ export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
   const consumo = new ConsumoIaPrisma(db);
   const limites = { solicitudes: e.WHATSAPP_IA_SOLICITUDES_DIA, tokens: e.WHATSAPP_IA_TOKENS_DIA };
   const config = { timeoutMs: e.WHATSAPP_IA_TIMEOUT_MS, maxEntrada: e.WHATSAPP_IA_MAX_ENTRADA, maxSalida: e.WHATSAPP_IA_MAX_SALIDA };
+  const adaptadores = { deepseek: InterpretadorDeepSeek, openai: InterpretadorOpenAI, gemini: InterpretadorGemini };
+  const byok = new IaPorBarberia(new ConfiguracionIaPrisma(db), consumo, reloj,
+    e.WHATSAPP_IA_CLAVE_MAESTRA ? new CifradoTokenWhatsapp(Buffer.from(e.WHATSAPP_IA_CLAVE_MAESTRA, "hex")) : null,
+    (proveedor, clave) => new adaptadores[proveedor]({ ...config, clave, modelo: MODELOS_IA[proveedor] }),
+    e.WHATSAPP_IA_DATOS_REALES);
   const deepseek = e.DEEPSEEK_API_KEY ? {
     adaptador: new InterpretadorDeepSeek({ ...config, clave: e.DEEPSEEK_API_KEY, modelo: e.WHATSAPP_IA_DEEPSEEK_MODELO }),
     tarifaEntrada: e.WHATSAPP_IA_DEEPSEEK_USD_ENTRADA_M, tarifaSalida: e.WHATSAPP_IA_DEEPSEEK_USD_SALIDA_M,
@@ -18,6 +27,13 @@ export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
     tarifaEntrada: e.WHATSAPP_IA_OPENAI_USD_ENTRADA_M, tarifaSalida: e.WHATSAPP_IA_OPENAI_USD_SALIDA_M,
   } : undefined;
   return {
+    byok,
+    async resumen(barberiaId: string) {
+      const hoy = diaConsumoIa(reloj.ahora());
+      const inicioMes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
+      const [dia, mes] = await Promise.all([consumo.resumen(barberiaId, hoy, hoy), consumo.resumen(barberiaId, inicioMes, hoy)]);
+      return { dia, mes };
+    },
     interpretador: new InterpretarConLimites(e.WHATSAPP_IA_PROVEEDOR, { deepseek, openai }, consumo, limites, reloj),
     async consultar(barberiaId: string) {
       const dia = diaConsumoIa(reloj.ahora());
