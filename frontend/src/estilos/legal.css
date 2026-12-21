@@ -1,0 +1,109 @@
+@import "@fontsource/anton/latin-400.css";
+@import "@fontsource-variable/inter/index.css";
+
+:root {
+  color-scheme: dark;
+  background: #0e0f13;
+  color: #f7f3ee;
+  font: 1rem/1.65 "Inter Variable", sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: #ffc39b;
+  text-underline-offset: 0.22em;
+}
+
+a:hover {
+  color: #fff;
+}
+
+a:focus-visible {
+  outline: 2px solid #ffc39b;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.cabecera-legal {
+  border-bottom: 1px solid #353238;
+}
+
+.marco-legal {
+  width: min(100% - 2rem, 68rem);
+  margin-inline: auto;
+}
+
+.barra-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 1.5rem;
+  padding-block: 0.45rem;
+}
+
+.marca-legal {
+  font: 1.4rem "Anton", sans-serif;
+  letter-spacing: 0.02em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.barra-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.barra-legal ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.barra-legal [aria-current="page"] {
+  color: #fff;
+  font-weight: 700;
+  text-decoration-thickness: 2px;
+}
+
+.documento-legal {
+  max-width: 69ch;
+  padding-block: clamp(2rem, 7vw, 5rem);
+  overflow-wrap: anywhere;
+}
+
+.documento-legal h1 {
+  margin: 0 0 1rem;
+  font: clamp(2.15rem, 5vw, 3.75rem)/1.12 "Anton", sans-serif;
+}
+
+.documento-legal h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+.documento-legal p {
+  margin: 0 0 0.8rem;
+}
+
+.documento-legal li + li {
+  margin-top: 0.55rem;
+}
+
+.aviso-legal {
+  margin-block: 1.5rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #725340;
+  border-radius: 0.75rem;
+  background: #211b1a;
+  color: #f3d9c7;
+}
