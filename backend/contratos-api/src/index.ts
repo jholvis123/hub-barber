@@ -4,3 +4,4 @@ export type * from "./tipos/api.js";
 export type * from "./tipos/admin.js";
 export type * from "./tipos/pagos.js";
 export type * from "./tipos/whatsapp.js";
+export * from "./tipos/privacidad.js";

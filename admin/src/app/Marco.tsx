@@ -10,6 +10,7 @@ const enlaces: EnlacePanel[] = [
   { a: "/", texto: "Barberías", icono: "locales", fin: true },
   { a: "/usuarios", texto: "Usuarios", icono: "usuarios" },
   { a: "/actividad", texto: "Actividad", icono: "actividad" },
+  { a: "/privacidad", texto: "Privacidad y solicitudes", icono: "privacidad" },
   { a: "/cuenta", texto: "Mi cuenta", icono: "cuenta" },
 ];
 

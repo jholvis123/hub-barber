@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Solicitudes de privacidad · BarberHub</title>
+    <link rel="stylesheet" href="/src/estilos/legal.css">
+    <script type="module" src="/src/paginas/legal/solicitudes.ts"></script>
+  </head>
+  <body>
+    <header class="cabecera-legal">
+      <div class="marco-legal barra-legal">
+        <a class="marca-legal" href="/">BarberHub</a>
+        <nav aria-label="Información legal">
+          <ul>
+            <li><a href="/privacidad">Privacidad</a></li>
+            <li><a href="/terminos">Términos</a></li>
+            <li><a href="/eliminacion-de-datos">Eliminación de datos</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main class="marco-legal documento-legal">
+      <h1>Solicitudes de privacidad</h1>
+      <p>Solicita acceso, corrección o eliminación de datos. Guarda el código que recibas: es la llave para volver a este buzón. El equipo puede pedirte que acredites tu identidad por un canal registrado previamente.</p>
+      <p><a href="#seguimiento">Ya tengo un código de seguimiento</a></p>
+      <h2 id="nueva-solicitud">Nueva solicitud</h2>
+      <form id="alta" class="formulario-legal" method="post" action="/api/privacidad/solicitudes" aria-labelledby="nueva-solicitud">
+        <fieldset>
+          <legend>Tipo de solicitud (obligatorio)</legend>
+          <label class="opcion-legal"><input type="radio" name="tipo" value="acceso" required> Acceder a mis datos</label>
+          <label class="opcion-legal"><input type="radio" name="tipo" value="correccion" required> Corregir mis datos</label>
+          <label class="opcion-legal"><input type="radio" name="tipo" value="eliminacion" required> Eliminar mis datos</label>
+        </fieldset>
+        <label for="contacto">Correo o teléfono asociado a tus datos (obligatorio)</label>
+        <input id="contacto" name="contacto" required maxlength="180" autocapitalize="none" spellcheck="false" aria-describedby="ayuda-contacto">
+        <small id="ayuda-contacto">Si usas un teléfono, incluye el prefijo internacional y escribe el número sin espacios.</small>
+        <label for="barberia">Barbería (opcional)</label>
+        <input id="barberia" name="slug" list="opciones-barberia" maxlength="60" autocapitalize="none" spellcheck="false" aria-describedby="ayuda-barberia">
+        <datalist id="opciones-barberia"></datalist>
+        <small id="ayuda-barberia">Escribe el identificador que aparece al final del enlace de reservas o elige una sugerencia. Déjalo vacío si no aplica.</small>
+        <label for="descripcion">Describe tu solicitud (obligatorio)</label>
+        <textarea id="descripcion" name="descripcion" rows="4" minlength="12" maxlength="1500" required aria-describedby="ayuda-descripcion"></textarea>
+        <small id="ayuda-descripcion">No incluyas contraseñas, documentos de identidad, enlaces privados ni datos de pago.</small>
+        <div class="trampa-legal" aria-hidden="true"><label for="sitio">Sitio web</label><input id="sitio" name="sitio" tabindex="-1" autocomplete="off"></div>
+        <button type="submit">Registrar solicitud</button>
+      </form>
+      <p id="resultado-alta" role="status" tabindex="-1"></p>
+
+      <h2 id="seguimiento">Consultar o responder</h2>
+      <form id="buzon" class="formulario-legal" method="post" action="/api/privacidad/seguimiento" aria-labelledby="seguimiento">
+        <label for="codigo">Código de seguimiento (obligatorio)</label>
+        <input id="codigo" name="codigo" required minlength="43" maxlength="43" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label for="mensaje">Mensaje al equipo (opcional)</label>
+        <textarea id="mensaje" name="mensaje" rows="3" maxlength="1000"></textarea>
+        <button type="submit">Consultar buzón</button>
+      </form>
+      <p id="resultado-buzon" role="status" tabindex="-1"></p>
+      <ul id="respuestas" aria-label="Respuestas del equipo"></ul>
+    </main>
+  </body>
+</html>

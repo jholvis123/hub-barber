@@ -63,6 +63,7 @@ model Barberia {
   liquidaciones   Liquidacion[]
   devoluciones    Devolucion[]
   conexionWhatsapp ConexionWhatsapp?
+  solicitudesPrivacidad SolicitudPrivacidad[]
   conversacionesWhatsapp ConversacionWhatsapp[]
   consumoIaWhatsapp ConsumoIaWhatsapp[]
   movimientosSello MovimientoSello[]
@@ -605,6 +606,74 @@ model RegistroAuditoria {
   @@index([barberiaId, creadoEn])
   @@index([administradorId, creadoEn])
   @@map("auditoria")
+}
+
+model SolicitudPrivacidad {
+  id           String    @id @default(uuid()) @db.Uuid
+  codigoHash   String    @unique @map("codigo_hash")
+  barberiaId   String?   @map("barberia_id") @db.Uuid
+  barberiaNombre String? @map("barberia_nombre")
+  tipo         TipoSolicitudPrivacidad
+  estado       EstadoSolicitudPrivacidad @default(pendiente)
+  contacto     String
+  descripcion  String
+  metodo       MetodoSolicitudPrivacidad?
+  nota         String?
+  revision     Json?
+  version      Int       @default(0)
+  creadoEn     DateTime  @default(now()) @map("creado_en")
+  mensajes     MensajePrivacidad[]
+  barberia     Barberia? @relation(fields: [barberiaId], references: [id], onDelete: Restrict)
+
+  @@index([creadoEn, id])
+  @@index([barberiaId])
+  @@map("solicitudes_privacidad")
+}
+
+enum TipoSolicitudPrivacidad {
+  acceso
+  correccion
+  eliminacion
+}
+
+enum EstadoSolicitudPrivacidad {
+  pendiente
+  en_revision
+  verificada
+  resuelta
+  rechazada
+}
+
+enum MetodoSolicitudPrivacidad {
+  canal_preexistente
+  presencial
+}
+
+enum AutorMensajePrivacidad {
+  solicitante
+  equipo
+  interno
+}
+
+model MensajePrivacidad {
+  id          String @id @default(uuid()) @db.Uuid
+  solicitudId String @map("solicitud_id") @db.Uuid
+  autor       AutorMensajePrivacidad
+  texto       String
+  creadoEn    DateTime @default(now()) @map("creado_en")
+  solicitud   SolicitudPrivacidad @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+
+  @@index([solicitudId, creadoEn])
+  @@map("mensajes_privacidad")
+}
+
+model LimitePrivacidad {
+  clave      String @id
+  ventana    DateTime
+  cantidad   Int
+
+  @@index([ventana])
+  @@map("limites_privacidad")
 }
 
 // ─── Fidelidad ───────────────────────────────────────────────────────

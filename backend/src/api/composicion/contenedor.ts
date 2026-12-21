@@ -143,6 +143,11 @@ import { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-what
 import { firmaWebhookValida } from "../../infrastructure/mensajeria/whatsapp/firma-webhook.js";
 import { WebhookControlador } from "../http/bot-whatsapp/webhook.controlador.js";
 import { registrarRutasWhatsapp } from "../http/bot-whatsapp/whatsapp.rutas.js";
+import { PortalPrivacidad } from "../../application/privacidad/casos/portal-privacidad.js";
+import { AdministrarPrivacidad } from "../../application/privacidad/casos/administrar-privacidad.js";
+import { CodigosPrivacidadNode } from "../../infrastructure/seguridad/codigos-privacidad.js";
+import { SolicitudesPrivacidadPrisma } from "../../infrastructure/persistencia/privacidad/solicitudes-privacidad-prisma.js";
+import { registrarPrivacidadAdmin, registrarPrivacidadPublica } from "../http/privacidad/privacidad.rutas.js";
 import { registrarTrabajadoresMensajeria } from "../workers/trabajadores-mensajeria.js";
 import { AdministrarAccesoBarbero } from "../../application/sesiones/casos/administrar-acceso-barbero.js";
 import { ConsultarAgendaBarbero } from "../../application/reservas/casos/consultar-agenda-barbero.js";
@@ -471,6 +476,9 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   );
   const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj, tarjetaSellos));
   const sellosAdminControlador = new SellosAdminControlador(tarjetaSellos);
+  const solicitudesPrivacidad = new SolicitudesPrivacidadPrisma(db);
+  const portalPrivacidad = new PortalPrivacidad(solicitudesPrivacidad, new CodigosPrivacidadNode(entorno.SECRETO_ENLACES), reloj);
+  const administrarPrivacidad = new AdministrarPrivacidad(solicitudesPrivacidad, reloj);
 
   // Solo se publica la carpeta si la URL es local; con un CDN/S3 la sirve el proveedor.
   if (entorno.URL_ARCHIVOS.startsWith("/")) await registrarArchivosPublicos(servidor, CARPETA_ARCHIVOS_PUBLICOS, entorno.URL_ARCHIVOS);
@@ -480,6 +488,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       registrarRutasBarberia(api, barberiaControlador);
       registrarRutasDisponibilidad(api, disponibilidadControlador);
       registrarRutasReserva(api, reservaControlador);
+      await api.register(async (privacidad) => registrarPrivacidadPublica(privacidad, portalPrivacidad, entorno.URL_FRONTEND));
       if (entorno.NODE_ENV !== "production") registrarRutasTarjeta(api, new TarjetaControlador(generarTarjeta));
       // Plugin aparte: su lector de JSON (que guarda los bytes para la firma) no afecta a las demás rutas.
       await api.register(async (webhook) => registrarRutasWhatsapp(webhook, webhookControlador));
@@ -503,6 +512,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               superadmin.addHook("onRequest", requerirRol(["SUPERADMIN"]));
               registrarRutasBarberiaAdmin(superadmin, barberiaAdminControlador);
               registrarRutasAuditoria(superadmin, auditoriaControlador);
+              await superadmin.register(async (privacidad) => registrarPrivacidadAdmin(privacidad, administrarPrivacidad, entorno.URL_PANEL_ADMIN));
               registrarRutasDuenoAdmin(superadmin, duenoAdminControlador);
               registrarRutasUsuarioAdmin(superadmin, usuarioAdminControlador);
               registrarRutaGuardarReglas(superadmin, reglasAdminControlador);

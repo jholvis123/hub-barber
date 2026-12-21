@@ -29,6 +29,7 @@ function pantalla(importar: () => Promise<ComponentType>) {
 const ajustes = pantalla(() => import("../paginas/dueno/PaginaAjustes").then((m) => m.PaginaAjustes));
 const hoy = pantalla(() => import("../paginas/dueno/PaginaHoy").then((m) => m.PaginaHoy));
 const actividadGlobal = pantalla(() => import("../paginas/actividad/PaginaActividad").then((m) => m.PaginaActividad));
+const privacidad = pantalla(() => import("../paginas/privacidad/PaginaPrivacidad").then((m) => m.PaginaPrivacidad));
 const agenda = pantalla(() => import("../paginas/barberia/PestanaAgenda").then((m) => m.PestanaAgenda));
 const clientes = pantalla(() => import("../paginas/barberia/PestanaClientes").then((m) => m.PestanaClientes));
 const actividad = pantalla(() => import("../paginas/barberia/PestanaActividad").then((m) => m.PestanaActividad));
@@ -108,6 +109,7 @@ const rutas: RouteObject[] = [
       },
       { path: "usuarios", ...usuarios },
       { path: "actividad", ...actividadGlobal },
+      { path: "privacidad", ...privacidad },
       { path: "cuenta", ...cuenta },
       { path: "*", ...noEncontrado },
     ],

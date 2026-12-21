@@ -5,7 +5,10 @@ export const TEMAS = ["base", "editorial", "nocturno"] as const;
 export type Tema = (typeof TEMAS)[number];
 
 /** Rutas de la web que no pueden ser el slug de una barbería. */
-const SLUGS_RESERVADOS = new Set(["admin", "api", "archivos", "panel", "salud", "www", "assets", "static", "app", "login"]);
+const SLUGS_RESERVADOS = new Set([
+  "admin", "api", "archivos", "panel", "salud", "www", "assets", "static", "app", "login",
+  "privacidad", "terminos", "eliminacion-de-datos", "solicitudes-privacidad",
+]);
 
 export function validarSlug(valor: string): string {
   const slug = valor.trim().toLowerCase();
