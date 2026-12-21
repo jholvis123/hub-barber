@@ -515,6 +515,7 @@ model ConfiguracionIaWhatsapp {
   tono String @default("cercano")
   saludo String @default("")
   personalidad String @default("")
+  promptPersonalizado String @default("") @map("prompt_personalizado")
   longitud String @default("breve")
   emojis Boolean @default(false)
   solicitudesDia Int @default(60) @map("solicitudes_dia")

@@ -19,7 +19,6 @@ export interface ValoresBarberia {
   estiloBarberos: EstiloBarberos;
   whatsappNumero: string;
   whatsappDueno: string;
-  whatsappPhoneNumberId: string;
 }
 
 export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
@@ -37,7 +36,6 @@ export function valoresIniciales(b?: BarberiaAdmin): ValoresBarberia {
     estiloBarberos: b?.estiloBarberos ?? "clasico",
     whatsappNumero: b?.whatsappNumero ?? "",
     whatsappDueno: b?.whatsappDueno ?? "",
-    whatsappPhoneNumberId: b?.whatsappPhoneNumberId ?? "",
   };
 }
 
@@ -56,7 +54,6 @@ export function aDatos(v: ValoresBarberia): DatosBarberiaAdmin {
     estiloBarberos: v.estiloBarberos,
     whatsappNumero: opcional(v.whatsappNumero),
     whatsappDueno: opcional(v.whatsappDueno),
-    whatsappPhoneNumberId: opcional(v.whatsappPhoneNumberId),
   };
 }
 
@@ -80,7 +77,7 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
 
   return (
     <form onSubmit={enviar} className="flex flex-col gap-5">
-      <Tarjeta titulo="Datos básicos">
+      <div id="datos-generales" className="scroll-mt-4"><Tarjeta titulo="Datos generales">
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo
             etiqueta="Nombre"
@@ -116,9 +113,9 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
             ))}
           </Selector>
         </div>
-      </Tarjeta>
+      </Tarjeta></div>
 
-      <Tarjeta titulo="Apariencia" descripcion="Cómo se ve la web de reservas de esta barbería.">
+      <div id="diseno" className="scroll-mt-4"><Tarjeta titulo="Diseño y personalización" descripcion="Cómo se ve la web de reservas de esta barbería.">
         <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Tema">
           {TEMAS.map((t) => (
             <button
@@ -197,7 +194,7 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
             ))}
           </div>
         </div>
-      </Tarjeta>
+      </Tarjeta></div>
 
       <Tarjeta titulo="Reservas y WhatsApp">
         <div className="flex flex-col gap-5">
@@ -215,13 +212,6 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
               onChange={(e) => cambiar("whatsappNumero", e.target.value)}
               placeholder="7xxxxxxx"
               ayuda="El número que verán los clientes."
-            />
-            <Campo
-              etiqueta="ID del número en Meta"
-              value={v.whatsappPhoneNumberId}
-              onChange={(e) => cambiar("whatsappPhoneNumberId", e.target.value)}
-              placeholder="Opcional"
-              ayuda="Phone Number ID de WhatsApp Business, para enviar mensajes."
             />
             <Campo
               etiqueta="WhatsApp del dueño"

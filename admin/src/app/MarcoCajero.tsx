@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { AvisoAtencionWhatsapp } from "./AvisoAtencionWhatsapp";
 import { useBarberia } from "../core/consultas/barberias";
 import { useSesion } from "../core/consultas/use-sesion";
 import { INICIO_ROL } from "../core/utilidades/inicio-rol";
@@ -11,6 +12,7 @@ const pestanas: EnlacePanel[] = [
   { a: "/caja", texto: "Hoy", fin: true, icono: "hoy" },
   { a: "/caja/efectivo", texto: "Caja", icono: "caja" },
   { a: "/caja/agenda", texto: "Agenda", icono: "agenda" },
+  { a: "/caja/whatsapp", texto: "WhatsApp", icono: "chat" },
   { a: "/caja/cuenta", texto: "Mi cuenta", icono: "cuenta" },
 ];
 
@@ -32,6 +34,7 @@ export function MarcoCajero() {
 
   return (
     <EstructuraPanel movil titulo={barberia.data.nombre} ambito={`Caja · ${sesion.data.nombre.split(" ")[0]}`} inicio="/caja" enlaces={pestanas}>
+      <AvisoAtencionWhatsapp barberiaId={barberiaId} ruta="/caja/whatsapp" />
       <Outlet context={barberia.data} />
     </EstructuraPanel>
   );

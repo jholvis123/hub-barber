@@ -36,7 +36,10 @@ export class NotificarReservaCreada {
     if (!reservaVigente(reserva)) return { resultado: "reserva-no-vigente" };
     if (barberia.ajustesWhatsapp?.funciones.avisarCliente === false) return { resultado: "aviso-desactivado" };
 
-    await this.programarRecordatorio(barberiaId, reserva.id, reserva.inicio);
+    if (barberia.ajustesWhatsapp?.recordatorios !== false) {
+      await this.programarRecordatorio(barberiaId, reserva.id, reserva.inicio,
+        barberia.ajustesWhatsapp?.horasRecordatorio ?? this.d.config.horasRecordatorio);
+    }
 
     if (reserva.estado === "CONFIRMADA") return { resultado: "reserva-ya-confirmada" };
     if (!barberia.phoneNumberId) return { resultado: "sin-numero-whatsapp" };
@@ -70,8 +73,8 @@ export class NotificarReservaCreada {
     return imagen ? { resultado: "enviado" } : { resultado: "enviado-sin-imagen", detalle: errorImagen };
   }
 
-  private async programarRecordatorio(barberiaId: string, reservaId: string, inicio: Date): Promise<void> {
-    const cuando = new Date(inicio.getTime() - this.d.config.horasRecordatorio * 3_600_000);
+  private async programarRecordatorio(barberiaId: string, reservaId: string, inicio: Date, horas: number): Promise<void> {
+    const cuando = new Date(inicio.getTime() - horas * 3_600_000);
     if (cuando <= this.d.reloj.ahora()) return; // la cita es muy pronto: no hace falta recordarla
     await this.d.programador.programarRecordatorio({ barberiaId, reservaId, inicio }, cuando);
   }

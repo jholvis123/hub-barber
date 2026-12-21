@@ -88,18 +88,25 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     const base = (id: string) => `/api/admin/barberias/${id}/whatsapp/ia`;
     const post = (id: string, ruta: string, headers: typeof duenoA, payload: object) =>
       app.inject({ method: "POST", url: `${base(id)}${ruta}`, headers, payload });
-    const conf = { ...AJUSTES_IA, proveedor: "gemini", modelo: MODELOS_IA.gemini, activa: true, nombre: "Asistente ficticio" };
+    const conf = { ...AJUSTES_IA, proveedor: "gemini", modelo: MODELOS_IA.gemini, activa: true, nombre: "Asistente ficticio",
+      promptPersonalizado: "Usa una cortesía boliviana breve." };
     expect((await app.inject({ url: base(b), headers: duenoA })).statusCode).toBe(403);
     expect((await post(b, "", duenoA, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
-    expect((await post(a, "", { ...duenoA, origin: "https://otro.example.invalid" }, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
-    expect((await post(a, "", duenoA, { ...conf, modelo: MODELOS_IA.openai, version: 0 })).statusCode).toBe(400);
-    expect((await post(a, "", duenoA, { ...conf, version: 0, clave: secretos[0], solicitudesMes: 3 })).statusCode).toBe(204);
-    expect((await post(b, "", duenoB, { ...conf, version: 0, clave: secretos[1] })).statusCode).toBe(204);
-    expect((await post(a, "", duenoA, { ...conf, version: 0 })).statusCode).toBe(409);
+    expect((await app.inject({ url: base(a), headers: duenoA })).statusCode).toBe(403);
+    expect((await app.inject({ url: base(b), headers: duenoB })).statusCode).toBe(403);
+    for (const ruta of ["", "/eliminar", "/probar", "/aprobar"]) {
+      expect((await post(a, ruta, duenoA, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
+    }
+    expect((await post(a, "", { ...superadmin, origin: "https://otro.example.invalid" }, { ...conf, version: 0 })).statusCode).toBe(403);
+    expect((await post(a, "", superadmin, { ...conf, modelo: MODELOS_IA.openai, version: 0 })).statusCode).toBe(400);
+    expect((await post(a, "", superadmin, { ...conf, version: 0, clave: secretos[0], solicitudesMes: 3 })).statusCode).toBe(204);
+    expect((await post(b, "", superadmin, { ...conf, version: 0, clave: secretos[1] })).statusCode).toBe(204);
+    expect((await post(a, "", superadmin, { ...conf, version: 0 })).statusCode).toBe(409);
     const cfgA = await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } });
     expect(cfgA.claveCifrada).toMatch(/^v1\./);
     expect(cfgA.claveCifrada).not.toContain(secretos[0]);
-    const lectura = await app.inject({ url: base(a), headers: duenoA });
+    const lectura = await app.inject({ url: base(a), headers: superadmin });
+    expect(lectura.json()).toMatchObject({ configuracion: { promptPersonalizado: conf.promptPersonalizado } });
     expect(lectura.body).not.toContain("claveCifrada");
     expect(lectura.body).not.toContain(secretos[0]);
     expect(lectura.headers["cache-control"]).toBe("no-store");
@@ -118,9 +125,9 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     };
     await hola(0);
     expect(credencialesVistas).toHaveLength(0);
-    expect((await post(a, "/probar", duenoA, { version: 1 })).json()).toMatchObject({ ok: true });
-    expect((await post(a, "/probar", duenoA, { version: 1 })).statusCode).toBe(429);
-    expect((await post(b, "/probar", duenoB, { version: 1 })).json()).toMatchObject({ ok: false, error: "credencial" });
+    expect((await post(a, "/probar", superadmin, { version: 1 })).json()).toMatchObject({ ok: true });
+    expect((await post(a, "/probar", superadmin, { version: 1 })).statusCode).toBe(429);
+    expect((await post(b, "/probar", superadmin, { version: 1 })).json()).toMatchObject({ ok: false, error: "credencial" });
     expect(cuerpos[0]).toContain("Corte ficticio");
     expect(cuerpos[0]).not.toContain("Asistente ficticio");
     expect((await post(a, "/aprobar", duenoA, { version: 1, aprobar: true })).statusCode).toBe(403);
@@ -129,6 +136,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(salidas.at(-1)).toMatch(/¡Claro, con gusto! Soy Asistente ficticio/);
     expect(cuerpos.at(-1)).not.toContain("15915550120");
     expect(cuerpos.at(-1)).not.toContain("Nombre ficticio cliente");
+    expect(JSON.parse(JSON.parse(cuerpos.at(-1)!).contents[0].parts[0].text).estilo).toMatchObject({ guiaDeCortesia: conf.promptPersonalizado });
+    expect(JSON.parse(cuerpos.at(-1)!).systemInstruction.parts[0].text).not.toContain(conf.promptPersonalizado);
 
     respuestaProveedor = 429;
     await hola(0);
@@ -136,14 +145,14 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     await hola(0);
     await hola(1);
     expect(credencialesVistas).toEqual([secretos[0], secretos[1], secretos[0], secretos[0]]);
-    const vista = await app.inject({ url: base(a), headers: duenoA });
+    const vista = await app.inject({ url: base(a), headers: superadmin });
     expect(vista.json()).toMatchObject({ configuracion: { pausada: true }, consumo: { mes: { solicitudes: 3, fallos: 1, ultimoError: "429" } } });
     await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { bloqueoHasta: null } });
     await hola(0);
     expect(credencialesVistas).toHaveLength(4); // Se acabó la cuota mensual, incluso sin la pausa.
-    expect((await post(a, "", duenoA, { ...conf, version: 2, clave: "clave-ficticia-de-reemplazo" })).statusCode).toBe(204);
+    expect((await post(a, "", superadmin, { ...conf, version: 2, clave: "clave-ficticia-de-reemplazo" })).statusCode).toBe(204);
     expect(await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } })).toMatchObject({ verificada: false, datosReales: false });
-    expect((await post(a, "/eliminar", duenoA, { version: 3 })).statusCode).toBe(204);
+    expect((await post(a, "/eliminar", superadmin, { version: 3 })).statusCode).toBe(204);
     expect(await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } })).toMatchObject({ claveCifrada: null, activa: false });
     expect(await db.registroAuditoria.count({ where: { barberiaId: a, accion: { startsWith: "ia." } } })).toBe(5);
 

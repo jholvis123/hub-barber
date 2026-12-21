@@ -12,7 +12,7 @@ const estadosSync: Record<EstadoSincronizacionWhatsapp, string> = {
   recibiendo: "Recibiendo cambios", completada: "Completada", rechazada: "Rechazada por Meta", "sin-confirmar": "No se confirmó la solicitud",
 };
 
-export function AltaMetaWhatsapp({ barberiaId, datos, superadmin }: { barberiaId: string; datos: WhatsappAdmin; superadmin: boolean }) {
+export function AltaMetaWhatsapp({ barberiaId, datos }: { barberiaId: string; datos: WhatsappAdmin }) {
   const alta = useAltaMetaWhatsapp(barberiaId);
   const [preparada, setPreparada] = useState<AltaPreparada>();
   const [coexistencia, setCoexistencia] = useState(false);
@@ -30,7 +30,7 @@ export function AltaMetaWhatsapp({ barberiaId, datos, superadmin }: { barberiaId
   };
   const vinculada = datos.origen === "meta" && datos.estado !== "revocada";
   const manualProtegida = datos.origen === "manual" && !!datos.numero && datos.estado !== "revocada";
-  const migrarManual = manualProtegida && superadmin;
+  const migrarManual = manualProtegida;
 
   function actualizarResultado(resultado: { estado: "pin-requerido" } | undefined) {
     setPinRequerido(!!resultado);
@@ -118,7 +118,12 @@ export function AltaMetaWhatsapp({ barberiaId, datos, superadmin }: { barberiaId
       <p>La autorización desde el panel está pendiente de:</p>
       <ul className="ml-5 list-disc">{pendientes.map((motivo) => <li key={motivo}>{motivo}</li>)}</ul>
     </div>}
-    {manualProtegida && <p className="text-sm">La conexión manual seguirá activa. {superadmin ? "Para migrarla, autoriza el mismo número y cuenta en Meta." : "Si necesitas migrarla al autoservicio, contacta a BarberHub."}</p>}
+    {manualProtegida && <p className="text-sm">La conexión manual seguirá activa. Para migrarla, autoriza el mismo número y cuenta en Meta.</p>}
+    <details className="rounded-lg border border-linea p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">Coordinar la autorización con el propietario</summary>
+      <p className="mt-2">El propietario puede asignar acceso a los activos en Meta Business Suite al usuario de Meta que opera esta ficha, usando los permisos que Meta requiere para el alta. El superadmin inicia y finaliza Embedded Signup aquí con su propia cuenta de Meta.</p>
+      <p className="mt-2">Si WhatsApp Business solicita confirmación, el propietario la realiza desde su aplicación. No compartan contraseñas, códigos de inicio de sesión, tokens ni la sesión del panel.</p>
+    </details>
     {configuracion && !preparada && !pendiente && (!manualProtegida || migrarManual) && <div><Boton type="button" cargando={ocupada} onClick={() => void preparar()}>
       {migrarManual ? "Autorizar migración del mismo número" : datos.origen === "meta" && datos.numero ? "Reconectar WhatsApp Business" : "Conectar WhatsApp Business"}
     </Boton></div>}

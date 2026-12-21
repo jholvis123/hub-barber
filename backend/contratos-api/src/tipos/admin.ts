@@ -51,7 +51,7 @@ export interface DatosDuenoAdmin {
 }
 
 /** Lo que el dueño puede cambiar de su barbería. */
-export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "ubicacion" | "marca" | "pedirServicio" | "whatsappDueno">;
+export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "ubicacion" | "marca" | "pedirServicio">;
 
 /** Colores y texto de marca que edita el panel. */
 export interface MarcaAdmin {

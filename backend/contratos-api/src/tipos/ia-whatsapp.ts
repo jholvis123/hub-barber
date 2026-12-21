@@ -10,6 +10,7 @@ export interface AjustesIaWhatsapp {
   tono: "cercano" | "formal" | "casual";
   saludo: string;
   personalidad: string;
+  promptPersonalizado: string;
   longitud: "breve" | "normal";
   emojis: boolean;
   solicitudesDia: number;

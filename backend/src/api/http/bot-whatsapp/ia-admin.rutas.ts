@@ -4,7 +4,7 @@ import type { IaPorBarberia } from "../../../application/bot-whatsapp/casos/ia-p
 import { MODELOS_IA } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
 import { ErrorNoAutorizado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
-import { actorDe, sesionDe } from "../sesiones/requerir-administrador.js";
+import { actorDe } from "../sesiones/requerir-administrador.js";
 
 const version = z.number().int().nonnegative().max(2_000_000_000);
 const ajustesIa = z.strictObject({
@@ -13,6 +13,7 @@ const ajustesIa = z.strictObject({
   clave: z.string().trim().min(16).max(512).regex(/^[A-Za-z0-9._~-]+$/).optional(),
   nombre: z.string().trim().max(40), tono: z.enum(["cercano", "formal", "casual"]),
   saludo: z.string().trim().max(160), personalidad: z.string().trim().max(400),
+  promptPersonalizado: z.string().trim().max(800).optional(),
   longitud: z.enum(["breve", "normal"]), emojis: z.boolean(),
   solicitudesDia: z.number().int().min(0).max(1000), solicitudesMes: z.number().int().min(0).max(20_000),
   tokensDia: z.number().int().min(0).max(2_000_000), tokensMes: z.number().int().min(0).max(30_000_000),
@@ -22,9 +23,9 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
   const base = "/barberias/:barberiaId/whatsapp/ia";
   const ambito = (p: FastifyRequest) => ({
     id: esquemaParamsBarberiaAdmin.parse(p.params).barberiaId,
-    admin: { actor: actorDe(p), barberiaAsignada: sesionDe(p).administrador.barberiaId ?? null },
+    admin: { actor: actorDe(p) },
   });
-  const mutacion = { bodyLimit: 4096, onRequest: async (p: FastifyRequest) => {
+  const mutacion = { bodyLimit: 8192, onRequest: async (p: FastifyRequest) => {
     if (p.headers.origin !== origen) throw new ErrorNoAutorizado("Origen del panel no autorizado.");
   } };
   api.get(base, async (p, r) => {

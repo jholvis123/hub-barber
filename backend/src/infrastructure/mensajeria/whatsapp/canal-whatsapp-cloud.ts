@@ -39,6 +39,20 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
     }
   }
 
+  async verificarCuenta(wabaId: string, phoneNumberId: string): Promise<void> {
+    let after: string | undefined;
+    for (let pagina = 0; pagina < 5; pagina++) {
+      const filtros = new URLSearchParams({ fields: "id", limit: "100", ...(after && { after }) });
+      const respuesta = await this.pedir<{ data?: { id: string }[]; paging?: { next?: string; cursors?: { after?: string } } }>(
+        `${wabaId}/phone_numbers?${filtros}`, { method: "GET" },
+      );
+      if (respuesta.data?.some((n) => n.id === phoneNumberId)) return;
+      after = respuesta.paging?.next ? respuesta.paging.cursors?.after : undefined;
+      if (!after) break;
+    }
+    throw new ErrorWhatsapp(422, null, null);
+  }
+
   async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente): Promise<{ waMessageId: string | null }> {
     const contenido = await this.armar(phoneNumberId, mensaje);
     const respuesta = await this.pedir<{ messages?: { id: string }[] }>(`${phoneNumberId}/messages`, {

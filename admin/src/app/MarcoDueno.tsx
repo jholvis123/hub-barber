@@ -1,6 +1,5 @@
-import { Link, Navigate, Outlet, useLocation } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { pedirAdmin } from "../core/api/cliente";
+import { Navigate, Outlet, useLocation } from "react-router";
+import { AvisoAtencionWhatsapp } from "./AvisoAtencionWhatsapp";
 import { useBarberia } from "../core/consultas/barberias";
 import { useSesion } from "../core/consultas/use-sesion";
 import { INICIO_ROL } from "../core/utilidades/inicio-rol";
@@ -16,6 +15,7 @@ const pestanas: EnlacePanel[] = [
   { a: "/mi/barberos", texto: "Equipo", icono: "equipo" },
   { a: "/mi/servicios", texto: "Servicios", icono: "servicios" },
   { a: "/mi/clientes", texto: "Clientes", icono: "clientes" },
+  { a: "/mi/whatsapp", texto: "WhatsApp", icono: "chat" },
   { a: "/mi/ajustes", texto: "Ajustes", icono: "ajustes" },
 ];
 
@@ -25,11 +25,6 @@ export function MarcoDueno() {
   const ubicacion = useLocation();
   const barberiaId = sesion.data?.rol === "DUENO" ? sesion.data.barberiaId ?? "" : "";
   const barberia = useBarberia(barberiaId, { enabled: barberiaId !== "" });
-  const pendientes = useQuery({
-    queryKey: ["whatsapp-pendientes", barberiaId],
-    queryFn: () => pedirAdmin<{ cantidad: number }>(`/barberias/${barberiaId}/whatsapp/bandeja/pendientes`),
-    enabled: !!barberiaId, refetchInterval: 15_000, retry: false,
-  });
   usePerdidaSesion();
   useTemaPanel(barberia.data ? { colorPrimario: barberia.data.marca.colorPrimario } : null);
 
@@ -45,9 +40,7 @@ export function MarcoDueno() {
     <EstructuraPanel movil ancho={ubicacion.pathname.replace(/\/$/, "") === "/mi/agenda"}
       titulo={b.nombre} ambito="Mi barbería" inicio="/mi" enlaces={pestanas}
       acciones={<a href={b.urlReserva} target="_blank" rel="noreferrer" className="panel-accion">Ver web <IconoPanel nombre="externo" className="size-4" /></a>}>
-      {!!pendientes.data?.cantidad && <div role="status" className="mb-3 rounded-lg border border-linea bg-papel p-3 text-sm">
-        <Link to="/mi/ajustes#bandeja-whatsapp" className="font-semibold underline">Solicitudes de atención en WhatsApp: {pendientes.data.cantidad}</Link>
-      </div>}
+      <AvisoAtencionWhatsapp barberiaId={b.id} ruta="/mi/whatsapp" />
       <Outlet context={b} />
     </EstructuraPanel>
   );

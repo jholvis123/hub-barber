@@ -33,7 +33,7 @@ export class EnviarRecordatorio {
     if (!reservaVigente(reserva) || reserva.inicio <= ahora) return { resultado: "reserva-no-vigente" };
     if (reserva.inicio.toISOString() !== inicio) return { resultado: "reserva-reprogramada" };
     if (!barberia.phoneNumberId) return { resultado: "sin-numero-whatsapp" };
-    if (barberia.ajustesWhatsapp?.funciones.avisarCliente === false) return { resultado: "aviso-desactivado" };
+    if (barberia.ajustesWhatsapp?.recordatorios === false || barberia.ajustesWhatsapp?.funciones.avisarCliente === false) return { resultado: "aviso-desactivado" };
 
     const ultimo = await this.d.registro.ultimoEntrante(barberiaId, reserva.telefono, numeroParaVentana(barberia));
     if (!ultimo) return { resultado: "cliente-nunca-escribio" };

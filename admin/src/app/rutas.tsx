@@ -27,6 +27,7 @@ function pantalla(importar: () => Promise<ComponentType>) {
 }
 
 const ajustes = pantalla(() => import("../paginas/dueno/PaginaAjustes").then((m) => m.PaginaAjustes));
+const bandeja = pantalla(() => import("../paginas/barberia/BandejaWhatsapp").then((m) => m.PaginaBandejaWhatsapp));
 const hoy = pantalla(() => import("../paginas/dueno/PaginaHoy").then((m) => m.PaginaHoy));
 const actividadGlobal = pantalla(() => import("../paginas/actividad/PaginaActividad").then((m) => m.PaginaActividad));
 const privacidad = pantalla(() => import("../paginas/privacidad/PaginaPrivacidad").then((m) => m.PaginaPrivacidad));
@@ -66,6 +67,7 @@ const rutas: RouteObject[] = [
     children: [
       { index: true, ...hoy },
       { path: "efectivo", ...caja },
+      { path: "whatsapp", ...bandeja },
       { path: "agenda", ...agenda },
       { path: "cuenta", ...cuenta },
     ],
@@ -83,6 +85,7 @@ const rutas: RouteObject[] = [
       { path: "barberos/:barberoId", ...fichaBarbero },
       { path: "servicios", ...servicios },
       { path: "clientes", ...clientes },
+      { path: "whatsapp", ...bandeja },
       { path: "ajustes", ...ajustes },
     ],
   },

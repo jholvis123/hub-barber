@@ -11,7 +11,6 @@ import { Interruptor } from "../../ui/componentes/Interruptor";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { useBarberiaActual } from "../barberia/MarcoBarberia";
 import { TarjetaUbicacion } from "../barberia/TarjetaUbicacion";
-import { SeccionWhatsapp } from "../barberia/SeccionWhatsapp";
 import { SelectorColor } from "../barberias/FormularioBarberia";
 import { CambiarContrasena } from "../cuenta/PaginaCuenta";
 
@@ -26,9 +25,8 @@ export function PaginaAjustes() {
     <div className="flex flex-col gap-5">
       <Encabezado titulo="Ajustes" subtitulo="Edita los datos de tu barbería, el enlace de reservas y tu cuenta." />
       <EnlaceReserva url={b.urlReserva} nombre={b.nombre} />
-      <FormularioDueno key={JSON.stringify([b.nombre, b.direccion, b.marca, b.pedirServicio, b.whatsappDueno])} barberia={b} />
+      <FormularioDueno key={JSON.stringify([b.nombre, b.direccion, b.marca, b.pedirServicio])} barberia={b} />
       <TarjetaUbicacion barberia={b} />
-      <SeccionWhatsapp key={b.id} barberiaId={b.id} />
       <CambiarContrasena />
       <Tarjeta titulo="Tu cuenta" descripcion={admin ? `${admin.nombre} · ${admin.correo}` : undefined}>
         <Boton variante="secundario" className="w-full sm:w-auto" onClick={() => salir.mutate(false, { onSettled: () => navegar("/entrar", { replace: true }) })}>
@@ -62,7 +60,6 @@ function FormularioDueno({ barberia: b }: { barberia: BarberiaAdmin }) {
   const [v, setV] = useState({
     nombre: b.nombre,
     direccion: b.direccion ?? "",
-    whatsappDueno: b.whatsappDueno ?? "",
     pedirServicio: b.pedirServicio,
     colorPrimario: b.marca.colorPrimario ?? "",
     colorFondo: b.marca.colorFondo ?? "",
@@ -76,7 +73,6 @@ function FormularioDueno({ barberia: b }: { barberia: BarberiaAdmin }) {
     const cambios: CambiosBarberiaDueno = {
       nombre: v.nombre.trim(),
       direccion: opcional(v.direccion),
-      whatsappDueno: opcional(v.whatsappDueno),
       pedirServicio: v.pedirServicio,
       marca: { colorPrimario: v.colorPrimario, colorFondo: v.colorFondo, logoTexto: v.logoTexto.trim() },
     };
@@ -89,14 +85,6 @@ function FormularioDueno({ barberia: b }: { barberia: BarberiaAdmin }) {
         <div className="flex flex-col gap-4">
           <Campo etiqueta="Nombre" required minLength={2} maxLength={80} value={v.nombre} onChange={(e) => cambiar("nombre", e.target.value)} />
           <Campo etiqueta="Dirección" maxLength={160} value={v.direccion} onChange={(e) => cambiar("direccion", e.target.value)} placeholder="Opcional" />
-          <Campo
-            etiqueta="Tu WhatsApp"
-            inputMode="tel"
-            value={v.whatsappDueno}
-            onChange={(e) => cambiar("whatsappDueno", e.target.value)}
-            placeholder="7xxxxxxx"
-            ayuda="Te avisamos de cada cita nueva, confirmada o cancelada."
-          />
           <Interruptor
             activo={v.pedirServicio}
             alCambiar={(x) => cambiar("pedirServicio", x)}

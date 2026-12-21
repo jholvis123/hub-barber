@@ -33,28 +33,32 @@ const plantillas = ["confirmacion", "recordatorio", "cancelacion", "equipo", "ci
 const estados = { pendiente: "Pendiente de verificar", verificada: "Acceso al número verificado", expirada: "Credencial vencida",
   revocada: "Desvinculada de BarberHub", suspendida: "Cloud API suspendida temporalmente" };
 
-export function SeccionWhatsapp({ barberiaId, administrarConexion = false }: { barberiaId: string; administrarConexion?: boolean }) {
+export function SeccionWhatsapp({ barberiaId }: { barberiaId: string }) {
   const consulta = useWhatsapp(barberiaId);
   if (consulta.isPending) return <Cargando texto="Cargando WhatsApp Business…" />;
   if (consulta.isError) return <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} />;
   const datos = consulta.data;
   return (
     <section className="flex flex-col gap-4" aria-label="WhatsApp Business">
-      <Tarjeta titulo="WhatsApp Business" descripcion="Conecta el número de tu barbería y elige cómo se atienden las reservas por chat.">
+      <div id="whatsapp-business" className="scroll-mt-4"><Tarjeta titulo="WhatsApp Business" descripcion="Conexión, credencial de servicio y autorización de Meta.">
         <div className="flex flex-wrap items-center gap-2">
           <Insignia tono={datos.estado === "verificada" ? "exito" : "neutro"}>{estados[datos.estado]}</Insignia>
           {datos.numero && <span className="text-sm tabular-nums">{datos.numero}</span>}
         </div>
-        <AltaMetaWhatsapp key={barberiaId} barberiaId={barberiaId} datos={datos} superadmin={administrarConexion} />
-        {administrarConexion && (datos.origen !== "meta" || (datos.estado === "revocada" && !datos.desuscripcionPendiente)) &&
+        {datos.origen === "meta" && <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <div><dt>Phone Number ID</dt><dd className="break-all font-mono">{datos.phoneNumberId ?? "—"}</dd></div>
+          <div><dt>Messaging Account ID</dt><dd className="break-all font-mono">{datos.wabaId ?? "—"}</dd></div>
+        </dl>}
+        <AltaMetaWhatsapp key={barberiaId} barberiaId={barberiaId} datos={datos} />
+        {(datos.origen !== "meta" || (datos.estado === "revocada" && !datos.desuscripcionPendiente)) &&
           <FormularioConexion key={`${barberiaId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
-      </Tarjeta>
+      </Tarjeta></div>
       <FormularioChatbot key={`${barberiaId}:${JSON.stringify(datos.ajustes)}`} barberiaId={barberiaId} ajustes={datos.ajustes} manual={datos.origen === "manual"} />
-      {datos.numero && datos.estado === "verificada" && <BandejaWhatsapp barberiaId={barberiaId} />}
       {datos.origen === "meta" && datos.estado === "verificada" &&
         <PlantillasMetaWhatsapp key={`${barberiaId}:${JSON.stringify(datos.ajustes.plantillas)}`} barberiaId={barberiaId} valores={datos.ajustes.plantillas} />}
-      <SeccionIaWhatsapp barberiaId={barberiaId} superadmin={administrarConexion} />
+      <SeccionIaWhatsapp barberiaId={barberiaId} />
       {datos.simuladorDisponible && <SimuladorWhatsapp key={barberiaId} barberiaId={barberiaId} />}
+      {datos.numero && datos.estado === "verificada" && <BandejaWhatsapp barberiaId={barberiaId} />}
     </section>
   );
 }
@@ -65,26 +69,34 @@ function FormularioConexion({ barberiaId, datos }: { barberiaId: string; datos: 
   const [confirmar, setConfirmar] = useState(false);
   const guardar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
-    const datos = new FormData(evento.currentTarget);
+    const form = evento.currentTarget;
+    const datos = new FormData(form);
     const fecha = String(datos.get("expiracion") ?? "");
+    const token = String(datos.get("token") ?? "").trim();
+    const entrada = form.elements.namedItem("token");
+    if (entrada instanceof HTMLInputElement) entrada.value = "";
     mutation.mutate({
       phoneNumberId: String(datos.get("phoneNumberId")).trim(),
       wabaId: String(datos.get("wabaId")).trim(),
       numero: String(datos.get("numero")).trim(),
       expiraEn: fecha ? new Date(fecha).toISOString() : null,
-    }, { onSuccess: () => avisar("Acceso al número verificado"), onError: avisarError });
+      ...(token && { token }),
+    }, { onSuccess: () => avisar("Acceso al número verificado"), onError: avisarError, onSettled: () => mutation.reset() });
   };
   return (
-    <form className="mt-4 grid gap-3 border-t border-linea pt-4" aria-labelledby={titulo} onSubmit={guardar}>
+    <form method="post" className="mt-4 grid gap-3 border-t border-linea pt-4" aria-labelledby={titulo} onSubmit={guardar}>
       <h3 id={titulo} className="text-sm font-semibold">Verificación manual de Meta</h3>
-      <p className="text-xs text-tinta-suave">El token se aprovisiona en el servidor para esta barbería y este número. No lo pegues en el panel.</p>
+      <p className="text-xs text-tinta-suave">{datos.credencialGuardada ? "Hay un token cifrado guardado." : "No hay token cifrado guardado; se puede usar una credencial aprovisionada en el servidor."}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo etiqueta="Phone Number ID" name="phoneNumberId" defaultValue={datos.phoneNumberId ?? ""} required inputMode="numeric" pattern="[0-9]{5,32}" />
-        <Campo etiqueta="ID de cuenta de WhatsApp Business (WABA)" name="wabaId" defaultValue={datos.wabaId ?? ""} required inputMode="numeric" pattern="[0-9]{5,32}" />
+        <Campo etiqueta="Messaging Account ID (WABA)" name="wabaId" defaultValue={datos.wabaId ?? ""} required inputMode="numeric" pattern="[0-9]{5,32}" />
         <Campo etiqueta="Número público en formato internacional" name="numero" defaultValue={datos.numero ?? ""} type="tel" pattern="\+[1-9][0-9]{7,14}" required />
         <Campo etiqueta="Vencimiento de la credencial (opcional)" name="expiracion" type="datetime-local"
           defaultValue={datos.expiraEn ? convertirFechaLocal(datos.expiraEn) : ""} />
       </div>
+      <Campo etiqueta="Nuevo token de usuario del sistema de Meta" name="token" type="password"
+        autoComplete="new-password" autoCapitalize="none" spellCheck={false} minLength={16} maxLength={4096}
+        ayuda="Déjalo vacío para mantener la credencial del mismo número. Utiliza un token de servicio, nunca una contraseña personal." />
       <div className="flex flex-wrap gap-2">
         <Boton type="submit" cargando={mutation.isPending}>Verificar número</Boton>
         {datos.phoneNumberId && datos.estado !== "revocada" && <Boton variante="secundario" type="button" onClick={() => setConfirmar(true)}>Desvincular</Boton>}
@@ -124,11 +136,16 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
         e.preventDefault();
         void guardar.mutateAsync(formulario).then(() => avisar("Configuración de WhatsApp guardada"), avisarError);
       }}>
-        <h3 id={titulo} className="font-editorial text-xl">Chatbot y avisos</h3>
+        <h2 id={titulo} className="font-editorial text-xl"><span id="chatbot-ia" className="scroll-mt-4">Chatbot e inteligencia artificial</span></h2>
+        <label className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="botHabilitado" className="size-4 accent-acento" checked={formulario.botHabilitado !== false}
+            onChange={(e) => setFormulario({ ...formulario, botHabilitado: e.target.checked })} />
+          Habilitar respuestas automáticas
+        </label>
         <label className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-semibold">
           <input type="checkbox" name="chatbot" className="size-4 accent-acento" checked={formulario.chatbot}
             onChange={(e) => setFormulario({ ...formulario, chatbot: e.target.checked })} />
-          Activar atención por chat
+          Conversar sobre servicios y reservas en el chat
         </label>
         <fieldset className="grid gap-2 sm:grid-cols-3">
           <legend className="mb-2 text-sm font-semibold">Modalidad de atención</legend>
@@ -149,16 +166,24 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
           </select>
         </div>}
         <p className="text-sm text-tinta-suave">La modalidad manual y las pausas no cambian los avisos de citas. Una atención tomada en la bandeja se devuelve al bot manualmente.</p>
-        <AreaTexto etiqueta="Mensaje de bienvenida" name="bienvenida" maxLength={500} value={formulario.bienvenida}
+        <AreaTexto etiqueta="Bienvenida del chatbot por reglas" name="bienvenida" maxLength={500} value={formulario.bienvenida}
           ayuda="Si lo dejas vacío, el bot saluda con el nombre de la barbería."
           onChange={(e) => setFormulario({ ...formulario, bienvenida: e.target.value })} />
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Opciones del cliente</legend>
           {funciones.map(casilla)}
         </fieldset>
-        <fieldset className="grid gap-2 sm:grid-cols-2">
-          <legend className="mb-2 text-sm font-semibold">Notificaciones automáticas</legend>
+        <fieldset id="plantillas-notificaciones" className="grid scroll-mt-4 gap-2 sm:grid-cols-2">
+          <legend className="mb-2 text-sm font-semibold">Plantillas y notificaciones</legend>
           {avisos.map(casilla)}
+          <label className="flex min-h-12 items-center gap-2 rounded-lg border border-linea px-3 text-sm">
+            <input type="checkbox" name="recordatorios" checked={formulario.recordatorios !== false}
+              onChange={(e) => setFormulario({ ...formulario, recordatorios: e.target.checked })} />
+            Recordatorios de citas
+          </label>
+          <Campo etiqueta="Horas de anticipación del recordatorio" type="number" name="horasRecordatorio" min={1} max={168}
+            value={formulario.horasRecordatorio ?? ""} ayuda="Vacío usa el plazo general. Aplica a las nuevas programaciones."
+            onChange={(e) => setFormulario({ ...formulario, horasRecordatorio: e.target.value ? e.target.valueAsNumber : null })} />
         </fieldset>
         {manual && <details className="rounded-lg border border-linea p-3">
           <summary className="cursor-pointer text-sm font-semibold">Plantillas aprobadas por Meta</summary>

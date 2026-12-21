@@ -9,7 +9,6 @@ import { minimizarTexto } from "../mensajes/lenguaje-conversacion.js";
 
 interface ContextoAdmin {
   actor: Actor;
-  barberiaAsignada: string | null;
 }
 
 const FICTICIA: EntradaInterpretacion = {
@@ -36,7 +35,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
   ) {}
 
   async consultar(admin: ContextoAdmin, id: string) {
-    this.autorizar(admin, id);
+    this.autorizar(admin);
     const { claveCifrada, bloqueoHasta, datosReales, verificada, ...ajustes } = await this.repo.leer(id) ?? inicial;
     const pausada = !!bloqueoHasta && bloqueoHasta > this.reloj.ahora();
     return {
@@ -46,8 +45,9 @@ export class IaPorBarberia implements InterpretadorConversacion {
     };
   }
 
-  async guardar(admin: ContextoAdmin, id: string, version: number, ajustes: AjustesIa, clave?: string) {
-    this.autorizar(admin, id);
+  async guardar(admin: ContextoAdmin, id: string, version: number,
+    ajustes: Omit<AjustesIa, "promptPersonalizado"> & { promptPersonalizado?: string }, clave?: string) {
+    this.autorizar(admin);
     const previa = await this.repo.leer(id) ?? inicial;
     if (previa.version !== version) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
     const proveedor = ajustes.proveedor;
@@ -62,13 +62,12 @@ export class IaPorBarberia implements InterpretadorConversacion {
   }
 
   eliminar(admin: ContextoAdmin, id: string, version: number) {
-    this.autorizar(admin, id);
+    this.autorizar(admin);
     return this.repo.actualizar(id, version, { ...limpiarCredencial, activa: false }, admin.actor, "ia.eliminar-clave");
   }
 
   async aprobar(admin: ContextoAdmin, id: string, version: number, aprobar: boolean) {
-    this.autorizar(admin, id);
-    if (admin.actor.rol !== "SUPERADMIN") throw new ErrorNoAutorizado("La aprobación de datos reales requiere superadmin.");
+    this.autorizar(admin);
     const cfg = await this.repo.leer(id);
     if (aprobar && (!this.permitirDatosReales || !this.cifrado || !cfg?.verificada || !cfg.claveCifrada || cfg.proveedor === "reglas")) {
       throw new ErrorReglaNegocio("Habilita el tratamiento autorizado y verifica primero la credencial.");
@@ -77,7 +76,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
   }
 
   async probar(admin: ContextoAdmin, id: string, version: number) {
-    this.autorizar(admin, id);
+    this.autorizar(admin);
     const cfg = await this.repo.leer(id);
     if (!cfg || cfg.version !== version) throw new ErrorConflicto("Guarda o recarga la configuración antes de probar.");
     if (!cfg.claveCifrada || !this.cifrado || cfg.proveedor === "reglas") throw new ErrorReglaNegocio("Primero guarda una clave de proveedor.");
@@ -95,6 +94,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     const { nombre, tono, personalidad, longitud, emojis } = cfg;
     const r = await this.ejecutar(barberiaId, cfg, { ...entrada, estilo: {
       nombre: minimizarTexto(nombre), tono, personalidad: minimizarTexto(personalidad), longitud, emojis,
+      ...(cfg.promptPersonalizado && { guiaDeCortesia: minimizarTexto(cfg.promptPersonalizado) }),
     } });
     return {
       lectura: r.lectura, motor: r.lectura ? cfg.proveedor : "reglas", saludo: cfg.saludo,
@@ -144,9 +144,9 @@ export class IaPorBarberia implements InterpretadorConversacion {
     return `ia-whatsapp:${id}:${proveedor}:${MODELOS_IA[proveedor as keyof typeof MODELOS_IA]}`;
   }
 
-  private autorizar({ actor, barberiaAsignada }: ContextoAdmin, id: string) {
-    if (actor.rol !== "SUPERADMIN" && (actor.rol !== "DUENO" || barberiaAsignada !== id)) {
-      throw new ErrorNoAutorizado("No tienes permiso para administrar esta barbería.");
+  private autorizar({ actor }: ContextoAdmin) {
+    if (actor.rol !== "SUPERADMIN") {
+      throw new ErrorNoAutorizado("La configuración de IA requiere superadmin.");
     }
   }
 }

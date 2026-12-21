@@ -6,6 +6,9 @@ export type FuncionWhatsapp = typeof FUNCIONES_WHATSAPP[number];
 
 export interface AjustesWhatsapp {
   chatbot: boolean;
+  botHabilitado?: boolean;
+  recordatorios?: boolean;
+  horasRecordatorio?: number | null;
   atencionHumana?: boolean;
   modalidad?: "automatica" | "manual" | "mixta";
   pausaMinutos?: 15 | 30 | 60 | null;
@@ -35,6 +38,7 @@ export interface ConexionWhatsapp {
   suspendidaMetaEn?: Date | null;
   sincronizacionCoex?: EstadoSincronizacion | null;
   desuscripcionPendiente?: boolean;
+  credencialGuardada?: boolean;
   ajustes: AjustesWhatsapp;
 }
 
@@ -42,13 +46,13 @@ export interface ConexionesWhatsapp {
   porBarberia(barberiaId: string): Promise<ConexionWhatsapp | null>;
   porNumero(phoneNumberId: string): Promise<ConexionWhatsapp | null>;
   guardarAjustes(barberiaId: string, ajustes: AjustesWhatsapp): Promise<void>;
-  conectar(barberiaId: string, datos: DatosConexionWhatsapp, verificadaEn: Date): Promise<void>;
+  conectar(barberiaId: string, datos: DatosConexionWhatsapp, verificadaEn: Date, token?: string): Promise<void>;
   revocar(barberiaId: string, fecha: Date): Promise<void>;
 }
 
 /** El adaptador resuelve y comprueba la credencial en el servidor, sin devolverla al caso de uso. */
 export interface VerificadorConexionWhatsapp {
-  verificar(barberiaId: string, datos: DatosConexionWhatsapp): Promise<void>;
+  verificar(barberiaId: string, datos: DatosConexionWhatsapp, token?: string): Promise<void>;
 }
 
 export const AJUSTES_WHATSAPP: AjustesWhatsapp = {

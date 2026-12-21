@@ -17,7 +17,7 @@ export class BarberiaAdminControlador {
 
   obtener = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
-    return r.send(await this.casos.obtener(barberiaId));
+    return r.send(this.visible(p, await this.casos.obtener(barberiaId)));
   };
 
   /** Solo nombre, marca y estado: el barbero no ve los datos administrativos. */
@@ -37,7 +37,7 @@ export class BarberiaAdminControlador {
   actualizar = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     const cambios = (esDueno(p) ? esquemaCambiosBarberiaDueno : esquemaCambiosBarberia).parse(p.body);
-    return r.send(await this.casos.actualizar(actorDe(p), barberiaId, cambios));
+    return r.send(this.visible(p, await this.casos.actualizar(actorDe(p), barberiaId, cambios)));
   };
 
   /** multipart/form-data con la imagen en el campo "foto". */
@@ -48,12 +48,16 @@ export class BarberiaAdminControlador {
     if (!archivo || archivo.fieldname !== "foto") throw new ErrorValidacion("Falta la foto (campo \"foto\")");
     if (!archivo.mimetype.startsWith("image/")) throw new ErrorValidacion("El archivo debe ser una imagen");
     await this.fotoEntrada.subir(actorDe(p), barberiaId, new Uint8Array(await archivo.toBuffer()));
-    return r.send(await this.casos.obtener(barberiaId));
+    return r.send(this.visible(p, await this.casos.obtener(barberiaId)));
   };
 
   quitarFotoEntrada = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     await this.fotoEntrada.quitar(actorDe(p), barberiaId);
-    return r.send(await this.casos.obtener(barberiaId));
+    return r.send(this.visible(p, await this.casos.obtener(barberiaId)));
   };
+
+  private visible(p: FastifyRequest, barberia: Awaited<ReturnType<AdministrarBarberias["obtener"]>>) {
+    return actorDe(p).rol === "SUPERADMIN" ? barberia : { ...barberia, whatsappPhoneNumberId: null, whatsappDueno: null };
+  }
 }

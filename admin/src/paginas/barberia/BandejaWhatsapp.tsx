@@ -1,13 +1,13 @@
 import type { HiloBandejaWhatsapp, MensajeBandejaWhatsapp } from "@bar/shared";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { useId, useState } from "react";
 import { pedirAdmin } from "../../core/api/cliente";
 import { avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto } from "../../ui/componentes/Campo";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
+import { useBarberiaActual } from "./MarcoBarberia";
 
 const fecha = new Intl.DateTimeFormat("es-BO", { dateStyle: "short", timeStyle: "short" });
 const origenes: Record<string, string> = { cliente: "Cliente", automatico: "Automático", "humano-app": "WhatsApp Business", "humano-panel": "Panel", historial: "Historial importado" };
@@ -16,26 +16,26 @@ const estados: Record<string, string> = {
   enviando: "En curso", "sin-confirmar": "Envío no confirmado",
 };
 
+export function PaginaBandejaWhatsapp() {
+  return <BandejaWhatsapp barberiaId={useBarberiaActual().id} />;
+}
+
 export function BandejaWhatsapp({ barberiaId }: { barberiaId: string }) {
   const [id, setId] = useState("");
-  const seccion = useRef<HTMLDivElement>(null);
-  const { hash, key } = useLocation();
-  useEffect(() => {
-    if (hash === "#bandeja-whatsapp") seccion.current?.scrollIntoView({ block: "start" });
-  }, [hash, key]);
   const ruta = `/barberias/${barberiaId}/whatsapp/bandeja`;
   const clave = ["whatsapp-bandeja", barberiaId];
   const consulta = useInfiniteQuery({ queryKey: clave, initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => pedirAdmin<{ hilos: HiloBandejaWhatsapp[]; modalidad: string; siguiente: string | null }>(
+    queryFn: ({ pageParam }) => pedirAdmin<{ hilos: HiloBandejaWhatsapp[]; disponible: boolean; puedeReactivar: boolean; siguiente: string | null }>(
       pageParam ? `${ruta}?${new URLSearchParams({ despues: pageParam })}` : ruta),
     getNextPageParam: (pagina) => pagina.siguiente ?? undefined,
     refetchInterval: 10_000, refetchIntervalInBackground: false });
   const hilos = Array.from(new Map(consulta.data?.pages.flatMap((p) => p.hilos).map((h) => [h.id, h])).values());
-  return <div ref={seccion} id="bandeja-whatsapp" className="scroll-mt-4">
+  return <div id="bandeja-whatsapp">
     <Tarjeta titulo="Conversaciones de WhatsApp" descripcion="Solicitudes de atención, mensajes nuevos y estado de cada conversación.">
       {consulta.isPending && <Cargando texto="Cargando conversaciones…" />}
       {consulta.isError && <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} />}
-      {consulta.data && <div className="grid gap-4 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)]">
+      {consulta.data?.pages[0]?.disponible === false && <p className="text-sm">La bandeja no está disponible. Consulta al administrador de BarberHub.</p>}
+      {consulta.data?.pages[0]?.disponible && <div className="grid gap-4 lg:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)]">
         <ul className="grid max-h-64 content-start gap-2 overflow-auto" aria-label="Conversaciones">
           {hilos.map((hilo) => <li key={hilo.id}>
             <button type="button" aria-pressed={id === hilo.id} onClick={() => setId(hilo.id)}
@@ -48,7 +48,7 @@ export function BandejaWhatsapp({ barberiaId }: { barberiaId: string }) {
           {consulta.hasNextPage && <li><Boton type="button" variante="secundario" cargando={consulta.isFetchingNextPage}
             onClick={() => void consulta.fetchNextPage()}>Más conversaciones</Boton></li>}
         </ul>
-        {id && <Conversacion key={id} ruta={`${ruta}/${id}`} clave={[...clave, id]} claveLista={clave} manual={consulta.data.pages[0]?.modalidad === "manual"} />}
+        {id && <Conversacion key={id} ruta={`${ruta}/${id}`} clave={[...clave, id]} claveLista={clave} manual={!consulta.data.pages[0].puedeReactivar} />}
       </div>}
     </Tarjeta>
   </div>;

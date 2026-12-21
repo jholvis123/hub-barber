@@ -20,7 +20,7 @@ export interface EntradaInterpretacion {
   zonaHoraria: string;
   servicios: string[];
   barberos: string[];
-  estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean };
+  estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean; guiaDeCortesia?: string };
   contexto: {
     paso: string;
     intencion: "horarios" | "reservar" | "reprogramar" | null;

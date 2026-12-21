@@ -175,6 +175,17 @@ describe("aviso de reserva creada", () => {
     expect(programados).toEqual([new Date("2026-12-16T12:00:00Z")]);
   });
 
+  it("programa con el plazo de la barbería y puede apagar el recordatorio sin apagar la confirmación", async () => {
+    registro.ultimo = AHORA;
+    const propia = { ...barberia, ajustesWhatsapp: { ...AJUSTES_WHATSAPP, horasRecordatorio: 4 } };
+    expect(await notificar(propia).ejecutar(datos)).toEqual({ resultado: "enviado" });
+    expect(programados).toEqual([new Date("2026-12-16T10:00:00Z")]);
+    expect(await notificar({ ...propia, ajustesWhatsapp: { ...propia.ajustesWhatsapp, recordatorios: false } }).ejecutar(datos))
+      .toEqual({ resultado: "enviado" });
+    expect(programados).toHaveLength(1);
+    expect(enviados).toHaveLength(2);
+  });
+
   it("anti-spam: no escribe a quien nunca escribió a la barbería (reserva hecha solo desde la web)", async () => {
     expect(await notificar().ejecutar(datos)).toEqual({ resultado: "cliente-nunca-escribio" });
     expect(enviados).toHaveLength(0);
@@ -235,6 +246,15 @@ describe("recordatorio", () => {
   it("se envía si la reserva sigue en pie y el cliente está en ventana", async () => {
     registro.ultimo = new Date("2026-12-15T09:00:00Z");
     expect(await recordar().ejecutar(datos)).toEqual({ resultado: "enviado" });
+  });
+
+  it("descarta un recordatorio pendiente si la barbería lo deshabilitó", async () => {
+    const directorio = { ...deps().directorio, porId: async () => ({
+      ...barberia, ajustesWhatsapp: { ...AJUSTES_WHATSAPP, recordatorios: false },
+    }) };
+    const caso = new EnviarRecordatorio({ ...deps(), directorio, reservas, registro, config });
+    expect(await caso.ejecutar(datos)).toEqual({ resultado: "aviso-desactivado" });
+    expect(enviados).toHaveLength(0);
   });
 
   it("se descarta si la cita se canceló o se movió", async () => {

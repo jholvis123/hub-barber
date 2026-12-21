@@ -1,5 +1,8 @@
 export interface AjustesWhatsappAdmin {
   chatbot: boolean;
+  botHabilitado?: boolean;
+  recordatorios?: boolean;
+  horasRecordatorio?: number | null;
   atencionHumana?: boolean;
   modalidad?: "automatica" | "manual" | "mixta";
   pausaMinutos?: 15 | 30 | 60 | null;
@@ -38,6 +41,7 @@ export interface WhatsappAdmin {
   coexistencia: boolean;
   sincronizacion?: { contactos: EstadoSincronizacionWhatsapp; historial: EstadoSincronizacionWhatsapp } | null;
   desuscripcionPendiente: boolean;
+  credencialGuardada: boolean;
   altaMeta: { configuracion: ConfiguracionAltaMeta | null; pendientes: string[] };
 }
 
@@ -75,6 +79,7 @@ export interface DatosConexionWhatsappAdmin {
   wabaId: string;
   numero: string;
   expiraEn: string | null;
+  token?: string;
 }
 
 export interface RespuestaSimuladorWhatsapp {

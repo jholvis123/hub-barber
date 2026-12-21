@@ -29,8 +29,8 @@ export const esquemaNuevaBarberia = z.object({
 
 export const esquemaCambiosBarberia = esquemaNuevaBarberia.partial().extend({ activa: z.boolean().optional() });
 
-/** Lo que puede cambiar el dueño: sin slug, tema, zona, estilos, WhatsApp de Meta ni estado. */
+/** Datos editoriales y de reserva que puede cambiar el dueño. */
 export const esquemaCambiosBarberiaDueno = esquemaNuevaBarberia
-  .pick({ nombre: true, direccion: true, ubicacion: true, marca: true, pedirServicio: true, whatsappDueno: true })
+  .pick({ nombre: true, direccion: true, ubicacion: true, marca: true, pedirServicio: true })
   .partial()
   .strict();

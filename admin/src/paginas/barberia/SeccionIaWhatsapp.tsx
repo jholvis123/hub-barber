@@ -24,7 +24,7 @@ const errores: Record<string, string> = {
   contexto: "El contexto supera el límite por llamada.", "configuracion-cambio": "La configuración cambió antes de la llamada.",
 };
 
-export function SeccionIaWhatsapp({ barberiaId, superadmin }: { barberiaId: string; superadmin: boolean }) {
+export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
   const ruta = `/barberias/${barberiaId}/whatsapp/ia`;
   const cache = useQueryClient();
   const clave = ["ia-whatsapp", barberiaId];
@@ -34,12 +34,12 @@ export function SeccionIaWhatsapp({ barberiaId, superadmin }: { barberiaId: stri
     {consulta.isPending ? <Cargando texto="Cargando inteligencia artificial…" /> :
       consulta.isError ? <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} /> :
         <FormularioIa key={`${barberiaId}:${consulta.data.configuracion.version}`} datos={consulta.data}
-          ruta={ruta} superadmin={superadmin} actualizar={() => cache.invalidateQueries({ queryKey: clave })} />}
+          ruta={ruta} actualizar={() => cache.invalidateQueries({ queryKey: clave })} />}
   </Tarjeta>;
 }
 
-function FormularioIa({ datos, ruta, superadmin, actualizar }: {
-  datos: IaWhatsappAdmin; ruta: string; superadmin: boolean; actualizar: () => Promise<void>;
+function FormularioIa({ datos, ruta, actualizar }: {
+  datos: IaWhatsappAdmin; ruta: string; actualizar: () => Promise<void>;
 }) {
   const { configuracion: cfg, consumo } = datos;
   const titulo = useId();
@@ -77,6 +77,7 @@ function FormularioIa({ datos, ruta, superadmin, actualizar }: {
     void enviar("", {
       proveedor, modelo, activa: !!modelo && form.has("activa"), nombre: texto("nombre"),
       tono: texto("tono"), saludo: texto("saludo"), personalidad: texto("personalidad"),
+      promptPersonalizado: texto("promptPersonalizado"),
       longitud: texto("longitud"), emojis: form.has("emojis"),
       solicitudesDia: Number(form.get("solicitudesDia")), solicitudesMes: Number(form.get("solicitudesMes")),
       tokensDia: Number(form.get("tokensDia")), tokensMes: Number(form.get("tokensMes")),
@@ -116,7 +117,7 @@ function FormularioIa({ datos, ruta, superadmin, actualizar }: {
               <option value="cercano">Cercano</option><option value="formal">Formal</option><option value="casual">Casual</option>
             </select>
           </label>
-          <Campo etiqueta="Saludo" name="saludo" maxLength={160} defaultValue={cfg.saludo} />
+          <Campo etiqueta="Saludo cuando responde la IA" name="saludo" maxLength={160} defaultValue={cfg.saludo} />
           <label className="grid gap-1 text-sm">Longitud
             <select name="longitud" defaultValue={cfg.longitud} className="rounded-md border border-linea bg-papel p-2">
               <option value="breve">Breve</option><option value="normal">Normal</option>
@@ -124,6 +125,8 @@ function FormularioIa({ datos, ruta, superadmin, actualizar }: {
           </label>
         </div>
         <AreaTexto etiqueta="Personalidad (sin datos de clientes ni credenciales)" name="personalidad" maxLength={400} defaultValue={cfg.personalidad} />
+        <AreaTexto etiqueta="Prompt personalizado" name="promptPersonalizado" maxLength={500} defaultValue={cfg.promptPersonalizado}
+          ayuda="Orienta la cortesía del asistente. Las reglas, acciones permitidas y confirmaciones de reservas las aplica el servidor." />
         <label className="text-sm"><input type="checkbox" name="emojis" defaultChecked={cfg.emojis} /> Permitir emojis</label>
       </fieldset>
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={ocupado}>
@@ -140,7 +143,7 @@ function FormularioIa({ datos, ruta, superadmin, actualizar }: {
       <Boton type="button" variante="secundario" disabled={ocupado} onClick={() => setEliminar(!eliminar)}>Eliminar API Key</Boton>
       {eliminar && <Boton type="button" disabled={ocupado} onClick={() => void enviar("/eliminar", {}, "API Key eliminada.")}>Confirmar eliminación</Boton>}
     </div>}
-    {superadmin && (cfg.datosReales || (cfg.datosRealesDisponibles && cfg.credencial === "verificada")) && <div className="grid gap-2">
+    {(cfg.datosReales || (cfg.datosRealesDisponibles && cfg.credencial === "verificada")) && <div className="grid gap-2">
       {!cfg.datosReales && <label className="text-sm"><input type="checkbox" checked={revision} onChange={(e) => setRevision(e.currentTarget.checked)} /> Revisé y aprobé el tratamiento de datos para esta cuenta y credencial. Para Gemini, verifiqué que el proyecto tiene facturación activa.</label>}
       <Boton type="button" variante="secundario" disabled={ocupado || (!cfg.datosReales && !revision)}
         onClick={() => void enviar("/aprobar", { aprobar: !cfg.datosReales }, "Aprobación actualizada.")}>
@@ -148,7 +151,8 @@ function FormularioIa({ datos, ruta, superadmin, actualizar }: {
       </Boton>
     </div>}
     <p role="status" className="text-sm">{mensaje}</p>
-    <div className="grid gap-3 sm:grid-cols-2">
+    <section id="consumo-diagnostico" className="grid scroll-mt-4 gap-3 sm:grid-cols-2" aria-label="Consumo y diagnóstico">
+      <h3 className="font-semibold sm:col-span-2">Consumo y diagnóstico</h3>
       {(["dia", "mes"] as const).map((periodo) => {
         const c = consumo[periodo];
         return <div key={periodo} className="rounded-lg border border-linea p-3 text-sm">
@@ -157,6 +161,6 @@ function FormularioIa({ datos, ruta, superadmin, actualizar }: {
           {c.ultimoError && <p>{errores[c.ultimoError] ?? "Error del proveedor"}</p>}
         </div>;
       })}
-    </div>
+    </section>
   </div>;
 }

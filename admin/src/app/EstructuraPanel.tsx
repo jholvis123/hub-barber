@@ -12,6 +12,7 @@ const iconos = {
   equipo: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1m18 0v-1a4 4 0 0 0-3-3.9M13.5 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   servicios: "M6 6l12 12M6 18 18 6M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm0 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
   clientes: "M8 6h10M8 11h10M8 16h10M4 6h.01M4 11h.01M4 16h.01",
+  chat: "M4 4h16v12H9l-5 4zM8 8h8m-8 4h6",
   ajustes: "M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0M16 4v4M10 10v4M18 16v4",
   salir: "M10 4H5v16h5m4-12 4 4-4 4m-5-4h10",
   usuarios: "M15 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM19 8v6m3-3h-6",

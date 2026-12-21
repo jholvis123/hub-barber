@@ -268,7 +268,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const canal = new CanalWhatsappPorBarberia(conexionesWhatsapp, entorno.WHATSAPP_VERSION_API, {
     barberiaId: entorno.WHATSAPP_LEGACY_BARBERIA_ID, token: entorno.WHATSAPP_TOKEN,
     simulado: modoSimuladoLegado ? new CanalWhatsappConsola(logger, resolve("almacenamiento", "whatsapp-simulado")) : null,
-  }, (referencia) => process.env[referencia], conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp));
+  }, (referencia) => process.env[referencia], conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp),
+    conexionesWhatsapp.tokenManual.bind(conexionesWhatsapp));
   const administrarWhatsapp = new AdministrarWhatsapp(conexionesWhatsapp, canal, reloj);
   if (!entorno.WHATSAPP_APP_SECRET && entorno.NODE_ENV === "production") logger.warn("Webhook de WhatsApp deshabilitado sin App Secret");
 
@@ -545,7 +546,14 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               await superadmin.register(async (privacidad) => registrarPrivacidadAdmin(privacidad, administrarPrivacidad, entorno.URL_PANEL_ADMIN));
               registrarRutasDuenoAdmin(superadmin, duenoAdminControlador);
               registrarRutasUsuarioAdmin(superadmin, usuarioAdminControlador);
-              registrarRutaGuardarReglas(superadmin, reglasAdminControlador);
+               registrarRutaGuardarReglas(superadmin, reglasAdminControlador);
+               registrarRutasWhatsappAdmin(superadmin, {
+                 administrar: administrarWhatsapp, simulador,
+                 alta: { ...altaWhatsapp, tokenActivo: conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp) }, auditoria,
+                 consultarIa: ia.consultar,
+                 slugBarberia: async (id) => (await db.barberia.findUnique({ where: { id }, select: { slug: true } }))?.slug ?? null,
+               });
+               registrarIaAdmin(superadmin, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen);
             });
 
             // SUPERADMIN o el equipo de esa barbería que atiende la caja (dueño y cajero).
@@ -557,7 +565,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutaListarBarberos(equipo, barberoAdminControlador);
               registrarRutasCajaAdmin(equipo, cajaAdminControlador);
               registrarRutasDevolucionAdmin(equipo, devolucionAdminControlador);
-              registrarRutaTarjetaReserva(equipo, sellosAdminControlador);
+               registrarRutaTarjetaReserva(equipo, sellosAdminControlador);
+               registrarAtencionAdmin(equipo, atencionWhatsapp, new URL(entorno.URL_PANEL_ADMIN).origin, auditoria);
             });
 
             // SUPERADMIN o el dueño de esa barbería.
@@ -565,14 +574,6 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               barberia.addHook("onRequest", requerirBarberiaPropia);
               await barberia.register(fastifyMultipart, { limits: { fileSize: Math.max(BYTES_MAX_FOTO_ORIGINAL, BYTES_MAX_VIDEO_SERVICIO), files: 1, fields: 5 } });
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
-              registrarRutasWhatsappAdmin(barberia, {
-                administrar: administrarWhatsapp, simulador,
-                alta: { ...altaWhatsapp, tokenActivo: conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp) }, auditoria,
-                consultarIa: ia.consultar,
-                slugActivo: async (id) => (await db.barberia.findFirst({ where: { id, activa: true }, select: { slug: true } }))?.slug ?? null,
-              });
-              registrarIaAdmin(barberia, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen);
-              registrarAtencionAdmin(barberia, atencionWhatsapp, new URL(entorno.URL_PANEL_ADMIN).origin, auditoria);
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);
                registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
                registrarRutasAccesoBarbero(barberia, accesoBarbero);

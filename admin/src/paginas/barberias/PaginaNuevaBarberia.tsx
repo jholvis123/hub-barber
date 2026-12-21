@@ -21,8 +21,8 @@ export function PaginaNuevaBarberia() {
         alGuardar={(v) =>
           crear.mutate(aDatos(v), {
             onSuccess: (b) => {
-              avisar(`${b.nombre} creada. Ahora agrega sus servicios.`);
-              navegar(`/barberias/${b.id}/servicios`);
+              avisar(`${b.nombre} creada. Ya puedes configurar WhatsApp, IA y el acceso del propietario.`);
+              navegar(`/barberias/${b.id}`);
             },
             onError: avisarError,
           })

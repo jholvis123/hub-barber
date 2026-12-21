@@ -54,6 +54,7 @@ export function useGuardarAjustesWhatsapp(barberiaId: string) {
 export function useConexionWhatsapp(barberiaId: string) {
   const cache = useQueryClient();
   return useMutation({
+    gcTime: 0,
     mutationFn: (cuerpo: DatosConexionWhatsappAdmin | null) => pedirAdmin(`${ruta(barberiaId)}/conexion`,
       cuerpo ? { metodo: "PUT", cuerpo } : { metodo: "DELETE" }),
     onSuccess: () => cache.invalidateQueries({ queryKey: clave(barberiaId) }),

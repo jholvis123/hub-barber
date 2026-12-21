@@ -24,6 +24,7 @@ export class AdministrarWhatsapp {
       coexistencia: conexion?.coexistencia ?? false,
       sincronizacion: conexion?.coexistencia ? conexion.sincronizacionCoex ?? { historial: "no-autorizada", contactos: "no-autorizada" } : null,
       desuscripcionPendiente: conexion?.desuscripcionPendiente ?? false,
+      credencialGuardada: conexion?.credencialGuardada ?? false,
     };
   }
 
@@ -41,11 +42,11 @@ export class AdministrarWhatsapp {
     await this.verificador.verificar(barberiaId, { ...conexion, phoneNumberId: conexion.phoneNumberId, wabaId: conexion.wabaId, numero: conexion.numero });
   }
 
-  async conectar(barberiaId: string, datos: DatosConexionWhatsapp) {
+  async conectar(barberiaId: string, datos: DatosConexionWhatsapp, token?: string) {
     const ahora = this.reloj.ahora();
     if (datos.expiraEn && datos.expiraEn <= ahora) throw new ErrorReglaNegocio("La credencial ya venció");
-    await this.verificador.verificar(barberiaId, datos);
-    await this.conexiones.conectar(barberiaId, datos, ahora);
+    await this.verificador.verificar(barberiaId, datos, token);
+    await this.conexiones.conectar(barberiaId, datos, ahora, token);
     return this.obtener(barberiaId);
   }
 

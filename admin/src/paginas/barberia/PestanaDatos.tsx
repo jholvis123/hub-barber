@@ -7,11 +7,25 @@ import { SeccionDuenos } from "./SeccionDuenos";
 import { TarjetaUbicacion } from "./TarjetaUbicacion";
 import { SeccionWhatsapp } from "./SeccionWhatsapp";
 
+const secciones = [
+  ["datos-generales", "Datos generales"], ["diseno", "Diseño y personalización"],
+  ["whatsapp-business", "WhatsApp Business"], ["chatbot-ia", "Chatbot e inteligencia artificial"],
+  ["plantillas-notificaciones", "Plantillas y notificaciones"], ["consumo-diagnostico", "Consumo y diagnóstico"],
+  ["acceso-propietario", "Acceso del propietario"],
+] as const;
+
 export function PestanaDatos() {
   const b = useBarberiaActual();
   const actualizar = useActualizarBarberia(b.id);
   return (
     <div className="flex flex-col gap-5">
+      <nav aria-label="Secciones de configuración" className="rounded-lg border border-linea bg-tarjeta p-3">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1">
+          {secciones.map(([id, nombre]) => <li key={id}>
+            <a className="inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4" href={`#${id}`}>{nombre}</a>
+          </li>)}
+        </ul>
+      </nav>
       <FormularioBarberia
         // Al guardar llegan datos nuevos del servidor: se reinicia el formulario con ellos.
         key={JSON.stringify(valoresIniciales(b))}
@@ -24,8 +38,10 @@ export function PestanaDatos() {
         }
       />
       <TarjetaUbicacion barberia={b} />
-      <SeccionWhatsapp key={b.id} barberiaId={b.id} administrarConexion />
-      <SeccionDuenos barberiaId={b.id} zona={b.zonaHoraria} />
+      <SeccionWhatsapp key={b.id} barberiaId={b.id} />
+      <div id="acceso-propietario" className="scroll-mt-4">
+        <SeccionDuenos barberiaId={b.id} zona={b.zonaHoraria} />
+      </div>
     </div>
   );
 }

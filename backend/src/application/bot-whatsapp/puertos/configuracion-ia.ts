@@ -5,7 +5,7 @@ export type ProveedorIa = keyof typeof MODELOS_IA;
 
 export const AJUSTES_IA = {
   activa: false, proveedor: "reglas" as ProveedorIa,
-  nombre: "", tono: "cercano", saludo: "", personalidad: "", longitud: "breve", emojis: false,
+  nombre: "", tono: "cercano", saludo: "", personalidad: "", promptPersonalizado: "", longitud: "breve", emojis: false,
   solicitudesDia: 60, solicitudesMes: 600, tokensDia: 80000, tokensMes: 800000,
 };
 export type AjustesIa = typeof AJUSTES_IA;

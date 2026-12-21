@@ -19,6 +19,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
   const panel = "https://panel.example.invalid";
   const app = await crearServidor({ logger, origenesPermitidos: [panel], verificarBaseDatos: async () => true });
   const ids: string[] = [];
+  let superadminId: string | undefined;
   const claves = "ab".repeat(32);
   const firma = "secreto-de-webhook-ficticio";
   const cifrado = new CifradoTokenWhatsapp(Buffer.from(claves, "hex"));
@@ -82,20 +83,41 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
         WHATSAPP_SIGNUP_CLAVE: claves, WHATSAPP_IA_CLAVE_MAESTRA: claves, WHATSAPP_IA_DATOS_REALES: "true",
         SECRETO_ENLACES: "secreto-ficticio-de-prueba-local" }) });
     const [a, b] = ids as [string, string];
-    const login = async (barberiaId: string) => {
+    const login = async (rol: "DUENO" | "CAJERO" | "BARBERO" | "SUPERADMIN", barberiaId?: string) => {
       const correo = `${randomUUID()}@example.invalid`;
       const contrasena = "contraseña ficticia de prueba";
-      await db.administrador.create({ data: { barberiaId, correo, nombre: "Dueño ficticio", rol: "DUENO",
+      const barbero = rol === "BARBERO" ? await db.barbero.create({ data: { barberiaId: barberiaId!, nombre: "Barbero ficticio" } }) : null;
+      const cuenta = await db.administrador.create({ data: { barberiaId: barbero ? undefined : barberiaId, barberoId: barbero?.id, correo, nombre: "Operador ficticio", rol,
         hashContrasena: await new HasheadorScrypt().hashear(contrasena) } });
+      if (rol === "SUPERADMIN") superadminId = cuenta.id;
       const r = await app.inject({ method: "POST", url: "/api/admin/sesion", headers: { "x-panel": "1" }, payload: { correo, contrasena } });
       expect(r.statusCode).toBe(200);
       return { "x-panel": "1", origin: panel, cookie: String(r.headers["set-cookie"]).split(";")[0]! };
     };
-    const ownerA = await login(a);
-    const ownerB = await login(b);
+    const ownerA = await login("DUENO", a);
+    const ownerB = await login("DUENO", b);
+    const cajaA = await login("CAJERO", a);
+    const barberoA = await login("BARBERO", a);
+    const superadmin = await login("SUPERADMIN");
     const base = (id: string) => `/api/admin/barberias/${id}/whatsapp`;
     const bandeja = `${base(a)}/bandeja`;
-    const post = (ruta: string, payload: object) => app.inject({ method: "POST", url: ruta, headers: ownerA, payload });
+    const post = (ruta: string, payload: object, headers = ownerA) => app.inject({ method: "POST", url: ruta, headers, payload });
+    const protegidas = [
+      ["GET", ""], ["PUT", ""], ["PUT", "/conexion"], ["DELETE", "/conexion"], ["POST", "/verificar"],
+      ["POST", "/alta-meta"], ["POST", "/alta-meta/completar"], ["POST", "/alta-meta/reintentar"],
+      ["POST", "/alta-meta/cancelar"], ["DELETE", "/alta-meta"], ["POST", "/alta-meta/sincronizacion"],
+      ["GET", "/plantillas-meta"], ["POST", "/plantillas-meta"], ["POST", "/plantillas-meta/asociar"],
+      ["GET", "/simulador-ia"], ["POST", "/simular"], ["GET", "/ia"], ["POST", "/ia"], ["POST", "/ia/eliminar"],
+      ["POST", "/ia/probar"], ["POST", "/ia/aprobar"],
+    ] as const;
+    for (const headers of [ownerA, cajaA, barberoA]) {
+      for (const [method, ruta] of protegidas) {
+        expect((await app.inject({ method, url: `${base(a)}${ruta}`, headers })).statusCode, `${method} ${ruta}`).toBe(403);
+      }
+    }
+    expect((await app.inject({ url: bandeja, headers: cajaA })).statusCode).toBe(200);
+    expect((await app.inject({ url: `${base(b)}/bandeja`, headers: cajaA })).statusCode).toBe(403);
+    expect((await app.inject({ url: bandeja, headers: barberoA })).statusCode).toBe(403);
     const ahora = () => Math.floor(Date.now() / 1000);
     const emitir = (field: string, datos: object, otro = false, fecha = ahora(), firmar = true) => {
       const value = { ...datos, metadata: { phone_number_id: otro ? bNumero : aNumero, display_phone_number: otro ? "59170000202" : "59170000201" } };
@@ -153,7 +175,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await entrante("wamid.humana-no-expira", "Hola");
     expect(envios).toHaveLength(5);
     expect((await post(`${bandeja}/${hilo.id}/atencion`, { accion: "reanudar" })).statusCode).toBe(204);
-    expect((await post(`${bandeja}/${hilo.id}/atencion`, { accion: "pausar", minutos: 60 })).statusCode).toBe(204);
+    expect((await post(`${bandeja}/${hilo.id}/atencion`, { accion: "pausar", minutos: 60 }, cajaA)).statusCode).toBe(204);
     const pausa = await db.hiloWhatsapp.findUniqueOrThrow({ where: { id: hilo.id } });
     expect(pausa.humana).toBe(false);
     expect(pausa.pausaHasta!.getTime()).toBeGreaterThan(Date.now() + 59 * 60_000);
@@ -175,19 +197,27 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await eco("wamid.eco-modo-auto");
     await entrante("wamid.automa-global", "Hola");
     expect(envios).toHaveLength(antesManual + 1);
+    const guardado = await app.inject({ method: "PUT", url: base(a), headers: superadmin,
+      payload: { ...ajustes, modalidad: "automatica", botHabilitado: false, recordatorios: false } });
+    expect(guardado.statusCode, guardado.body).toBe(200);
+    await entrante("wamid.automatizacion-desactivada", "Hola");
+    expect(envios).toHaveLength(antesManual + 1);
+    expect((await post(`${bandeja}/${hilo.id}/responder`, { operacion: randomUUID(), texto: "Respuesta de caja." }, cajaA)).statusCode).toBe(204);
+    expect(envios.at(-1)?.texto).toBe("Respuesta de caja.");
+    expect(await db.registroAuditoria.findFirst({ where: { barberiaId: a, accion: "whatsapp.configurar" } })).not.toBeNull();
 
     const historico = (id: string) => emitir("history", { history: [{ metadata: { progress: 100 }, threads: [{
       id: "59170000301", messages: [{ id, from: "59170000301", timestamp: `${ahora() - 3600}`, type: "text", text: { body: "Antes de conectar" } }],
     }] }] });
     await historico("wamid.no-autorizado");
     expect(await db.mensajeWhatsapp.count({ where: { waMessageId: "wamid.no-autorizado" } })).toBe(0);
-    expect((await post(`${base(a)}/alta-meta/sincronizacion`, { accion: "iniciar" })).statusCode).toBe(204);
+    expect((await post(`${base(a)}/alta-meta/sincronizacion`, { accion: "iniciar" }, superadmin)).statusCode).toBe(204);
     expect(sync).toEqual(["history"]);
     expect((await historico("wamid.historico")).statusCode).toBe(200);
     expect(await db.mensajeWhatsapp.count({ where: { origenAtencion: "historial", barberiaId: a } })).toBe(1);
     const historial = await db.hiloWhatsapp.findFirstOrThrow({ where: { barberiaId: a, destinatario: "+59170000301" } });
     expect((await post(`${bandeja}/${historial.id}/responder`, { operacion: randomUUID(), texto: "Fuera de ventana" })).statusCode).toBe(422);
-    expect((await post(`${base(a)}/alta-meta/sincronizacion`, { accion: "retirar" })).statusCode).toBe(204);
+    expect((await post(`${base(a)}/alta-meta/sincronizacion`, { accion: "retirar" }, superadmin)).statusCode).toBe(204);
     await historico("wamid.consentimiento-retirado");
     expect(await db.mensajeWhatsapp.count({ where: { waMessageId: "wamid.consentimiento-retirado" } })).toBe(0);
     const contacto = (action: "add" | "remove", timestamp: number) => emitir("smb_app_state_sync", { state_sync: [{
@@ -198,7 +228,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     expect(await db.contactoCoexistencia.count({ where: { barberiaId: a } })).toBe(0);
     await db.conexionWhatsapp.update({ where: { barberiaId: a },
       data: { sincronizacionCoex: { contactos: "pendiente", historial: "no-autorizada" } } });
-    expect((await post(`${base(a)}/alta-meta/sincronizacion`, { accion: "iniciar" })).statusCode).toBe(204);
+    expect((await post(`${base(a)}/alta-meta/sincronizacion`, { accion: "iniciar" }, superadmin)).statusCode).toBe(204);
     expect(sync).toEqual(["history", "smb_app_state_sync"]);
     expect((await contacto("add", ahora() - 10)).statusCode).toBe(200);
     expect((await app.inject({ url: `${bandeja}/${hilo.id}`, headers: ownerA })).json().hilo.cliente).toBe("Contacto ficticio");
@@ -226,6 +256,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await app.close();
     await db.registroAuditoria.deleteMany({ where: { barberiaId: { in: ids } } });
     await db.barberia.deleteMany({ where: { id: { in: ids } } });
+    if (superadminId) await db.administrador.delete({ where: { id: superadminId } });
     await db.$disconnect();
   }
 }, 25_000);

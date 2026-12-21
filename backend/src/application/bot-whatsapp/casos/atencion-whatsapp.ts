@@ -13,7 +13,7 @@ function pausada(hilo: HiloWhatsapp, ahora: Date) {
 }
 
 function modoManual(ajustes?: AjustesWhatsapp) {
-  return !!ajustes?.atencionHumana || ajustes?.modalidad === "manual";
+  return ajustes?.botHabilitado === false || !!ajustes?.atencionHumana || ajustes?.modalidad === "manual";
 }
 
 export function solicitaPersona(texto: string) {
@@ -65,9 +65,11 @@ export class AtencionWhatsapp {
   }
 
   async listar(barberiaId: string, despues?: string) {
-    const { ambito, barberia } = await this.conexion(barberiaId);
+    const barberia = await this.directorio.porId(barberiaId);
+    if (!barberia?.phoneNumberId) return { disponible: false, puedeReactivar: false, hilos: [], siguiente: null };
+    const ambito = { barberiaId, phoneNumberId: barberia.phoneNumberId };
     const { hilos, siguiente } = await this.repo.listar(ambito, despues);
-    return { modalidad: modoManual(barberia.ajustesWhatsapp) ? "manual" : barberia.ajustesWhatsapp?.modalidad ?? "automatica",
+    return { disponible: true, puedeReactivar: !modoManual(barberia.ajustesWhatsapp),
       hilos: hilos.map((h) => this.resumen(h, barberia.ajustesWhatsapp)), siguiente };
   }
 

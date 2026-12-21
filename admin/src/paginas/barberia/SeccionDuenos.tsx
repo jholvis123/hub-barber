@@ -17,8 +17,8 @@ export function SeccionDuenos({ barberiaId, zona }: { barberiaId: string; zona: 
 
   return (
     <Tarjeta
-      titulo="Acceso del dueño"
-      descripcion="El dueño entra al mismo panel y ve solo su barbería, pensado para el celular. No puede cambiar el enlace, el tema ni el número de Meta."
+      titulo="Acceso del propietario"
+      descripcion="El propietario gestiona la agenda y atiende su bandeja de WhatsApp sin acceso a la configuración técnica."
       acciones={
         <Boton pequeno onClick={() => setCreando(true)}>
           Crear acceso
