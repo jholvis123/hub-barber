@@ -55,6 +55,10 @@ model Barberia {
   clientes        Cliente[]
   reservas        Reserva[]
   mensajes        MensajeWhatsapp[]
+  hilosWhatsapp    HiloWhatsapp[]
+  entregasWhatsapp EntregaWhatsapp[]
+  identidadesWhatsapp IdentidadWhatsapp[]
+  contactosCoexistencia ContactoCoexistencia[]
   administradores Administrador[]
   acuerdos        AcuerdoPago[]
   cobros          Cobro[]
@@ -453,6 +457,12 @@ model ConexionWhatsapp {
   tokenCifrado  String?   @map("token_cifrado")
   origen        String    @default("manual")
   coexistencia  Boolean   @default(false)
+  coexistenciaAceptadaEn DateTime? @map("coexistencia_aceptada_en")
+  suspendidaMetaEn DateTime? @map("suspendida_meta_en")
+  ultimoEventoMetaEn DateTime? @map("ultimo_evento_meta_en")
+  sincronizacionCoex Json? @map("sincronizacion_coex")
+  solicitudesSyncCoex Json? @map("solicitudes_sync_coex")
+  ultimaPlantillaEn DateTime? @map("ultima_plantilla_en")
   ajustes       Json      @default("{}")
   creadoEn      DateTime  @default(now()) @map("creado_en")
   actualizadoEn DateTime  @updatedAt @map("actualizado_en")
@@ -467,9 +477,14 @@ model IntentoConexionWhatsapp {
   barberiaId  String   @map("barberia_id") @db.Uuid
   sesionId    String   @map("sesion_id") @db.Uuid
   codigoHash  String?  @unique @map("codigo_hash")
+  autorizacionCifrada String? @map("autorizacion_cifrada")
+  procesamientoHasta DateTime? @map("procesamiento_hasta")
+  activaciones Int @default(0)
+  creadoEn DateTime @default(now()) @map("creado_en")
   expiraEn    DateTime @map("expira_en")
 
   @@index([expiraEn])
+  @@index([barberiaId, creadoEn])
   @@map("intentos_conexion_whatsapp")
 }
 
@@ -542,6 +557,9 @@ model MensajeWhatsapp {
   barberiaId  String           @map("barberia_id") @db.Uuid
   direccion   DireccionMensaje
   waMessageId String?          @unique @map("wa_message_id")
+  origenAtencion String? @map("origen_atencion")
+  estadoEnvio String? @map("estado_envio")
+  eventoEn DateTime? @map("evento_en")
   phoneNumberId String?        @map("phone_number_id")
   telefono    String
   tipo        String
@@ -553,6 +571,58 @@ model MensajeWhatsapp {
   @@index([barberiaId, telefono, creadoEn])
   @@index([barberiaId, phoneNumberId, telefono, creadoEn], map: "mensajes_whatsapp_ventana_numero_idx")
   @@map("mensajes_whatsapp")
+}
+
+model HiloWhatsapp {
+  id String @id @default(uuid()) @db.Uuid
+  barberiaId String @map("barberia_id") @db.Uuid
+  phoneNumberId String @map("phone_number_id")
+  destinatario String
+  revision Int @default(0)
+  pausaHasta DateTime? @map("pausa_hasta")
+  humana Boolean @default(false)
+  solicitada Boolean @default(false)
+  decisionEn DateTime? @map("decision_en")
+  actividadEn DateTime @map("actividad_en")
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@unique([barberiaId, phoneNumberId, destinatario])
+  @@index([barberiaId, phoneNumberId, actividadEn])
+  @@map("hilos_whatsapp")
+}
+
+model EntregaWhatsapp {
+  barberiaId String @map("barberia_id") @db.Uuid
+  phoneNumberId String @map("phone_number_id")
+  waMessageId String @map("wa_message_id")
+  estado String
+  orden Int
+  codigo Int?
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  @@id([barberiaId, phoneNumberId, waMessageId])
+  @@map("entregas_whatsapp")
+}
+
+model IdentidadWhatsapp {
+  barberiaId String @map("barberia_id") @db.Uuid
+  phoneNumberId String @map("phone_number_id")
+  bsuid String
+  telefono String
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  @@id([barberiaId, phoneNumberId, bsuid])
+  @@map("identidades_whatsapp")
+}
+
+model ContactoCoexistencia {
+  barberiaId String @map("barberia_id") @db.Uuid
+  phoneNumberId String @map("phone_number_id")
+  identidad String
+  nombre String?
+  cambioEn DateTime @map("cambio_en")
+  eliminado Boolean @default(false)
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  @@id([barberiaId, phoneNumberId, identidad])
+  @@map("contactos_coexistencia")
 }
 
 // ─── Administración (panel interno) ──────────────────────────────────

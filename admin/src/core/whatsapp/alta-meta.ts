@@ -6,7 +6,7 @@ interface SdkMeta {
     config_id: string;
     response_type: "code";
     override_default_response_type: true;
-    extras: { setup: object; featureType?: "whatsapp_business_app_onboarding" };
+    extras: { setup: object; featureType?: "whatsapp_business_app_onboarding"; sessionInfoVersion?: "3" };
   }): void;
 }
 
@@ -45,7 +45,7 @@ export function cargarMeta(config: ConfiguracionAltaMeta) {
 }
 
 interface ActivosMeta {
-  phoneNumberId: string;
+  phoneNumberId?: string;
   wabaId: string;
   coexistencia: boolean;
 }
@@ -53,6 +53,7 @@ interface ActivosMeta {
 let altaAbierta = false;
 
 export function abrirAltaMeta(sdk: SdkMeta, config: ConfiguracionAltaMeta, coexistencia: boolean, signal: AbortSignal) {
+  if (signal.aborted) return Promise.reject(new Error("La autorización se canceló."));
   if (altaAbierta) return Promise.reject(new Error("Ya tienes una autorización de Meta abierta en esta pestaña."));
   altaAbierta = true;
   return new Promise<ActivosMeta & { codigo: string }>((resolve, reject) => {
@@ -83,12 +84,13 @@ export function abrirAltaMeta(sdk: SdkMeta, config: ConfiguracionAltaMeta, coexi
         const esperado = coexistencia ? "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" : "FINISH";
         if (mensaje.event !== esperado) return;
         const { phone_number_id, waba_id } = mensaje.data ?? {};
-        if (typeof phone_number_id !== "string" || !/^\d{5,32}$/.test(phone_number_id) ||
+        const numeroValido = typeof phone_number_id === "string" && /^\d{5,32}$/.test(phone_number_id);
+        if ((!numeroValido && (!coexistencia || phone_number_id !== undefined)) ||
             typeof waba_id !== "string" || !/^\d{5,32}$/.test(waba_id)) {
           terminar("Meta no devolvió una cuenta y un número seleccionados.");
           return;
         }
-        activos = { phoneNumberId: phone_number_id, wabaId: waba_id, coexistencia };
+        activos = { phoneNumberId: numeroValido ? phone_number_id : undefined, wabaId: waba_id, coexistencia };
         if (codigo) terminar();
       } catch { /* Otros mensajes de Meta no pertenecen al flujo. */ }
     };
@@ -102,7 +104,7 @@ export function abrirAltaMeta(sdk: SdkMeta, config: ConfiguracionAltaMeta, coexi
         else if (activos) terminar();
       }, {
         config_id: config.configId, response_type: "code", override_default_response_type: true,
-        extras: { setup: {}, ...(coexistencia ? { featureType: "whatsapp_business_app_onboarding" } : {}) },
+        extras: { setup: {}, ...(coexistencia ? { featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } : {}) },
       });
     } catch {
       terminar("No se pudo abrir la ventana oficial de Meta.");

@@ -26,6 +26,7 @@ const esquemaEntorno = z
     /** "App Secret" de la app de Meta: verifica que los webhooks vienen de Meta. */
     WHATSAPP_APP_SECRET: z.string().optional().default(""),
     WHATSAPP_SIGNUP_HABILITADO: z.stringbool().default(false),
+    WHATSAPP_COEXISTENCIA_HABILITADA: z.stringbool().default(false),
     WHATSAPP_SIGNUP_APP_ID: z.string().regex(/^(?:\d{5,32})?$/).default(""),
     WHATSAPP_SIGNUP_CONFIG_ID: z.string().regex(/^(?:\d{5,32})?$/).default(""),
     WHATSAPP_SIGNUP_TOKEN_DEPURACION: z.string().default(""),

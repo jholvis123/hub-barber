@@ -1,5 +1,8 @@
 export interface AjustesWhatsappAdmin {
   chatbot: boolean;
+  atencionHumana?: boolean;
+  modalidad?: "automatica" | "manual" | "mixta";
+  pausaMinutos?: 15 | 30 | 60 | null;
   bienvenida: string;
   funciones: Record<"servicios" | "barberos" | "horarios" | "reservas" | "cancelaciones" | "avisarCliente" | "avisarBarbero" | "avisarDueno", boolean>;
   plantillas: {
@@ -14,8 +17,16 @@ export interface AjustesWhatsappAdmin {
   };
 }
 
+export interface PlantillaMetaWhatsapp {
+  nombre: string;
+  idioma: string;
+  estado: string;
+  categoria: string;
+  parametros: number | null;
+}
+
 export interface WhatsappAdmin {
-  estado: "pendiente" | "verificada" | "expirada" | "revocada";
+  estado: "pendiente" | "verificada" | "expirada" | "revocada" | "suspendida";
   phoneNumberId: string | null;
   wabaId: string | null;
   numero: string | null;
@@ -25,8 +36,31 @@ export interface WhatsappAdmin {
   simuladorDisponible: boolean;
   origen: "manual" | "meta";
   coexistencia: boolean;
+  sincronizacion?: { contactos: EstadoSincronizacionWhatsapp; historial: EstadoSincronizacionWhatsapp } | null;
   desuscripcionPendiente: boolean;
   altaMeta: { configuracion: ConfiguracionAltaMeta | null; pendientes: string[] };
+}
+
+export type EstadoSincronizacionWhatsapp =
+  "no-autorizada" | "pendiente" | "solicitada" | "recibiendo" | "completada" | "rechazada" | "sin-confirmar";
+
+export interface HiloBandejaWhatsapp {
+  id: string;
+  cliente: string;
+  actividadEn: string;
+  solicitada: boolean;
+  humana: boolean;
+  pausada: boolean;
+  pausaHasta: string | null;
+}
+
+export interface MensajeBandejaWhatsapp {
+  id: string;
+  origen: string;
+  texto: string;
+  fecha: string;
+  estado: string | null;
+  codigo: number | null;
 }
 
 export interface ConfiguracionAltaMeta {

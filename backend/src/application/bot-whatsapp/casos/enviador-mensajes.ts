@@ -11,9 +11,14 @@ export class EnviadorMensajes {
   ) {}
 
   async enviar(barberia: BarberiaMensajeria, telefono: string, mensaje: MensajeSaliente): Promise<boolean> {
-    if (!barberia.phoneNumberId) return false;
-    const { waMessageId } = await this.canal.enviar(barberia.phoneNumberId, telefono, mensaje, barberia.id);
-    await this.registro.registrarSaliente(barberia.id, telefono, waMessageId, mensaje, barberia.phoneNumberId);
+    const { phoneNumberId } = barberia;
+    if (!phoneNumberId) return false;
+    const { waMessageId } = await this.canal.enviar(phoneNumberId, telefono, mensaje, barberia.id).catch(async (error: unknown) => {
+      const rechazado = error instanceof Error && "estadoHttp" in error && typeof error.estadoHttp === "number" && error.estadoHttp < 500;
+      await this.registro.registrarSaliente(barberia.id, telefono, null, mensaje, phoneNumberId, rechazado ? "failed" : "sin-confirmar");
+      throw error;
+    });
+    await this.registro.registrarSaliente(barberia.id, telefono, waMessageId, mensaje, phoneNumberId);
     return true;
   }
 }

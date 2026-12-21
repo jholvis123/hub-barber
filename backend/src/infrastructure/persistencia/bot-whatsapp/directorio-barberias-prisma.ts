@@ -47,6 +47,8 @@ export class DirectorioBarberiasPrisma implements DirectorioBarberias {
     if (conexion?.phoneNumberId) return {
       ...barberia,
       phoneNumberId: conexionVigente(conexion, new Date()) ? conexion.phoneNumberId : null,
+      ...(conexion.origen === "meta" && conexion.wabaId && { messagingAccountId: conexion.wabaId }),
+      coexistencia: conexion.coexistencia,
       ajustesWhatsapp: conexion.ajustes, plantillasPropias: true,
     };
     const numeroLegado = barberia.phoneNumberId && this.habilitarLegado(barberiaId) &&

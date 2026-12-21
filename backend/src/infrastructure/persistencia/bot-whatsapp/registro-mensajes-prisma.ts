@@ -17,6 +17,8 @@ export class RegistroMensajesPrisma implements RegistroMensajes {
           phoneNumberId: m.phoneNumberId,
           telefono: m.telefono,
           tipo: m.tipo,
+          origenAtencion: "cliente",
+          eventoEn: Number.isFinite(+m.recibidoEn) ? m.recibidoEn : null,
           contenido: { texto: m.texto, botonId: m.botonId, nombrePerfil: m.nombrePerfil },
         },
       ],
@@ -25,22 +27,32 @@ export class RegistroMensajesPrisma implements RegistroMensajes {
     return count === 1;
   }
 
-  async registrarSaliente(barberiaId: string, telefono: string, waMessageId: string | null, m: MensajeSaliente, phoneNumberId?: string): Promise<void> {
+  async registrarSaliente(barberiaId: string, telefono: string, waMessageId: string | null, m: MensajeSaliente,
+    phoneNumberId?: string, estadoEnvio?: "failed" | "sin-confirmar"): Promise<void> {
     // La imagen no se guarda en la base (pesa); solo se anota que la hubo.
     const resumen = m.tipo === "botones" ? { ...m, imagen: m.imagen ? "png" : null } : m;
     // Copia JSON pura (sin undefined ni tipos especiales), como la espera la columna jsonb.
     const contenido = JSON.parse(JSON.stringify(resumen)) as Record<string, string>;
-    await this.db.mensajeWhatsapp.create({
-      data: { barberiaId, direccion: "SALIENTE", waMessageId, phoneNumberId, telefono, tipo: m.tipo, contenido },
+    await this.db.$transaction(async (tx) => {
+      const registrado = await tx.mensajeWhatsapp.create({
+        data: { barberiaId, direccion: "SALIENTE", waMessageId, phoneNumberId, telefono, tipo: m.tipo, contenido,
+          origenAtencion: "automatico", estadoEnvio: estadoEnvio ?? (waMessageId ? "aceptado" : "sin-confirmar") },
+      });
+      if (!phoneNumberId) return;
+      const clave = { barberiaId, phoneNumberId, destinatario: telefono };
+      await tx.hiloWhatsapp.createMany({ data: { ...clave, actividadEn: registrado.creadoEn }, skipDuplicates: true });
+      await tx.hiloWhatsapp.updateMany({ where: { ...clave, actividadEn: { lt: registrado.creadoEn } },
+        data: { actividadEn: registrado.creadoEn } });
     });
   }
 
   async ultimoEntrante(barberiaId: string, telefono: string, phoneNumberId?: string): Promise<Date | null> {
     const fila = await this.db.mensajeWhatsapp.findFirst({
-      where: { barberiaId, telefono, phoneNumberId, direccion: "ENTRANTE" },
-      orderBy: { creadoEn: "desc" },
-      select: { creadoEn: true },
+      where: { barberiaId, telefono, phoneNumberId, direccion: "ENTRANTE",
+        OR: [{ origenAtencion: null }, { origenAtencion: { not: "historial" } }] },
+      orderBy: [{ eventoEn: { sort: "desc", nulls: "last" } }, { creadoEn: "desc" }],
+      select: { creadoEn: true, eventoEn: true },
     });
-    return fila?.creadoEn ?? null;
+    return fila?.eventoEn ?? fila?.creadoEn ?? null;
   }
 }

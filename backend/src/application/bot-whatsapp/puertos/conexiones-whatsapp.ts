@@ -1,10 +1,14 @@
 import type { ConfigMensajeria } from "./config-mensajeria.js";
+import type { EstadoSincronizacion } from "./sincronizacion-coex.js";
 
 export const FUNCIONES_WHATSAPP = ["servicios", "barberos", "horarios", "reservas", "cancelaciones", "avisarCliente", "avisarBarbero", "avisarDueno"] as const;
 export type FuncionWhatsapp = typeof FUNCIONES_WHATSAPP[number];
 
 export interface AjustesWhatsapp {
   chatbot: boolean;
+  atencionHumana?: boolean;
+  modalidad?: "automatica" | "manual" | "mixta";
+  pausaMinutos?: 15 | 30 | 60 | null;
   bienvenida: string;
   funciones: Record<FuncionWhatsapp, boolean>;
   plantillas: ConfigMensajeria["plantillas"];
@@ -28,6 +32,8 @@ export interface ConexionWhatsapp {
   revocadaEn: Date | null;
   origen?: "manual" | "meta";
   coexistencia?: boolean;
+  suspendidaMetaEn?: Date | null;
+  sincronizacionCoex?: EstadoSincronizacion | null;
   desuscripcionPendiente?: boolean;
   ajustes: AjustesWhatsapp;
 }
@@ -47,6 +53,7 @@ export interface VerificadorConexionWhatsapp {
 
 export const AJUSTES_WHATSAPP: AjustesWhatsapp = {
   chatbot: false,
+  atencionHumana: false,
   bienvenida: "",
   funciones: {
     servicios: true, barberos: true, horarios: true, reservas: true, cancelaciones: true,
@@ -55,7 +62,7 @@ export const AJUSTES_WHATSAPP: AjustesWhatsapp = {
   plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null },
 };
 
-export function conexionVigente(conexion: Pick<ConexionWhatsapp, "phoneNumberId" | "verificadaEn" | "revocadaEn" | "expiraEn">, ahora: Date): boolean {
-  return !!conexion.phoneNumberId && !!conexion.verificadaEn && !conexion.revocadaEn &&
+export function conexionVigente(conexion: Pick<ConexionWhatsapp, "phoneNumberId" | "verificadaEn" | "revocadaEn" | "expiraEn" | "suspendidaMetaEn">, ahora: Date): boolean {
+  return !!conexion.phoneNumberId && !!conexion.verificadaEn && !conexion.revocadaEn && !conexion.suspendidaMetaEn &&
     (!conexion.expiraEn || conexion.expiraEn > ahora);
 }

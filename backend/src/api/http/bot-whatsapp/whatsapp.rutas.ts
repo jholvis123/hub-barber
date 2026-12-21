@@ -5,7 +5,7 @@ import type { WebhookControlador } from "./webhook.controlador.js";
 /** Rutas del webhook (en su propio plugin, por el lector de cuerpo crudo). */
 export async function registrarRutasWhatsapp(servidor: FastifyInstance, controlador: WebhookControlador): Promise<void> {
   servidor.removeContentTypeParser("application/json");
-  servidor.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 1024 * 1024 }, (peticion, cuerpo, listo) => {
+  servidor.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 5 * 1024 * 1024 }, (peticion, cuerpo, listo) => {
     const bytes = cuerpo as Buffer;
     guardarCuerpoCrudo(peticion, bytes);
     try {
@@ -16,5 +16,5 @@ export async function registrarRutasWhatsapp(servidor: FastifyInstance, controla
   });
 
   servidor.get("/whatsapp/webhook", controlador.verificar);
-  servidor.post("/whatsapp/webhook", controlador.recibir);
+  servidor.post("/whatsapp/webhook", { bodyLimit: 5 * 1024 * 1024 }, controlador.recibir);
 }

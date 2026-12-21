@@ -138,6 +138,9 @@ import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/admini
 import { ConversarWhatsapp } from "../../application/bot-whatsapp/casos/conversar-whatsapp.js";
 import { registrarRutasWhatsappAdmin } from "../http/bot-whatsapp/whatsapp-admin.rutas.js";
 import { registrarIaAdmin } from "../http/bot-whatsapp/ia-admin.rutas.js";
+import { registrarAtencionAdmin } from "../http/bot-whatsapp/atencion-admin.rutas.js";
+import { AtencionWhatsapp } from "../../application/bot-whatsapp/casos/atencion-whatsapp.js";
+import { BandejaWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/bandeja-whatsapp-prisma.js";
 import { ReprogramarReservaCliente } from "../../application/reservas/casos/reprogramar-reserva-cliente.js";
 import { componerIaWhatsapp } from "./ia-whatsapp.js";
 import { componerAltaWhatsapp } from "./alta-whatsapp.js";
@@ -260,7 +263,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     entorno.WHATSAPP_SIGNUP_CLAVE_ANTERIOR ? Buffer.from(entorno.WHATSAPP_SIGNUP_CLAVE_ANTERIOR, "hex") : undefined,
   ) : undefined;
   const conexionesWhatsapp = new ConexionesWhatsappPrisma(db, cifradoWhatsapp);
-  const altaWhatsapp = componerAltaWhatsapp(entorno, db, conexionesWhatsapp, reloj);
+  const altaWhatsapp = componerAltaWhatsapp(entorno, db, conexionesWhatsapp, reloj, cifradoWhatsapp);
   const modoSimuladoLegado = !entorno.WHATSAPP_TOKEN && (entorno.NODE_ENV !== "production" || entorno.PERMITIR_WHATSAPP_SIMULADO);
   const canal = new CanalWhatsappPorBarberia(conexionesWhatsapp, entorno.WHATSAPP_VERSION_API, {
     barberiaId: entorno.WHATSAPP_LEGACY_BARBERIA_ID, token: entorno.WHATSAPP_TOKEN,
@@ -286,6 +289,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     (barberiaId) => modoSimuladoLegado || (!!entorno.WHATSAPP_TOKEN && barberiaId === entorno.WHATSAPP_LEGACY_BARBERIA_ID));
   const registroMensajes = new RegistroMensajesPrisma(db);
   const enviador = new EnviadorMensajes(canal, registroMensajes);
+  const atencionWhatsapp = new AtencionWhatsapp(new BandejaWhatsappPrisma(db), directorio, registroMensajes, canal, reloj);
   const obtenerContacto = new ObtenerContactoReserva(consultasReserva);
   const programadorAvisos = new ProgramadorAvisosCola(cola);
   const reprogramarReserva = new ReprogramarReservaCliente({
@@ -340,10 +344,16 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
 
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
-    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar }),
+    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar, atencion: atencionWhatsapp }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
       verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : entorno.NODE_ENV === "production" ? () => false : null,
+      appId: entorno.WHATSAPP_SIGNUP_APP_ID,
+      revocarCuenta: (cuenta, fecha) => conexionesWhatsapp.revocarCuentaMeta(cuenta, fecha),
+      atencion: atencionWhatsapp,
+      sincronizacion: altaWhatsapp.sincronizacion,
+      cicloCoexistencia: (cuenta, fecha, evento) => conexionesWhatsapp.cicloCoexistencia(cuenta, fecha, evento,
+        altaWhatsapp.servicio?.comprobar.bind(altaWhatsapp.servicio)),
     },
   );
 
@@ -557,11 +567,12 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasBarberiaPropia(barberia, barberiaAdminControlador);
               registrarRutasWhatsappAdmin(barberia, {
                 administrar: administrarWhatsapp, simulador,
-                alta: altaWhatsapp, auditoria,
+                alta: { ...altaWhatsapp, tokenActivo: conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp) }, auditoria,
                 consultarIa: ia.consultar,
                 slugActivo: async (id) => (await db.barberia.findFirst({ where: { id, activa: true }, select: { slug: true } }))?.slug ?? null,
               });
               registrarIaAdmin(barberia, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen);
+              registrarAtencionAdmin(barberia, atencionWhatsapp, new URL(entorno.URL_PANEL_ADMIN).origin, auditoria);
               registrarRutasServicioAdmin(barberia, servicioAdminControlador);
                registrarRutasBarberoAdmin(barberia, barberoAdminControlador);
                registrarRutasAccesoBarbero(barberia, accesoBarbero);

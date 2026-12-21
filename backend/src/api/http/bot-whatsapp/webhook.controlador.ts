@@ -1,14 +1,21 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AtenderMensajeEntrante } from "../../../application/bot-whatsapp/casos/atender-mensaje-entrante.js";
-import { esquemaVerificacion, esquemaWebhook } from "./webhook.esquemas.js";
-import { mensajesDesdeWebhook } from "./webhook.mapeador.js";
+import { esquemaHistorialRechazado, esquemaVerificacion, esquemaWebhook } from "./webhook.esquemas.js";
+import { actividadDesdeWebhook, mensajesDesdeWebhook, revocacionesDesdeWebhook, sincronizacionDesdeWebhook } from "./webhook.mapeador.js";
+import type { AtencionWhatsapp } from "../../../application/bot-whatsapp/casos/atencion-whatsapp.js";
 import { leerCuerpoCrudo } from "./cuerpo-crudo.js";
+import type { SincronizarCoexistencia } from "../../../application/bot-whatsapp/casos/sincronizar-coexistencia.js";
 
 export interface OpcionesWebhook {
   /** Texto que se pone en Meta al registrar el webhook (WHATSAPP_TOKEN_VERIFICACION). */
   tokenVerificacion: string;
   /** Comprueba la firma de Meta. null = no se verifica (solo permitido fuera de producción). */
   verificarFirma: ((cuerpoCrudo: Buffer, cabecera: string | undefined) => boolean) | null;
+  appId?: string;
+  revocarCuenta?: (cuenta: string, fecha: Date) => Promise<void>;
+  cicloCoexistencia?: (cuenta: string, fecha: Date, evento: "suspender" | "reconectar") => Promise<void>;
+  atencion?: AtencionWhatsapp;
+  sincronizacion?: SincronizarCoexistencia | null;
 }
 
 export class WebhookControlador {
@@ -45,10 +52,27 @@ export class WebhookControlador {
 
     const cuerpo = esquemaWebhook.safeParse(peticion.body);
     if (!cuerpo.success) {
+      const negativa = verificarFirma && this.opciones.sincronizacion && esquemaHistorialRechazado.safeParse(peticion.body);
+      if (negativa && negativa.success) {
+        await this.opciones.sincronizacion?.rechazarHistorial(negativa.data.metadata.phone_number_id);
+        return respuesta.send({ ok: true });
+      }
       peticion.log.warn({ problemas: cuerpo.error.issues }, "Webhook de WhatsApp con formato inesperado");
       return respuesta.send({ ok: true });
     }
 
+    if (verificarFirma && this.opciones.appId && this.opciones.revocarCuenta) {
+      for (const { cuenta, fecha, accion } of revocacionesDesdeWebhook(cuerpo.data, this.opciones.appId)) {
+        if (accion === "revocar") await this.opciones.revocarCuenta(cuenta, fecha);
+        else await this.opciones.cicloCoexistencia?.(cuenta, fecha, accion);
+      }
+    }
+    if (verificarFirma && this.opciones.atencion) {
+      const actividad = actividadDesdeWebhook(cuerpo.data);
+      // Da prioridad al control humano si Meta entrega el eco y un mensaje de cliente en el mismo lote.
+      for (const eco of actividad.ecos) await this.opciones.atencion.eco(eco);
+      for (const estado of actividad.entregas) await this.opciones.atencion.entrega(estado);
+    }
     for (const mensaje of mensajesDesdeWebhook(cuerpo.data)) {
       try {
         const resultado = await this.atender.ejecutar(mensaje);
@@ -56,6 +80,9 @@ export class WebhookControlador {
       } catch (error) {
         peticion.log.error({ err: error, waMessageId: mensaje.waMessageId }, "No se pudo atender el mensaje de WhatsApp");
       }
+    }
+    if (verificarFirma && this.opciones.sincronizacion) {
+      for (const evento of sincronizacionDesdeWebhook(cuerpo.data)) await this.opciones.sincronizacion.recibir(evento);
     }
     return respuesta.send({ ok: true });
   };

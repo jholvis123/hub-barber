@@ -9,6 +9,8 @@ export interface BarberiaMensajeria {
   zonaHoraria: string;
   /** Número de WhatsApp conectado (id de Meta). */
   phoneNumberId: string | null;
+  messagingAccountId?: string;
+  coexistencia?: boolean;
   temaId: string;
   colorPrimario: string | null;
   ajustesWhatsapp?: AjustesWhatsapp;

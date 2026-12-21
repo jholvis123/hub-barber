@@ -3,7 +3,9 @@ export interface MensajeEntrante {
   waMessageId: string;
   /** Número de WhatsApp de la barbería que recibió el mensaje (id de Meta). */
   phoneNumberId: string;
-  /** Teléfono del cliente en E.164: "+59171234567". */
+  messagingAccountId?: string;
+  bsuid?: string;
+  /** E.164 si Meta suministró el teléfono; BSUID si lo omitió. */
   telefono: string;
   /** Nombre de perfil de WhatsApp del cliente, si lo compartió. */
   nombrePerfil: string | null;

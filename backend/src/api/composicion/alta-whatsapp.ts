@@ -5,8 +5,12 @@ import { AltaMetaHttp } from "../../infrastructure/mensajeria/whatsapp/alta-meta
 import type { ConexionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conexiones-whatsapp-prisma.js";
 import { IntentosAltaWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/intentos-alta-whatsapp-prisma.js";
 import type { BaseDatos } from "../../infrastructure/persistencia/prisma.js";
+import type { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
+import { PlantillasWhatsapp } from "../../application/bot-whatsapp/casos/plantillas-whatsapp.js";
+import { SincronizarCoexistencia } from "../../application/bot-whatsapp/casos/sincronizar-coexistencia.js";
+import { SincronizacionCoexPrisma } from "../../infrastructure/persistencia/bot-whatsapp/sincronizacion-coex-prisma.js";
 
-export function componerAltaWhatsapp(e: Entorno, db: BaseDatos, conexiones: ConexionesWhatsappPrisma, reloj: Reloj) {
+export function componerAltaWhatsapp(e: Entorno, db: BaseDatos, conexiones: ConexionesWhatsappPrisma, reloj: Reloj, cifrado?: CifradoTokenWhatsapp) {
   const origen = new URL(e.URL_PANEL_ADMIN).origin;
   const pendientes = [
     !e.WHATSAPP_SIGNUP_HABILITADO && "Habilitación de Embedded Signup tras la configuración y revisión en Meta",
@@ -18,15 +22,17 @@ export function componerAltaWhatsapp(e: Entorno, db: BaseDatos, conexiones: Cone
   ].filter((mensaje): mensaje is string => !!mensaje);
   const servicioMeta = e.WHATSAPP_SIGNUP_APP_ID && e.WHATSAPP_APP_SECRET
     ? new AltaMetaHttp({ appId: e.WHATSAPP_SIGNUP_APP_ID, appSecret: e.WHATSAPP_APP_SECRET,
-      version: e.WHATSAPP_VERSION_API, tokenDepuracion: e.WHATSAPP_SIGNUP_TOKEN_DEPURACION })
+      version: e.WHATSAPP_VERSION_API, tokenDepuracion: e.WHATSAPP_SIGNUP_TOKEN_DEPURACION,
+      callback: new URL("/api/whatsapp/webhook", e.URL_FRONTEND).href })
     : null;
-  const servicio = servicioMeta ? new AltaWhatsapp(servicioMeta, new IntentosAltaWhatsappPrisma(db), conexiones, reloj) : null;
+  const servicio = servicioMeta ? new AltaWhatsapp(servicioMeta, new IntentosAltaWhatsappPrisma(db, cifrado), conexiones, reloj) : null;
   return {
-    servicio, origen, pendientes,
+    servicio, origen, pendientes, plantillas: servicioMeta ? new PlantillasWhatsapp(servicioMeta, conexiones) : null,
+    sincronizacion: servicioMeta ? new SincronizarCoexistencia(servicioMeta, new SincronizacionCoexPrisma(db),
+      conexiones.tokenActivo.bind(conexiones), reloj) : null,
     configuracion: !pendientes.length && servicio ? {
       appId: e.WHATSAPP_SIGNUP_APP_ID, configId: e.WHATSAPP_SIGNUP_CONFIG_ID,
-      // El flujo de coexistencia requiere sincronización y webhooks adicionales antes de ofrecerse.
-      version: e.WHATSAPP_VERSION_API, coexistencia: false,
+      version: e.WHATSAPP_VERSION_API, coexistencia: e.WHATSAPP_COEXISTENCIA_HABILITADA,
     } : null,
   };
 }

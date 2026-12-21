@@ -1,16 +1,17 @@
-import { ErrorConflicto, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
+import { ErrorConflicto, ErrorDemasiadosIntentos, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import type { AutorizacionWhatsapp, AutorizadorWhatsapp, VinculosMetaWhatsapp } from "../../../application/bot-whatsapp/puertos/alta-whatsapp.js";
-import { AJUSTES_WHATSAPP, type AjustesWhatsapp, type ConexionWhatsapp, type ConexionesWhatsapp, type DatosConexionWhatsapp } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
+import { AJUSTES_WHATSAPP, conexionVigente, type AjustesWhatsapp, type ConexionWhatsapp, type ConexionesWhatsapp, type DatosConexionWhatsapp } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import type { ConexionWhatsapp as Fila, Prisma } from "../generado/client.js";
 import type { BaseDatos } from "../prisma.js";
 import type { CifradoTokenWhatsapp } from "./cifrado-token-whatsapp.js";
 import { asegurarNumeroWhatsapp } from "./unicidad-numero-whatsapp.js";
+import type { EstadoSincronizacion } from "../../../application/bot-whatsapp/puertos/sincronizacion-coex.js";
 
 function aConexion(fila: Fila | null): ConexionWhatsapp | null {
   if (!fila) return null;
   const ajustes = fila.ajustes as Partial<AjustesWhatsapp>;
-  const { tokenCifrado, ...campos } = fila;
-  return { ...campos, origen: fila.origen === "meta" ? "meta" : "manual",
+  const { tokenCifrado, sincronizacionCoex, solicitudesSyncCoex: _solicitudes, ...campos } = fila;
+  return { ...campos, sincronizacionCoex: sincronizacionCoex as EstadoSincronizacion | null, origen: fila.origen === "meta" ? "meta" : "manual",
     desuscripcionPendiente: !!fila.revocadaEn && !!tokenCifrado, ajustes: {
     ...AJUSTES_WHATSAPP, ...ajustes,
     funciones: { ...AJUSTES_WHATSAPP.funciones, ...ajustes.funciones },
@@ -43,8 +44,16 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
   }
 
   async guardarAjustes(barberiaId: string, ajustes: AjustesWhatsapp) {
-    await this.db.conexionWhatsapp.upsert({
-      where: { barberiaId }, create: { barberiaId, ajustes: { ...ajustes } }, update: { ajustes: { ...ajustes } },
+    await this.db.$transaction(async (tx) => {
+      await bloquear(tx, "barberia", barberiaId);
+      const previa = aConexion(await tx.conexionWhatsapp.findUnique({ where: { barberiaId } }));
+      const datos = { ...ajustes, atencionHumana: ajustes.atencionHumana ?? previa?.ajustes.atencionHumana ?? false,
+        modalidad: ajustes.modalidad ?? previa?.ajustes.modalidad ?? "automatica",
+        pausaMinutos: ajustes.pausaMinutos === undefined ? previa?.ajustes.pausaMinutos : ajustes.pausaMinutos,
+        plantillas: previa?.origen === "meta" ? previa.ajustes.plantillas : ajustes.plantillas };
+      await tx.conexionWhatsapp.upsert({
+        where: { barberiaId }, create: { barberiaId, ajustes: datos }, update: { ajustes: datos },
+      });
     });
   }
 
@@ -62,7 +71,8 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
         }
         await repo.upsert({
           where: { barberiaId }, create: { barberiaId, ...datos, verificadaEn },
-          update: { ...datos, verificadaEn, revocadaEn: null, origen: "manual", coexistencia: false, tokenCifrado: null },
+          update: { ...datos, verificadaEn, revocadaEn: null, origen: "manual", coexistencia: false, tokenCifrado: null,
+            suspendidaMetaEn: null, ultimoEventoMetaEn: null, coexistenciaAceptadaEn: null },
         });
       });
     } catch (error) {
@@ -84,16 +94,20 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
     });
   }
 
-  async vincular(barberiaId: string, datos: AutorizacionWhatsapp, verificadaEn: Date, activar: () => Promise<void>) {
-    const { token, registrada: _registrada, ...activos } = datos;
+  async vincular(barberiaId: string, datos: AutorizacionWhatsapp, verificadaEn: Date,
+    activar: () => Promise<"verificada" | "pin-requerido">, migrarManual: boolean) {
+    const { token, registrada: _registrada, consentimiento, ...activos } = datos;
     const { wabaId, phoneNumberId } = activos;
     const tokenCifrado = this.cifrar(token, barberiaId, phoneNumberId);
-    await this.db.$transaction(async (tx) => {
+    return this.db.$transaction(async (tx) => {
       await bloquear(tx, "barberia", barberiaId);
       await bloquear(tx, "waba", wabaId);
       await asegurarNumeroWhatsapp(tx, phoneNumberId, barberiaId);
       const repo = tx.conexionWhatsapp;
       const previo = await repo.findUnique({ where: { barberiaId } });
+      if (previo?.origen === "manual" && previo.phoneNumberId && !previo.revocadaEn && !migrarManual) {
+        throw new ErrorConflicto("La conexión manual está protegida. Solicita al superadmin una migración del mismo número.");
+      }
       if (previo?.phoneNumberId && (!previo.revocadaEn || previo.tokenCifrado) &&
           (previo.phoneNumberId !== phoneNumberId || previo.wabaId !== wabaId)) {
         throw new ErrorConflicto("Desconecta la cuenta anterior antes de vincular otro número");
@@ -101,11 +115,20 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
       if (await repo.findFirst({ where: { barberiaId: { not: barberiaId }, wabaId } })) {
         throw new ErrorConflicto("La cuenta de Meta ya pertenece a otra barbería");
       }
-      const cambios = { ...activos, tokenCifrado, verificadaEn, origen: "meta", revocadaEn: null };
-      // Reclama el número único antes de cualquier efecto externo. Si falla Meta no se publica el vínculo.
-      await repo.upsert({ where: { barberiaId }, create: { barberiaId, ...cambios }, update: cambios });
-      await activar();
-    }, { timeout: 12_000 });
+      const cambios = { ...activos, tokenCifrado, verificadaEn, origen: "meta", revocadaEn: null,
+        suspendidaMetaEn: null, ultimoEventoMetaEn: null,
+        ...(consentimiento && (!previo?.coexistencia || previo.phoneNumberId !== phoneNumberId || previo.wabaId !== wabaId || !!previo.revocadaEn) && {
+          sincronizacionCoex: { contactos: consentimiento.contactos ? "pendiente" : "no-autorizada",
+            historial: consentimiento.historial ? "pendiente" : "no-autorizada" },
+        }),
+        ...(previo?.wabaId && previo.wabaId !== wabaId && {
+          ajustes: { ...aConexion(previo)!.ajustes, plantillas: AJUSTES_WHATSAPP.plantillas },
+        }) };
+      // Los bloqueos reservan el número sin sustituir una conexión vigente mientras responde Graph.
+      const estado = await activar();
+      if (estado === "verificada") await repo.upsert({ where: { barberiaId }, create: { barberiaId, ...cambios }, update: cambios });
+      return estado;
+    }, { timeout: 28_000 });
   }
 
   async desvincular(barberiaId: string, revocadaEn: Date, desuscribir: AutorizadorWhatsapp["desuscribir"]) {
@@ -113,27 +136,104 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
       await bloquear(tx, "barberia", barberiaId);
       const repo = tx.conexionWhatsapp;
       const conexion = await repo.findUnique({ where: { barberiaId } });
-      if (!conexion?.wabaId || conexion.origen !== "meta" || !conexion.tokenCifrado) return "desconectada" as const;
+      if (!conexion?.wabaId || !conexion.phoneNumberId || conexion.origen !== "meta" || !conexion.tokenCifrado) return "desconectada" as const;
       await bloquear(tx, "waba", conexion.wabaId);
       await repo.update({ where: { barberiaId }, data: { revocadaEn: conexion.revocadaEn ?? revocadaEn } });
+      if (await repo.findFirst({ where: { wabaId: conexion.wabaId, barberiaId: { not: barberiaId }, revocadaEn: null, phoneNumberId: { not: null } } })) {
+        await repo.update({ where: { barberiaId }, data: { tokenCifrado: null } });
+        return "compartida" as const;
+      }
+      let resultado: "desconectada" | "compartida";
       try {
         const token = this.abrir(conexion);
         if (!token) return "pendiente-meta" as const;
-        await desuscribir(conexion.wabaId, token);
+        resultado = await desuscribir(conexion.wabaId, token, conexion.phoneNumberId);
       } catch {
         return "pendiente-meta" as const;
       }
       await repo.update({ where: { barberiaId }, data: { tokenCifrado: null } });
-      return "desconectada" as const;
-    }, { timeout: 8000 });
+      return resultado;
+    }, { timeout: 18_000 });
   }
 
   async tokenActivo(barberiaId: string, phoneNumberId: string) {
     const fila = await this.db.conexionWhatsapp.findFirst({
-      where: { barberiaId, phoneNumberId, origen: "meta", revocadaEn: null, verificadaEn: { not: null },
+      where: { barberiaId, phoneNumberId, origen: "meta", revocadaEn: null, suspendidaMetaEn: null, verificadaEn: { not: null },
         OR: [{ expiraEn: null }, { expiraEn: { gt: new Date() } }] },
     });
     return fila ? this.abrir(fila) : null;
+  }
+
+  async revocarCuentaMeta(wabaId: string, fecha: Date) {
+    await this.db.$transaction(async (tx) => {
+      await bloquear(tx, "waba", wabaId);
+      const filas = await tx.conexionWhatsapp.findMany({
+        where: { origen: "meta", wabaId, verificadaEn: { lte: fecha }, tokenCifrado: { not: null },
+          OR: [{ ultimoEventoMetaEn: null }, { ultimoEventoMetaEn: { lte: fecha } }] },
+        select: { barberiaId: true },
+      });
+      if (!filas.length) return;
+      await tx.conexionWhatsapp.updateMany({ where: { barberiaId: { in: filas.map((x) => x.barberiaId) } },
+        data: { revocadaEn: fecha, tokenCifrado: null } });
+      await tx.registroAuditoria.createMany({ data: filas.map(({ barberiaId }) =>
+        ({ accion: "whatsapp.revocacion-meta", entidad: "barberia", entidadId: barberiaId, barberiaId })) });
+    });
+  }
+
+  async cicloCoexistencia(wabaId: string, fecha: Date, evento: "suspender" | "reconectar",
+    comprobar?: (flujo: { wabaId: string; phoneNumberId: string; coexistencia: true }, token: string) => Promise<void>) {
+    await this.db.$transaction(async (tx) => {
+      await bloquear(tx, "waba", wabaId);
+      const filas = await tx.conexionWhatsapp.findMany({ where: { wabaId, origen: "meta", coexistencia: true,
+        revocadaEn: null, verificadaEn: { lte: fecha }, tokenCifrado: { not: null },
+        OR: [{ ultimoEventoMetaEn: null }, { ultimoEventoMetaEn: { lte: fecha } }],
+      } });
+      for (const fila of filas) {
+        if (evento === "suspender") {
+          if (fila.ultimoEventoMetaEn && fila.ultimoEventoMetaEn >= fecha) continue;
+          await tx.conexionWhatsapp.update({ where: { id: fila.id }, data: { suspendidaMetaEn: fecha, ultimoEventoMetaEn: fecha } });
+        } else if (comprobar && fila.phoneNumberId && (!fila.ultimoEventoMetaEn || fila.ultimoEventoMetaEn < fecha || fila.suspendidaMetaEn) &&
+          (!fila.expiraEn || fila.expiraEn > new Date())) {
+          const token = this.abrir(fila);
+          if (!token) continue;
+          await comprobar({ wabaId, phoneNumberId: fila.phoneNumberId, coexistencia: true }, token);
+          await tx.conexionWhatsapp.update({ where: { id: fila.id }, data: { suspendidaMetaEn: null, ultimoEventoMetaEn: fecha } });
+        }
+      }
+    }, { timeout: 25_000 });
+  }
+
+  async credencialPlantillas(barberiaId: string) {
+    const fila = await this.db.conexionWhatsapp.findUnique({ where: { barberiaId } });
+    if (!fila || fila.origen !== "meta" || !fila.wabaId || !fila.phoneNumberId || !conexionVigente(fila, new Date())) {
+      throw new ErrorReglaNegocio("Conecta una cuenta autorizada de Meta antes de administrar sus plantillas.");
+    }
+    if (await this.db.conexionWhatsapp.findFirst({ where: { wabaId: fila.wabaId, barberiaId: { not: barberiaId } } })) {
+      throw new ErrorReglaNegocio("Una cuenta compartida requiere administrar las plantillas desde WhatsApp Manager.");
+    }
+    const token = this.abrir(fila);
+    if (!token) throw new ErrorReglaNegocio("La autorización de Meta ya no está disponible.");
+    return { phoneNumberId: fila.phoneNumberId, wabaId: fila.wabaId, token };
+  }
+
+  async asignarPlantillas(barberiaId: string, cuenta: { wabaId: string; phoneNumberId: string }, plantillas: AjustesWhatsapp["plantillas"]) {
+    await this.db.$transaction(async (tx) => {
+      await bloquear(tx, "barberia", barberiaId);
+      const fila = await tx.conexionWhatsapp.findUnique({ where: { barberiaId } });
+      if (!fila || fila.origen !== "meta" || fila.wabaId !== cuenta.wabaId || fila.phoneNumberId !== cuenta.phoneNumberId ||
+          !conexionVigente(fila, new Date())) throw new ErrorConflicto("La conexión de Meta cambió. Recarga y vuelve a intentar.");
+      await tx.conexionWhatsapp.update({ where: { barberiaId }, data: { ajustes: { ...aConexion(fila)!.ajustes, plantillas } } });
+    });
+  }
+
+  async limitarCreacionPlantilla(barberiaId: string, cuenta: { wabaId: string; phoneNumberId: string }) {
+    const ahora = new Date();
+    const { count } = await this.db.conexionWhatsapp.updateMany({
+      where: { barberiaId, wabaId: cuenta.wabaId, phoneNumberId: cuenta.phoneNumberId, origen: "meta", revocadaEn: null,
+        OR: [{ ultimaPlantillaEn: null }, { ultimaPlantillaEn: { lte: new Date(ahora.getTime() - 30_000) } }] },
+      data: { ultimaPlantillaEn: ahora },
+    });
+    if (!count) throw new ErrorDemasiadosIntentos("Espera antes de volver a enviar una plantilla.", 30);
   }
 
   private cifrar(token: string, barberiaId: string, phoneNumberId: string) {

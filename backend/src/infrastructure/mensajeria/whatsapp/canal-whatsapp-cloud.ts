@@ -47,7 +47,7 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
       body: JSON.stringify({
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: para.replace(/^\+/, ""),
+        ...(/^[A-Z]{2}\.[A-Za-z0-9]{1,126}$/.test(para) ? { recipient: para } : { to: para.replace(/^\+/, "") }),
         ...contenido,
       }),
     });

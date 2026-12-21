@@ -13,6 +13,7 @@ export class AdministrarWhatsapp {
     const conexion = await this.conexiones.porBarberia(barberiaId);
     const estado = conexion?.revocadaEn ? "revocada"
       : conexion?.expiraEn && conexion.expiraEn <= this.reloj.ahora() ? "expirada"
+      : conexion?.suspendidaMetaEn ? "suspendida"
       : conexion?.verificadaEn ? "verificada" : "pendiente";
     return {
       estado, ajustes: conexion?.ajustes ?? AJUSTES_WHATSAPP,
@@ -21,6 +22,7 @@ export class AdministrarWhatsapp {
       verificadaEn: conexion?.verificadaEn?.toISOString() ?? null,
       origen: conexion?.origen ?? "manual",
       coexistencia: conexion?.coexistencia ?? false,
+      sincronizacion: conexion?.coexistencia ? conexion.sincronizacionCoex ?? { historial: "no-autorizada", contactos: "no-autorizada" } : null,
       desuscripcionPendiente: conexion?.desuscripcionPendiente ?? false,
     };
   }
@@ -28,6 +30,15 @@ export class AdministrarWhatsapp {
   async guardar(barberiaId: string, ajustes: AjustesWhatsapp) {
     await this.conexiones.guardarAjustes(barberiaId, ajustes);
     return this.obtener(barberiaId);
+  }
+
+  async comprobarManual(barberiaId: string) {
+    const conexion = await this.conexiones.porBarberia(barberiaId);
+    if (!conexion?.phoneNumberId || !conexion.wabaId || !conexion.numero || conexion.origen !== "manual" ||
+        conexion.revocadaEn || (conexion.expiraEn && conexion.expiraEn <= this.reloj.ahora())) {
+      throw new ErrorReglaNegocio("No hay una conexión manual vigente. Contacta al administrador de BarberHub.");
+    }
+    await this.verificador.verificar(barberiaId, { ...conexion, phoneNumberId: conexion.phoneNumberId, wabaId: conexion.wabaId, numero: conexion.numero });
   }
 
   async conectar(barberiaId: string, datos: DatosConexionWhatsapp) {

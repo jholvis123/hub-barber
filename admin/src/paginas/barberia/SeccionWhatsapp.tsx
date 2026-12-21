@@ -9,6 +9,8 @@ import { Insignia } from "../../ui/componentes/Insignia";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { AltaMetaWhatsapp } from "./AltaMetaWhatsapp";
 import { SeccionIaWhatsapp } from "./SeccionIaWhatsapp";
+import { PlantillasMetaWhatsapp } from "./PlantillasMetaWhatsapp";
+import { BandejaWhatsapp } from "./BandejaWhatsapp";
 
 const etiquetas = {
   servicios: "Servicios y precios",
@@ -28,7 +30,8 @@ const nombresPlantilla = {
   sellos: "Sello sumado",
 } as const;
 const plantillas = ["confirmacion", "recordatorio", "cancelacion", "equipo", "cierreCaja", "sellos"] as const;
-const estados = { pendiente: "Pendiente de verificar", verificada: "Acceso al número verificado", expirada: "Credencial vencida", revocada: "Desvinculada de BarberHub" };
+const estados = { pendiente: "Pendiente de verificar", verificada: "Acceso al número verificado", expirada: "Credencial vencida",
+  revocada: "Desvinculada de BarberHub", suspendida: "Cloud API suspendida temporalmente" };
 
 export function SeccionWhatsapp({ barberiaId, administrarConexion = false }: { barberiaId: string; administrarConexion?: boolean }) {
   const consulta = useWhatsapp(barberiaId);
@@ -42,11 +45,14 @@ export function SeccionWhatsapp({ barberiaId, administrarConexion = false }: { b
           <Insignia tono={datos.estado === "verificada" ? "exito" : "neutro"}>{estados[datos.estado]}</Insignia>
           {datos.numero && <span className="text-sm tabular-nums">{datos.numero}</span>}
         </div>
-        <AltaMetaWhatsapp key={barberiaId} barberiaId={barberiaId} datos={datos} />
+        <AltaMetaWhatsapp key={barberiaId} barberiaId={barberiaId} datos={datos} superadmin={administrarConexion} />
         {administrarConexion && (datos.origen !== "meta" || (datos.estado === "revocada" && !datos.desuscripcionPendiente)) &&
           <FormularioConexion key={`${barberiaId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
       </Tarjeta>
-      <FormularioChatbot key={`${barberiaId}:${JSON.stringify(datos.ajustes)}`} barberiaId={barberiaId} ajustes={datos.ajustes} />
+      <FormularioChatbot key={`${barberiaId}:${JSON.stringify(datos.ajustes)}`} barberiaId={barberiaId} ajustes={datos.ajustes} manual={datos.origen === "manual"} />
+      {datos.numero && datos.estado === "verificada" && <BandejaWhatsapp barberiaId={barberiaId} />}
+      {datos.origen === "meta" && datos.estado === "verificada" &&
+        <PlantillasMetaWhatsapp key={`${barberiaId}:${JSON.stringify(datos.ajustes.plantillas)}`} barberiaId={barberiaId} valores={datos.ajustes.plantillas} />}
       <SeccionIaWhatsapp barberiaId={barberiaId} superadmin={administrarConexion} />
       {datos.simuladorDisponible && <SimuladorWhatsapp key={barberiaId} barberiaId={barberiaId} />}
     </section>
@@ -101,7 +107,7 @@ function convertirFechaLocal(iso: string) {
   return new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-function FormularioChatbot({ barberiaId, ajustes }: { barberiaId: string; ajustes: AjustesWhatsappAdmin }) {
+function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string; ajustes: AjustesWhatsappAdmin; manual: boolean }) {
   const titulo = useId();
   const guardar = useGuardarAjustesWhatsapp(barberiaId);
   const [formulario, setFormulario] = useState(ajustes);
@@ -114,9 +120,9 @@ function FormularioChatbot({ barberiaId, ajustes }: { barberiaId: string; ajuste
   );
   return (
     <Tarjeta>
-      <form className="grid gap-4" aria-labelledby={titulo} onSubmit={(e) => {
+      <form method="post" className="grid gap-4" aria-labelledby={titulo} onSubmit={(e) => {
         e.preventDefault();
-        guardar.mutate(formulario, { onSuccess: () => avisar("Configuración de WhatsApp guardada"), onError: avisarError });
+        void guardar.mutateAsync(formulario).then(() => avisar("Configuración de WhatsApp guardada"), avisarError);
       }}>
         <h3 id={titulo} className="font-editorial text-xl">Chatbot y avisos</h3>
         <label className="flex min-h-12 cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -124,6 +130,25 @@ function FormularioChatbot({ barberiaId, ajustes }: { barberiaId: string; ajuste
             onChange={(e) => setFormulario({ ...formulario, chatbot: e.target.checked })} />
           Activar atención por chat
         </label>
+        <fieldset className="grid gap-2 sm:grid-cols-3">
+          <legend className="mb-2 text-sm font-semibold">Modalidad de atención</legend>
+          {(["automatica", "manual", "mixta"] as const).map((modo) => <label key={modo} className="flex min-h-12 items-center gap-2 text-sm">
+            <input type="radio" name="modalidad" value={modo}
+              checked={(formulario.atencionHumana ? "manual" : formulario.modalidad ?? "automatica") === modo}
+              onChange={() => setFormulario({ ...formulario, modalidad: modo, atencionHumana: false })} />
+            {{ automatica: "Automática", manual: "Manual", mixta: "Mixta" }[modo]}
+          </label>)}
+        </fieldset>
+        {formulario.modalidad === "mixta" && <div className="grid gap-1 text-sm">
+          <label htmlFor={`${titulo}-pausa`}>Pausa después de una respuesta desde WhatsApp Business</label>
+          <select id={`${titulo}-pausa`} name="pausaMinutos" className="rounded-md border border-linea bg-papel p-2"
+            value={formulario.pausaMinutos === null ? "" : formulario.pausaMinutos ?? 30}
+            onChange={(e) => setFormulario({ ...formulario, pausaMinutos: e.target.value ? Number(e.target.value) as 15 | 30 | 60 : null })}>
+            <option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">60 minutos</option>
+            <option value="">Hasta reactivación manual</option>
+          </select>
+        </div>}
+        <p className="text-sm text-tinta-suave">La modalidad manual y las pausas no cambian los avisos de citas. Una atención tomada en la bandeja se devuelve al bot manualmente.</p>
         <AreaTexto etiqueta="Mensaje de bienvenida" name="bienvenida" maxLength={500} value={formulario.bienvenida}
           ayuda="Si lo dejas vacío, el bot saluda con el nombre de la barbería."
           onChange={(e) => setFormulario({ ...formulario, bienvenida: e.target.value })} />
@@ -135,7 +160,7 @@ function FormularioChatbot({ barberiaId, ajustes }: { barberiaId: string; ajuste
           <legend className="mb-2 text-sm font-semibold">Notificaciones automáticas</legend>
           {avisos.map(casilla)}
         </fieldset>
-        <details className="rounded-lg border border-linea p-3">
+        {manual && <details className="rounded-lg border border-linea p-3">
           <summary className="cursor-pointer text-sm font-semibold">Plantillas aprobadas por Meta</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Campo etiqueta="Idioma de las plantillas" name="idioma" value={formulario.plantillas.idioma} required pattern="[a-z]{2,3}(_[A-Z]{2})?"
@@ -144,7 +169,7 @@ function FormularioChatbot({ barberiaId, ajustes }: { barberiaId: string; ajuste
               pattern="[a-z0-9_]+" value={formulario.plantillas[clave] ?? ""}
               onChange={(e) => setFormulario({ ...formulario, plantillas: { ...formulario.plantillas, [clave]: e.target.value || null } })} />)}
           </div>
-        </details>
+        </details>}
         <Boton type="submit" cargando={guardar.isPending} className="justify-self-start">Guardar configuración</Boton>
       </form>
     </Tarjeta>

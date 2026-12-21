@@ -17,12 +17,27 @@ export function useAltaMetaWhatsapp(barberiaId: string) {
     iniciar: useMutation({ mutationFn: () => pedirAdmin<{ estado: string }>(base, { metodo: "POST" }) }),
     completar: useMutation({
       gcTime: 0,
-      mutationFn: (cuerpo: { codigo: string; estado: string; phoneNumberId: string; wabaId: string; coexistencia: boolean; pin?: string }) =>
-        pedirAdmin(`${base}/completar`, { metodo: "POST", cuerpo }),
+      mutationFn: (cuerpo: { codigo: string; estado: string; phoneNumberId?: string; wabaId: string; coexistencia: boolean; migrarManual?: boolean;
+        consentimiento?: { contactos: boolean; historial: boolean } }) =>
+        pedirAdmin<{ estado: "pin-requerido" } | undefined>(`${base}/completar`, { metodo: "POST", cuerpo }),
+      onSuccess: actualizar,
+    }),
+    reintentar: useMutation({
+      gcTime: 0,
+      mutationFn: (cuerpo: { estado: string; pin?: string; migrarManual?: boolean }) =>
+        pedirAdmin<{ estado: "pin-requerido" } | undefined>(`${base}/reintentar`, { metodo: "POST", cuerpo }),
+      onSuccess: actualizar,
+    }),
+    cancelar: useMutation({
+      mutationFn: (estado: string) => pedirAdmin(`${base}/cancelar`, { metodo: "POST", cuerpo: { estado } }),
+    }),
+    verificar: useMutation({ mutationFn: () => pedirAdmin(`${ruta(barberiaId)}/verificar`, { metodo: "POST" }) }),
+    sincronizar: useMutation({
+      mutationFn: (accion: "iniciar" | "retirar") => pedirAdmin(`${base}/sincronizacion`, { metodo: "POST", cuerpo: { accion } }),
       onSuccess: actualizar,
     }),
     desconectar: useMutation({
-      mutationFn: () => pedirAdmin<{ estado: "desconectada" | "pendiente-meta" }>(base, { metodo: "DELETE" }),
+      mutationFn: () => pedirAdmin<{ estado: "desconectada" | "pendiente-meta" | "compartida" }>(base, { metodo: "DELETE" }),
       onSuccess: actualizar,
     }),
   };

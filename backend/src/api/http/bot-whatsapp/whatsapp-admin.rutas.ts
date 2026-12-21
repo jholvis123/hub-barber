@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { AdministrarWhatsapp } from "../../../application/bot-whatsapp/casos/administrar-whatsapp.js";
 import type { AltaWhatsapp } from "../../../application/bot-whatsapp/casos/alta-whatsapp.js";
 import type { ConversarWhatsapp } from "../../../application/bot-whatsapp/casos/conversar-whatsapp.js";
+import type { SincronizarCoexistencia } from "../../../application/bot-whatsapp/casos/sincronizar-coexistencia.js";
+import { USOS_PLANTILLA, type PlantillasWhatsapp } from "../../../application/bot-whatsapp/casos/plantillas-whatsapp.js";
 import { FUNCIONES_WHATSAPP } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import { MOTORES_CONVERSACION } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
 import { ErrorNoAutorizado, ErrorNoEncontrado, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
@@ -12,14 +14,19 @@ import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 import { actorDe, requerirRol, sesionDe } from "../sesiones/requerir-administrador.js";
 
 const nombrePlantilla = z.string().trim().regex(/^[a-z0-9_]{1,128}$/).nullable();
+const idiomaPlantilla = z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/);
+const asignaciones = z.strictObject({
+  idioma: idiomaPlantilla, confirmacion: nombrePlantilla, recordatorio: nombrePlantilla, cancelacion: nombrePlantilla,
+  equipo: nombrePlantilla, cierreCaja: nombrePlantilla, sellos: nombrePlantilla,
+});
 const ajustes = z.strictObject({
   chatbot: z.boolean(),
+  atencionHumana: z.boolean().optional(),
+  modalidad: z.enum(["automatica", "manual", "mixta"]).optional(),
+  pausaMinutos: z.union([z.literal(15), z.literal(30), z.literal(60)]).nullable().optional(),
   bienvenida: z.string().trim().max(500),
   funciones: z.record(z.enum(FUNCIONES_WHATSAPP), z.boolean()),
-  plantillas: z.strictObject({
-    idioma: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
-    confirmacion: nombrePlantilla, recordatorio: nombrePlantilla, cancelacion: nombrePlantilla,
-    equipo: nombrePlantilla, cierreCaja: nombrePlantilla,
+  plantillas: asignaciones.extend({
     // Opcional: los ajustes guardados antes de la tarjeta de sellos no la traen.
     sellos: nombrePlantilla.optional().default(null),
   }),
@@ -40,30 +47,45 @@ interface Dependencias {
     configuracion: { appId: string; configId: string; version: string; coexistencia: boolean } | null;
     origen: string;
     pendientes: string[];
+    plantillas: PlantillasWhatsapp | null;
+    sincronizacion: SincronizarCoexistencia | null;
+    tokenActivo: (barberiaId: string, phoneNumberId: string) => Promise<string | null>;
   };
   auditoria: RegistroAuditoria;
 }
 
+const estadoAlta = z.string().regex(/^[\w-]{43}$/);
+const pinAlta = z.string().regex(/^\d{6}$/).optional();
 const altaCompletada = z.strictObject({
-  estado: z.string().regex(/^[\w-]{43}$/),
+  estado: estadoAlta,
   codigo: z.string().min(1).max(4096).regex(/^[\w.-]+$/),
-  wabaId: idMeta, phoneNumberId: idMeta, coexistencia: z.boolean(),
-  pin: z.string().regex(/^\d{6}$/).optional(),
-});
+  wabaId: idMeta, phoneNumberId: idMeta.optional(), coexistencia: z.boolean(),
+  pin: pinAlta, migrarManual: z.boolean().optional(),
+  consentimiento: z.strictObject({ contactos: z.boolean(), historial: z.boolean() }).optional(),
+}).refine((entrada) => entrada.coexistencia || !!entrada.phoneNumberId, { path: ["phoneNumberId"], message: "Selecciona un número." });
 
 export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencias): void {
   const base = "/barberias/:barberiaId/whatsapp";
   const soloSuperadmin = { onRequest: requerirRol(["SUPERADMIN"]) };
   api.get(base, async (p, r) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    const { wabaId, phoneNumberId, ...info } = await d.administrar.obtener(barberiaId);
     return r.header("Cache-Control", "no-store").send({
-      ...await d.administrar.obtener(barberiaId), simuladorDisponible: !!d.simulador,
+      ...info, wabaId: actorDe(p).rol === "SUPERADMIN" ? wabaId : null,
+      phoneNumberId: actorDe(p).rol === "SUPERADMIN" ? phoneNumberId : null, simuladorDisponible: !!d.simulador,
       altaMeta: { configuracion: d.alta.configuracion, pendientes: d.alta.pendientes },
     });
   });
   api.put(base, async (p, r) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
-    return r.send(await d.administrar.guardar(barberiaId, ajustes.parse(p.body)));
+    const datos = ajustes.parse(p.body);
+    const resultado = await d.administrar.guardar(barberiaId, datos);
+    if (datos.atencionHumana !== undefined) await d.auditoria.registrar(actorDe(p), {
+      accion: "whatsapp.ajustar-atencion", entidad: "barberia", entidadId: barberiaId, barberiaId, detalles: { atencionHumana: datos.atencionHumana },
+    });
+    const { wabaId, phoneNumberId, ...info } = resultado;
+    return r.send({ ...info, wabaId: actorDe(p).rol === "SUPERADMIN" ? wabaId : null,
+      phoneNumberId: actorDe(p).rol === "SUPERADMIN" ? phoneNumberId : null });
   });
   api.put(`${base}/conexion`, soloSuperadmin, async (p, r) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
@@ -76,6 +98,58 @@ export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencia
   const soloPanel = { onRequest: async (p: FastifyRequest) => {
     if (p.headers.origin !== d.alta.origen) throw new ErrorNoAutorizado("Origen del panel no autorizado");
   } };
+  api.post(`${base}/alta-meta/sincronizacion`, { ...soloPanel, bodyLimit: 1024 }, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    const { accion } = z.strictObject({ accion: z.enum(["iniciar", "retirar"]) }).parse(p.body);
+    if (!d.alta.sincronizacion || !await d.slugActivo(barberiaId)) throw new ErrorReglaNegocio("No hay una cuenta de coexistencia disponible.");
+    if (accion === "iniciar") await d.alta.sincronizacion.iniciar(barberiaId);
+    else await d.alta.sincronizacion.retirar(barberiaId);
+    await d.auditoria.registrar(actorDe(p), {
+      accion: `whatsapp.${accion}-sincronizacion`, entidad: "barberia", entidadId: barberiaId, barberiaId,
+    });
+    return r.code(204).send();
+  });
+  const permiteMigrar = (p: FastifyRequest, solicitado?: boolean) => {
+    if (solicitado && actorDe(p).rol !== "SUPERADMIN") throw new ErrorNoAutorizado("La migración manual requiere superadmin.");
+    return !!solicitado;
+  };
+  const plantillasDe = async (p: FastifyRequest) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    if (!d.alta.plantillas || !await d.slugActivo(barberiaId)) throw new ErrorReglaNegocio("El catálogo de Meta no está disponible.");
+    return { barberiaId, plantillas: d.alta.plantillas };
+  };
+  api.get(`${base}/plantillas-meta`, async (p, r) => {
+    const { barberiaId, plantillas } = await plantillasDe(p);
+    const { desde } = z.strictObject({ desde: z.string().max(2048).optional() }).parse(p.query);
+    return r.header("Cache-Control", "no-store").send(await plantillas.listar(barberiaId, desde));
+  });
+  api.post(`${base}/plantillas-meta`, { ...soloPanel, bodyLimit: 2048 }, async (p, r) => {
+    const { barberiaId, plantillas } = await plantillasDe(p);
+    const datos = z.strictObject({ uso: z.enum(USOS_PLANTILLA), nombre: nombrePlantilla.unwrap(),
+      idioma: z.string().regex(/^es(?:_[A-Z]{2})?$/) }).parse(p.body);
+    const resultado = await plantillas.crear(barberiaId, datos);
+    await d.auditoria.registrar(actorDe(p), { accion: "whatsapp.enviar-plantilla", entidad: "barberia", entidadId: barberiaId, barberiaId });
+    return r.code(201).send(resultado);
+  });
+  api.post(`${base}/plantillas-meta/asociar`, { ...soloPanel, bodyLimit: 4096 }, async (p, r) => {
+    const { barberiaId, plantillas } = await plantillasDe(p);
+    await plantillas.asociar(barberiaId, asignaciones.parse(p.body));
+    await d.auditoria.registrar(actorDe(p), { accion: "whatsapp.asociar-plantillas", entidad: "barberia", entidadId: barberiaId, barberiaId });
+    return r.code(204).send();
+  });
+  api.post(`${base}/verificar`, soloPanel, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    if (!await d.slugActivo(barberiaId)) throw new ErrorNoEncontrado("Barbería activa no encontrada");
+    const info = await d.administrar.obtener(barberiaId);
+    if (info.origen === "manual") await d.administrar.comprobarManual(barberiaId);
+    else {
+      if (!d.alta.servicio || !info.phoneNumberId || !info.wabaId) throw new ErrorReglaNegocio("No existe una cuenta que verificar.");
+      const token = await d.alta.tokenActivo(barberiaId, info.phoneNumberId);
+      if (!token) throw new ErrorReglaNegocio("La autorización ya no está vigente. Reconecta desde el panel.");
+      await d.alta.servicio.comprobar({ phoneNumberId: info.phoneNumberId, wabaId: info.wabaId, coexistencia: info.coexistencia }, token);
+    }
+    return r.code(204).send();
+  });
   api.post(`${base}/alta-meta`, soloPanel, async (p, r) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     if (!d.alta.configuracion || !d.alta.servicio) throw new ErrorReglaNegocio("Embedded Signup todavía no está habilitado");
@@ -88,8 +162,24 @@ export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencia
     if (!await d.slugActivo(barberiaId)) throw new ErrorNoEncontrado("Barbería activa no encontrada");
     const entrada = altaCompletada.parse(p.body);
     if (entrada.coexistencia && !d.alta.configuracion.coexistencia) throw new ErrorReglaNegocio("Coexistencia todavía no está habilitada");
-    await d.alta.servicio.completar({ barberiaId, sesionId: sesionDe(p).sesionId }, entrada);
+    const resultado = await d.alta.servicio.completar({ barberiaId, sesionId: sesionDe(p).sesionId }, entrada, permiteMigrar(p, entrada.migrarManual));
+    if (resultado === "pin-requerido") return r.code(202).send({ estado: resultado });
     await d.auditoria.registrar(actorDe(p), { accion: "whatsapp.vincular-meta", entidad: "barberia", entidadId: barberiaId, barberiaId });
+    return r.code(204).send();
+  });
+  api.post(`${base}/alta-meta/reintentar`, { ...soloPanel, bodyLimit: 2048 }, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    if (!d.alta.configuracion || !d.alta.servicio || !await d.slugActivo(barberiaId)) throw new ErrorReglaNegocio("El alta no está disponible.");
+    const { estado, pin, migrarManual } = z.strictObject({ estado: estadoAlta, pin: pinAlta, migrarManual: z.boolean().optional() }).parse(p.body);
+    const resultado = await d.alta.servicio.reintentar({ barberiaId, sesionId: sesionDe(p).sesionId }, estado, permiteMigrar(p, migrarManual), pin);
+    if (resultado === "pin-requerido") return r.code(202).send({ estado: resultado });
+    await d.auditoria.registrar(actorDe(p), { accion: "whatsapp.vincular-meta", entidad: "barberia", entidadId: barberiaId, barberiaId });
+    return r.code(204).send();
+  });
+  api.post(`${base}/alta-meta/cancelar`, { ...soloPanel, bodyLimit: 2048 }, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    const { estado } = z.strictObject({ estado: estadoAlta }).parse(p.body);
+    await d.alta.servicio?.cancelar({ barberiaId, sesionId: sesionDe(p).sesionId }, estado);
     return r.code(204).send();
   });
   api.delete(`${base}/alta-meta`, soloPanel, async (p, r) => {
