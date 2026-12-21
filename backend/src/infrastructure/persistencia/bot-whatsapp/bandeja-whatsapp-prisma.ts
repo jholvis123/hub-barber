@@ -14,7 +14,7 @@ function mensajes(clave: ClaveAtencion) {
   return { barberiaId: clave.barberiaId, phoneNumberId: clave.phoneNumberId, telefono: clave.destinatario };
 }
 
-async function bloquear(tx: Prisma.TransactionClient, clave: ClaveAtencion) {
+export async function bloquearHiloWhatsapp(tx: Prisma.TransactionClient, clave: ClaveAtencion) {
   const id = `atencion-whatsapp:${clave.barberiaId}:${clave.phoneNumberId}:${clave.destinatario}`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))`;
 }
@@ -44,8 +44,8 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
       const previa = await tx.identidadWhatsapp.findUnique({ where });
       if (previa) return clave.destinatario; // No une dos teléfonos ante cambios de identidad.
       const alternativa = { ...clave, destinatario: bsuid };
-      await bloquear(tx, clave);
-      await bloquear(tx, alternativa);
+      await bloquearHiloWhatsapp(tx, clave);
+      await bloquearHiloWhatsapp(tx, alternativa);
       await tx.identidadWhatsapp.create({ data: { ...ambito, telefono: clave.destinatario } });
       const anterior = await tx.hiloWhatsapp.findUnique({ where: { barberiaId_phoneNumberId_destinatario: llave(alternativa) } });
       if (!anterior) return clave.destinatario;
@@ -54,6 +54,13 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
         revision: { increment: 1 }, humana: actual.humana || anterior.humana, solicitada: actual.solicitada || anterior.solicitada,
         pausaHasta: +(actual.pausaHasta ?? 0) >= +(anterior.pausaHasta ?? 0) ? actual.pausaHasta : anterior.pausaHasta,
         decisionEn: +(actual.decisionEn ?? 0) >= +(anterior.decisionEn ?? 0) ? actual.decisionEn : anterior.decisionEn,
+        turnosRecientes: [...actual.turnosRecientes, ...anterior.turnosRecientes].sort((a, b) => +b - +a).slice(0, 5),
+        incidentesRecientes: [...actual.incidentesRecientes, ...anterior.incidentesRecientes].sort((a, b) => +b - +a).slice(0, 3),
+        pausaAbusoHasta: +(actual.pausaAbusoHasta ?? 0) >= +(anterior.pausaAbusoHasta ?? 0) ? actual.pausaAbusoHasta : anterior.pausaAbusoHasta,
+        avisoLimiteEn: +(actual.avisoLimiteEn ?? 0) >= +(anterior.avisoLimiteEn ?? 0) ? actual.avisoLimiteEn : anterior.avisoLimiteEn,
+        diaIa: +(actual.diaIa ?? 0) >= +(anterior.diaIa ?? 0) ? actual.diaIa : anterior.diaIa,
+        consultasIa: +(actual.diaIa ?? 0) === +(anterior.diaIa ?? 0) ? actual.consultasIa + anterior.consultasIa
+          : +(actual.diaIa ?? 0) > +(anterior.diaIa ?? 0) ? actual.consultasIa : anterior.consultasIa,
       } });
       await tx.mensajeWhatsapp.updateMany({ where: mensajes(alternativa), data: { telefono: clave.destinatario } });
       await tx.hiloWhatsapp.delete({ where: { id: anterior.id } });
@@ -67,7 +74,7 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
 
   async eco(clave: ClaveAtencion, evento: EventoHumano, pausa: 15 | 30 | 60 | null | undefined) {
     await this.db.$transaction(async (tx) => {
-      await bloquear(tx, clave);
+      await bloquearHiloWhatsapp(tx, clave);
       const { count } = await tx.mensajeWhatsapp.createMany({ skipDuplicates: true, data: {
         ...mensajes(clave), direccion: "SALIENTE", waMessageId: evento.id, tipo: evento.tipo,
         origenAtencion: "humano-app", eventoEn: evento.fecha, contenido: { texto: evento.texto },
@@ -98,7 +105,7 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
 
   conHilo<T>(clave: ClaveAtencion, ejecutar: (hilo: HiloWhatsapp) => Promise<T>) {
     return this.db.$transaction(async (tx) => {
-      await bloquear(tx, clave);
+      await bloquearHiloWhatsapp(tx, clave);
       const hilo = await tx.hiloWhatsapp.findUnique({ where: { barberiaId_phoneNumberId_destinatario: llave(clave) } });
       return hilo ? ejecutar(hilo) : undefined;
     }, { timeout: 20_000 });
@@ -106,7 +113,7 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
 
   async decidir(clave: ClaveAtencion, accion: "pedir" | "pausar" | "reanudar", ahora: Date, minutos?: MinutosPausa) {
     await this.db.$transaction(async (tx) => {
-      await bloquear(tx, clave);
+      await bloquearHiloWhatsapp(tx, clave);
       const hilo = await tocar(tx, clave, ahora);
       await tx.hiloWhatsapp.update({ where: { id: hilo.id }, data: {
         humana: accion !== "reanudar" && (minutos === undefined || hilo.humana),
@@ -179,7 +186,7 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
   async enviarManual(clave: ClaveAtencion, operacion: string, texto: string, enviar: () => Promise<{ waMessageId: string | null }>) {
     const datos = mensajes(clave);
     const reservada = await this.db.$transaction(async (tx) => {
-      await bloquear(tx, clave);
+      await bloquearHiloWhatsapp(tx, clave);
       const anterior = await tx.mensajeWhatsapp.findUnique({ where: { id: operacion }, select: { barberiaId: true, phoneNumberId: true, telefono: true } });
       if (anterior) {
         if (anterior.barberiaId !== datos.barberiaId || anterior.phoneNumberId !== datos.phoneNumberId || anterior.telefono !== datos.telefono) {

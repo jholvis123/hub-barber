@@ -22,6 +22,8 @@ export interface EstadoConversacion extends SeleccionConversacion {
   inicioAnterior?: string;
   opciones?: OpcionConversacion[];
   pagina?: number;
+  historial?: { rol: "cliente" | "asistente"; evento: string }[];
+  ultimoEntranteEn?: string;
 }
 
 export interface ClaveConversacion {

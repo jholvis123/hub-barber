@@ -8,14 +8,15 @@ const ID = "3f2b8c1e-9a4d-4e6f-b1c2-0d9e8f7a6b5c";
 
 describe("interpretar mensajes", () => {
   it("los botones de la tarjeta confirman o cancelan esa reserva", () => {
-    expect(interpretarMensaje({ botonId: idBoton("confirmar", ID) })).toEqual({ tipo: "confirmar", reservaId: ID });
-    expect(interpretarMensaje({ botonId: `CANCELAR:${ID.toUpperCase()}` })).toEqual({ tipo: "cancelar", reservaId: ID });
+    expect(interpretarMensaje({ tipo: "boton", botonId: idBoton("confirmar", ID) })).toEqual({ tipo: "confirmar", reservaId: ID });
+    expect(interpretarMensaje({ tipo: "boton", botonId: `CANCELAR:${ID.toUpperCase()}` })).toEqual({ tipo: "cancelar", reservaId: ID });
   });
 
   it("cualquier otro mensaje o botón desconocido se responde con el enlace para reservar", () => {
-    expect(interpretarMensaje({ botonId: null })).toEqual({ tipo: "reservar" });
-    expect(interpretarMensaje({ botonId: "confirmar:no-es-un-id" })).toEqual({ tipo: "reservar" });
-    expect(interpretarMensaje({ botonId: `borrar:${ID}` })).toEqual({ tipo: "reservar" });
+    expect(interpretarMensaje({ tipo: "texto", botonId: null })).toEqual({ tipo: "reservar" });
+    expect(interpretarMensaje({ tipo: "boton", botonId: "confirmar:no-es-un-id" })).toEqual({ tipo: "reservar" });
+    expect(interpretarMensaje({ tipo: "boton", botonId: `borrar:${ID}` })).toEqual({ tipo: "reservar" });
+    expect(interpretarMensaje({ tipo: "texto", botonId: `cancelar:${ID}` })).toEqual({ tipo: "reservar" });
   });
 });
 

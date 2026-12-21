@@ -1,26 +1,45 @@
 import type { ConsumoDiaIa, ConsumoIa, LimitesIa, TurnoIa } from "../../../application/bot-whatsapp/puertos/consumo-ia.js";
 import type { TokensInterpretacion } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
 import type { BaseDatos } from "../prisma.js";
+import { bloquearHiloWhatsapp } from "./bandeja-whatsapp-prisma.js";
+import { contarBloqueo } from "./proteccion-chat-whatsapp-prisma.js";
 
 export class ConsumoIaPrisma implements ConsumoIa {
   constructor(private readonly db: BaseDatos) {}
 
-  reservar({ barberiaId, dia, proveedor, reservaTokens }: TurnoIa, limites: LimitesIa) {
+  reservar({ barberiaId, dia, proveedor, reservaTokens, cliente }: TurnoIa, limites: LimitesIa) {
     return this.db.$transaction(async (tx) => {
       const llave = `consumo-ia:${barberiaId}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${llave}, 0))`;
+      const denegar = async () => {
+        await contarBloqueo(tx, barberiaId, "cuota-barberia", dia);
+        return false;
+      };
       const { _sum } = await tx.consumoIaWhatsapp.aggregate({
         where: { barberiaId, dia }, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true },
       });
       const tokens = (_sum.entrada ?? 0) + (_sum.salida ?? 0) + (_sum.reservados ?? 0);
-      if ((_sum.solicitudes ?? 0) >= limites.solicitudes || tokens + reservaTokens > limites.tokens) return false;
+      if ((_sum.solicitudes ?? 0) >= limites.solicitudes || tokens + reservaTokens > limites.tokens) return denegar();
       if (limites.mes) {
         const inicio = new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), 1));
         const { _sum: mes } = await tx.consumoIaWhatsapp.aggregate({
           where: { barberiaId, dia: { gte: inicio, lte: dia } }, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true },
         });
         const tokensMes = (mes.entrada ?? 0) + (mes.salida ?? 0) + (mes.reservados ?? 0);
-        if ((mes.solicitudes ?? 0) >= limites.mes.solicitudes || tokensMes + reservaTokens > limites.mes.tokens) return false;
+        if ((mes.solicitudes ?? 0) >= limites.mes.solicitudes || tokensMes + reservaTokens > limites.mes.tokens) return denegar();
+      }
+      if (cliente) {
+        if (cliente.clave.barberiaId !== barberiaId) return false;
+        await bloquearHiloWhatsapp(tx, cliente.clave);
+        const hilo = await tx.hiloWhatsapp.findUnique({ where: { barberiaId_phoneNumberId_destinatario: cliente.clave } });
+        if (!hilo || hilo.operacionBot !== cliente.operacion || !hilo.procesandoHasta || hilo.procesandoHasta <= new Date() ||
+          hilo.pausaAbusoHasta && hilo.pausaAbusoHasta > new Date()) return false;
+        const usadas = hilo.diaIa && +hilo.diaIa === +dia ? hilo.consultasIa : 0;
+        if (usadas >= cliente.limite) {
+          await contarBloqueo(tx, barberiaId, "cuota-cliente", dia);
+          return false;
+        }
+        await tx.hiloWhatsapp.update({ where: { id: hilo.id }, data: { diaIa: dia, consultasIa: usadas + 1 } });
       }
       await tx.consumoIaWhatsapp.upsert({
         where: { barberiaId_dia_proveedor: { barberiaId, dia, proveedor } },

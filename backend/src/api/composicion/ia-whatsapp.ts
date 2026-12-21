@@ -8,15 +8,17 @@ import { ConfiguracionIaPrisma } from "../../infrastructure/persistencia/bot-wha
 import { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
 import { ConsumoIaPrisma } from "../../infrastructure/persistencia/bot-whatsapp/consumo-ia-prisma.js";
 import type { BaseDatos } from "../../infrastructure/persistencia/prisma.js";
+import { ProteccionChatWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/proteccion-chat-whatsapp-prisma.js";
 
 export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
   const consumo = new ConsumoIaPrisma(db);
+  const proteccion = new ProteccionChatWhatsappPrisma(db);
   const limites = { solicitudes: e.WHATSAPP_IA_SOLICITUDES_DIA, tokens: e.WHATSAPP_IA_TOKENS_DIA };
-  const config = { timeoutMs: e.WHATSAPP_IA_TIMEOUT_MS, maxEntrada: e.WHATSAPP_IA_MAX_ENTRADA, maxSalida: e.WHATSAPP_IA_MAX_SALIDA };
+  const config = { timeoutMs: e.WHATSAPP_IA_TIMEOUT_MS, maxEntrada: e.WHATSAPP_IA_MAX_ENTRADA, maxSalida: Math.min(300, e.WHATSAPP_IA_MAX_SALIDA) };
   const adaptadores = { deepseek: InterpretadorDeepSeek, openai: InterpretadorOpenAI, gemini: InterpretadorGemini };
   const byok = new IaPorBarberia(new ConfiguracionIaPrisma(db), consumo, reloj,
     e.WHATSAPP_IA_CLAVE_MAESTRA ? new CifradoTokenWhatsapp(Buffer.from(e.WHATSAPP_IA_CLAVE_MAESTRA, "hex")) : null,
-    (proveedor, clave) => new adaptadores[proveedor]({ ...config, clave, modelo: MODELOS_IA[proveedor] }),
+    (proveedor, clave, salidaMaxima) => new adaptadores[proveedor]({ ...config, clave, modelo: MODELOS_IA[proveedor], maxSalida: Math.min(config.maxSalida, salidaMaxima) }),
     e.WHATSAPP_IA_DATOS_REALES);
   const deepseek = e.DEEPSEEK_API_KEY ? {
     adaptador: new InterpretadorDeepSeek({ ...config, clave: e.DEEPSEEK_API_KEY, modelo: e.WHATSAPP_IA_DEEPSEEK_MODELO }),
@@ -27,12 +29,14 @@ export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
     tarifaEntrada: e.WHATSAPP_IA_OPENAI_USD_ENTRADA_M, tarifaSalida: e.WHATSAPP_IA_OPENAI_USD_SALIDA_M,
   } : undefined;
   return {
-    byok,
+    byok, proteccion,
     async resumen(barberiaId: string) {
       const hoy = diaConsumoIa(reloj.ahora());
       const inicioMes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
-      const [dia, mes] = await Promise.all([consumo.resumen(barberiaId, hoy, hoy), consumo.resumen(barberiaId, inicioMes, hoy)]);
-      return { dia, mes };
+      const [dia, mes, seguridad] = await Promise.all([
+        consumo.resumen(barberiaId, hoy, hoy), consumo.resumen(barberiaId, inicioMes, hoy), proteccion.resumen(barberiaId, inicioMes),
+      ]);
+      return { dia, mes, seguridad };
     },
     interpretador: new InterpretarConLimites(e.WHATSAPP_IA_PROVEEDOR, { deepseek, openai }, consumo, limites, reloj),
     async consultar(barberiaId: string) {

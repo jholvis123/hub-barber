@@ -9,8 +9,9 @@ import type { ReprogramarReservaCliente } from "../../reservas/casos/reprogramar
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { ConversacionesWhatsapp, EstadoConversacion, OpcionConversacion, RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
-import { contextoInterpretacion, normalizarChat, reglaChat } from "../mensajes/lenguaje-conversacion.js";
-import type { InterpretadorConversacion, LecturaConversacion, MotorConversacion } from "../puertos/interpretador-conversacion.js";
+import { contextoInterpretacion, normalizarChat, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
+import { INTENCIONES_CONVERSACION, type InterpretadorConversacion, type LecturaConversacion, type MotorConversacion } from "../puertos/interpretador-conversacion.js";
+import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 
 interface DatosConversacion {
   barberiaId: string;
@@ -22,6 +23,9 @@ interface DatosConversacion {
   texto: string;
   ajustes: AjustesWhatsapp;
   motor?: MotorConversacion;
+  memoriaMensajes?: number;
+  cliente?: Parameters<InterpretadorConversacion["interpretar"]>[1]["cliente"];
+  recibidoEn?: Date;
 }
 
 export interface CitaConversacion {
@@ -40,11 +44,14 @@ interface Dependencias {
   listar: (barberiaId: string, telefono: string, ahora: Date) => Promise<CitaConversacion[]>;
   reloj: Reloj;
   interpretador?: InterpretadorConversacion;
+  proteccion?: Pick<ProteccionChatWhatsapp, "registrar">;
   reprogramar?: ReprogramarReservaCliente["ejecutar"];
 }
 
 const MENU: EstadoConversacion = { paso: "menu" };
 const POR_PAGINA = 8;
+const EVENTOS_MEMORIA = new Set<string>([...INTENCIONES_CONVERSACION, "mensaje", "menu", "servicio", "barbero", "fecha", "hora",
+  "confirmar", "confirmar-cita", "confirmar-cancelacion", "lista", "elegir-reprogramacion", "confirmar-reprogramacion"]);
 
 /** Solo la cortesía puede venir del proveedor. El contenido del negocio se compone aparte. */
 const FORMULAS_CORTESIA = new Set([
@@ -92,13 +99,32 @@ export class ConversarWhatsapp {
     if (barberia.id !== datos.barberiaId) throw new ErrorNoEncontrado("Barbería no encontrada");
     const clave = { barberiaId: datos.barberiaId, canal: datos.canal, interlocutor: datos.interlocutor };
     return this.d.conversaciones.procesar(clave, ahora, async (estado) => {
+      if (datos.recibidoEn && estado.ultimoEntranteEn && +datos.recibidoEn < Date.parse(estado.ultimoEntranteEn)) {
+        return { estado, motor: "reglas", texto: "Ese mensaje llegó fuera de orden. Responde al último mensaje para continuar." };
+      }
+      if (solicitudFueraDeAlcance(datos.texto) || redactarCredenciales(datos.texto) !== datos.texto) {
+        await this.d.proteccion?.registrar(datos.barberiaId, "politica", ahora);
+        return { estado, motor: "reglas", texto: "Puedo ayudarte con servicios, horarios y tus citas en esta barbería." };
+      }
+      const limite = Math.min(10, datos.memoriaMensajes ?? 10);
+      // El historial no guarda texto, nombres ni respuestas del proveedor.
+      const historial = limite === 0 ? [] : (estado.historial ?? []).filter((h) =>
+        (h?.rol === "cliente" || h?.rol === "asistente") && EVENTOS_MEMORIA.has(h.evento)).slice(-limite);
+      estado = { ...estado, historial };
       const respuesta = await this.decidir(datos, barberia, estado, ahora);
       const memoria = { ...estado.memoria };
       for (const clave of ["servicioId", "barberoId", "fecha", "horaSolicitada"] as const) {
         const valor = respuesta.estado[clave] ?? estado[clave];
         if (valor) memoria[clave] = valor;
       }
-      return { motor: "reglas", ...respuesta, estado: { ...respuesta.estado, memoria } };
+      const eventos: NonNullable<EstadoConversacion["historial"]> = [
+        ...historial, { rol: "cliente", evento: respuesta.estado.intencion ?? "mensaje" },
+        { rol: "asistente", evento: respuesta.estado.paso },
+      ];
+      return { motor: "reglas", ...respuesta, estado: {
+        ...respuesta.estado, memoria, historial: limite === 0 ? [] : eventos.slice(-limite),
+        ultimoEntranteEn: datos.recibidoEn?.toISOString(),
+      } };
     });
   }
 
@@ -130,11 +156,14 @@ export class ConversarWhatsapp {
       && estado.opciones?.some((o) => normalizarChat(o.texto.split(" — ")[0] ?? "") === texto)) return local();
     const contexto = contextoInterpretacion(datos.texto, datos.nombre, datos.telefono, barberia, estado, ahora);
     if (!contexto?.entrada.mensaje.trim()) return local();
-    const r = await this.d.interpretador.interpretar(contexto.entrada, { barberiaId: datos.barberiaId, motor: datos.motor })
+    const r = await this.d.interpretador.interpretar(contexto.entrada, { barberiaId: datos.barberiaId, motor: datos.motor, cliente: datos.cliente })
       .catch(() => ({ lectura: null, motor: "reglas", fallback: "error-proveedor" } as const));
+    if (r.fallback === "limite") {
+      return { estado, texto: "Por ahora atiendo sin IA. Puedes consultar «servicios», «horarios» o «mis citas».", motor: "reglas", fallback: "limite" };
+    }
     if (!r.lectura || r.lectura.intencion === "desconocida") return { ...await local(), motor: "reglas", fallback: r.fallback };
     const { lectura } = r;
-    if (lectura.servicio !== null && !contexto.servicios[lectura.servicio - 1] ||
+    if (!INTENCIONES_CONVERSACION.includes(lectura.intencion) || lectura.servicio !== null && !contexto.servicios[lectura.servicio - 1] ||
         lectura.barbero !== null && !contexto.barberos[lectura.barbero - 1]) {
       return { ...await local(), fallback: "sin-interpretacion" };
     }
@@ -185,8 +214,10 @@ export class ConversarWhatsapp {
         }
         return this.continuar(barberia, { ...base, intencion }, siguiente, ahora);
       }
-      default:
+      case "hola": case "barberos": case "mis_citas": case "web": case "equipo":
         return this.reglas(datos, barberia, estado, ahora, lectura.intencion);
+      default:
+        return { estado, texto: "Puedo ayudarte con servicios, horarios y tus citas." };
     }
   }
 

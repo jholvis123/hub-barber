@@ -2,6 +2,8 @@
 
 Cada barbería tiene sus propios ajustes, clave, aprobación y cupos. Solo `SUPERADMIN` puede consultar estos datos o modificarlos. Sin una configuración activa, verificada y aprobada, el número continúa atendiendo por reglas si las respuestas automáticas están habilitadas. Las claves globales anteriores **no se usan en WhatsApp real**. Se conservan para el simulador comparativo, disponible solo para superadmin en desarrollo con PostgreSQL local.
 
+Consulta la [auditoría de seguridad y los límites por cliente](WHATSAPP-IA-SEGURIDAD.md).
+
 | Proveedor | Modelo permitido en el panel | API |
 |---|---|---|
 | Google Gemini | [`gemini-3.5-flash-lite`](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) | [`generateContent`](https://ai.google.dev/api/generate-content), salida JSON y cabecera `x-goog-api-key`. |
@@ -68,6 +70,8 @@ La memoria utiliza el estado existente por barbería, canal e interlocutor; cons
 ## Cupos y métricas
 
 La migración `20261231100000_prompt_ia_superadmin` agrega únicamente una columna de texto con valor inicial vacío. Conserva credenciales cifradas, consentimientos, cuotas e historiales existentes. El cambio de roles y los nuevos ajustes en el JSON de WhatsApp no requieren otra migración.
+
+`20270101100000_proteccion_chatbot_ia` agrega los límites por cliente y estadísticas de bloqueos sin cambiar los ajustes BYOK existentes.
 
 Los límites diarios y mensuales se configuran en el panel y se calculan en UTC, sumando todas las llamadas contabilizadas de una barbería. Cero bloquea consumo. Se reserva cupo transaccional antes de cada llamada concurrente y se sustituye la estimación por el uso medido cuando el proveedor lo devuelve. Las llamadas sin medición conservan el cupo comprometido durante el periodo. El panel muestra contadores y códigos de error resumidos; la facturación real se consulta con el proveedor. Los límites no son una garantía del importe facturado.
 

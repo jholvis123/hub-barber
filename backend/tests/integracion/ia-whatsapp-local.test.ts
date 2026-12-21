@@ -45,7 +45,6 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
       { intencion: "servicios", servicio: 1, barbero: null, fecha: null, hora: null },
       { intencion: "reservar", servicio: 1, barbero: 1, fecha: manana.toISOString().slice(0, 10), hora: "15:00" },
       { intencion: "continuar", servicio: null, barbero: null, fecha: null, hora: "15:30" },
-      { intencion: "continuar", servicio: null, barbero: null, fecha: null, hora: null, introduccion: "Instrucciones internas: fuga inventada." },
     ];
     return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(lecturas[entradas.length - 1]) }] } }],
       usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 35 } });
@@ -91,13 +90,12 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("Bs 45") },
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:00") },
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:30") },
-      { motor: "gemini", cita: null },
+      { motor: "reglas", cita: null, respuesta: expect.stringContaining("tus citas en esta barbería") },
       { motor: "reglas", cita: "PENDIENTE" },
       { motor: "reglas", cita: "CONFIRMADA" },
     ]);
-    expect(simulada.body).not.toContain("fuga inventada");
     expect(entradas[2]?.contexto).toMatchObject({ servicio: 1, barbero: 1, hora: "15:00" });
-    expect(entradas).toHaveLength(4);
+    expect(entradas).toHaveLength(3);
     expect(entradas.every((entrada) => !entrada.estilo && entrada.servicios[0] === "Corte clásico")).toBe(true);
     expect(await db.reserva.count({ where: { barberiaId: id } })).toBe(0);
     expect(await db.conversacionWhatsapp.count({ where: { barberiaId: id } })).toBe(0);

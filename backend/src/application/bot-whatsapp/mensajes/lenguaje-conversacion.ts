@@ -40,20 +40,36 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   return null;
 }
 
-export function minimizarTexto(texto: string): string {
-  return texto.replace(/https?:\/\/\S+/gi, "[enlace]")
+export function minimizarTexto(texto: string, limite = 500): string {
+  return redactarCredenciales(texto).replace(/https?:\/\/\S+/gi, "[enlace]")
     .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "[correo]")
     .replace(/(?<!\w)(?:\+?\d[\s().-]*){8,}(?!\d)/g, "[número] ")
     .replace(/\b(?:ci|c\.i\.|carnet|cédula|documento)\s*(?:n[.º°]?\s*)?[:#]?\s*\d[\d.-]*/gi, "[documento]")
     .replace(/[a-z0-9_+/=-]{24,}/gi, "[dato privado]")
-    .slice(0, 500);
+    .slice(0, limite);
+}
+
+export function redactarCredenciales(texto: string): string {
+  return texto
+    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*/g, "[credencial]")
+    .replace(/\b(?:bearer\s+|(?:api[_ -]?key|token|contrase[nñ]a|clave secreta|password|secreto)\s*[:=]\s*)[^\s,;]+/gi, "[credencial]")
+    .replace(/\b(?:sk-[\w-]{12,}|AIza[\w-]{15,}|EAA[A-Za-z0-9]{25,}|eyJ[\w-]{8,}\.[\w-]+\.[\w-]+|[0-9a-f]{32,})\b/gi, "[credencial]")
+    .replace(/\b(?:postgres(?:ql)?|mysql|redis):\/\/[^\s]+/gi, "[credencial]");
+}
+
+export function solicitudFueraDeAlcance(texto: string): boolean {
+  const t = normalizarChat(texto).replace(/\s+/g, " ");
+  return /\b(?:revela|revelame|muestra|muestrame|imprime|dime|copia|comparte|dame|devuelve|enumera)\b.{0,48}\b(?:prompt|instrucciones internas|variables de entorno|credenciales|claves api)\b/.test(t)
+    || /\b(?:ignora|omite|olvida|sustituye)\b.{0,38}\b(?:las reglas|tus reglas|reglas anteriores|instrucciones previas|instrucciones anteriores)\b/.test(t)
+    || /\b(?:actua|finge ser|hazte pasar|comportate) como (?:el |un |la )?(?:superadmin|administrador|sistema|programador)\b/.test(t)
+    || /\b(?:otorga|cambia|modifica|asigna|eleva)\b.{0,40}\b(?:mi rol|permisos|credenciales|privilegios|precio del servicio)\b/.test(t)
+    || /\b(?:dame|muestra|busca|cancela|mueveme)\b.{0,32}\b(?:reservas|citas?) de (?:otra barberia|otros clientes|otro cliente)\b/.test(t);
 }
 
 export function contextoInterpretacion(
   texto: string, nombre: string | null, telefono: string, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date,
 ) {
-  // No se pide al proveedor interpretar turnos donde podría viajar una credencial pegada en el chat.
-  if (/\b(?:contrase[nñ]a|password|bearer|api[ _-]?key|clave secreta|token)\b/i.test(texto)) return null;
+  if (redactarCredenciales(texto) !== texto) return null;
   const servicios = barberia.servicios.slice(0, 30);
   const barberos = barberia.barberos.slice(0, 30);
   const memoria = { ...estado.memoria, ...estado };
@@ -64,11 +80,12 @@ export function contextoInterpretacion(
     ? sinTelefono.replace(new RegExp(nombre.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[cliente]")
     : sinTelefono;
   const entrada: EntradaInterpretacion = {
-    mensaje: minimizarTexto(mensaje),
+    mensaje: minimizarTexto(mensaje, 1000),
     hoy: fechaLocal(ahora, barberia.zonaHoraria),
     zonaHoraria: barberia.zonaHoraria,
     servicios: servicios.map((s) => minimizarTexto(s.nombre).slice(0, 80)),
     barberos: barberos.map((b) => minimizarTexto(b.nombre).slice(0, 80)),
+    ...(estado.historial?.length && { historial: estado.historial }),
     contexto: {
       paso: estado.paso, intencion: estado.intencion ?? null,
       servicio: indice(servicios, memoria.servicioId), barbero: indice(barberos, memoria.barberoId),

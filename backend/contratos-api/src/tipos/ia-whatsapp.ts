@@ -17,6 +17,12 @@ export interface AjustesIaWhatsapp {
   solicitudesMes: number;
   tokensDia: number;
   tokensMes: number;
+  mensajesMinuto: number;
+  consultasClienteDia: number;
+  maxCaracteres: number;
+  salidaMaxima: number;
+  memoriaMensajes: number;
+  pausaAbusoMinutos: number;
 }
 
 export interface ConsumoIaWhatsapp {
@@ -36,7 +42,7 @@ export interface IaWhatsappAdmin {
     datosRealesDisponibles: boolean;
     pausada: boolean;
   };
-  consumo: { dia: ConsumoIaWhatsapp; mes: ConsumoIaWhatsapp };
+  consumo: { dia: ConsumoIaWhatsapp; mes: ConsumoIaWhatsapp; seguridad: { motivo: string; total: number }[] };
 }
 
 export interface SimulacionIaWhatsapp {

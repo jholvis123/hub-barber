@@ -57,7 +57,7 @@ export class WebhookControlador {
         await this.opciones.sincronizacion?.rechazarHistorial(negativa.data.metadata.phone_number_id);
         return respuesta.send({ ok: true });
       }
-      peticion.log.warn({ problemas: cuerpo.error.issues }, "Webhook de WhatsApp con formato inesperado");
+      peticion.log.warn({ problemas: cuerpo.error.issues.length }, "Webhook de WhatsApp con formato inesperado");
       return respuesta.send({ ok: true });
     }
 
@@ -77,8 +77,8 @@ export class WebhookControlador {
       try {
         const resultado = await this.atender.ejecutar(mensaje);
         peticion.log.info({ waMessageId: mensaje.waMessageId, resultado }, "Mensaje de WhatsApp atendido");
-      } catch (error) {
-        peticion.log.error({ err: error, waMessageId: mensaje.waMessageId }, "No se pudo atender el mensaje de WhatsApp");
+      } catch {
+        peticion.log.error({ waMessageId: mensaje.waMessageId }, "No se pudo atender el mensaje de WhatsApp");
       }
     }
     if (verificarFirma && this.opciones.sincronizacion) {

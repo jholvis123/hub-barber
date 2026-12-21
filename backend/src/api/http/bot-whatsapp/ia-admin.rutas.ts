@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { IaPorBarberia } from "../../../application/bot-whatsapp/casos/ia-por-barberia.js";
-import { MODELOS_IA } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { LIMITES_SEGURIDAD_CHAT, MODELOS_IA } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
 import { ErrorNoAutorizado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 import { actorDe } from "../sesiones/requerir-administrador.js";
@@ -17,6 +17,12 @@ const ajustesIa = z.strictObject({
   longitud: z.enum(["breve", "normal"]), emojis: z.boolean(),
   solicitudesDia: z.number().int().min(0).max(1000), solicitudesMes: z.number().int().min(0).max(20_000),
   tokensDia: z.number().int().min(0).max(2_000_000), tokensMes: z.number().int().min(0).max(30_000_000),
+  mensajesMinuto: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.mensajesMinuto).optional(),
+  consultasClienteDia: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.consultasClienteDia).optional(),
+  maxCaracteres: z.number().int().min(100).max(LIMITES_SEGURIDAD_CHAT.maxCaracteres).optional(),
+  salidaMaxima: z.number().int().min(64).max(LIMITES_SEGURIDAD_CHAT.salidaMaxima).optional(),
+  memoriaMensajes: z.number().int().min(0).max(LIMITES_SEGURIDAD_CHAT.memoriaMensajes).optional(),
+  pausaAbusoMinutos: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.pausaAbusoMinutos).optional(),
 }).refine((a) => a.modelo === MODELOS_IA[a.proveedor], { message: "El modelo no corresponde al proveedor.", path: ["modelo"] });
 
 export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen: string, resumen: (id: string) => Promise<unknown>) {

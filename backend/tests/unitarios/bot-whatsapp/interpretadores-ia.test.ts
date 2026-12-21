@@ -75,3 +75,21 @@ it("clasifica una caída de Gemini sin devolver secretos ni seguir redirecciones
   expect(new Headers(opciones?.headers).get("x-goog-api-key")).toBe(base.clave);
   expect(opciones?.body).not.toContain(base.clave);
 });
+
+it.each([
+  { precio: 1 }, { reservaId: "referencia de otro cliente" }, { rol: "SUPERADMIN" }, { intencion: "confirmar" },
+])("descarta una salida que excede el contrato (%j)", async (cambio) => {
+  const mock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify({ ...lectura, ...cambio }) }] } }],
+  }));
+  vi.stubGlobal("fetch", mock);
+  const adaptador = new InterpretadorGemini({ ...base, modelo: "gemini-3.5-flash-lite" });
+  const guiaDeCortesia = "preferencia ficticia no privilegiada";
+  const preparada = adaptador.preparar({ ...entrada, estilo: { nombre: "Prueba", tono: "formal", personalidad: "",
+    longitud: "breve", emojis: false, guiaDeCortesia } });
+  expect(await preparada?.ejecutar()).toMatchObject({ lectura: null });
+  const cuerpo = JSON.parse(String(mock.mock.calls[0]?.[1]?.body));
+  expect(cuerpo.systemInstruction.parts[0].text).not.toContain(guiaDeCortesia);
+  expect(JSON.parse(cuerpo.contents[0].parts[0].text).estilo.guiaDeCortesia).toBe(guiaDeCortesia);
+  expect(cuerpo).not.toHaveProperty("tools");
+});

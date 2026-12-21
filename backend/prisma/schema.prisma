@@ -56,6 +56,7 @@ model Barberia {
   reservas        Reserva[]
   mensajes        MensajeWhatsapp[]
   hilosWhatsapp    HiloWhatsapp[]
+  seguridadIaWhatsapp SeguridadIaWhatsapp[]
   entregasWhatsapp EntregaWhatsapp[]
   identidadesWhatsapp IdentidadWhatsapp[]
   contactosCoexistencia ContactoCoexistencia[]
@@ -516,6 +517,12 @@ model ConfiguracionIaWhatsapp {
   saludo String @default("")
   personalidad String @default("")
   promptPersonalizado String @default("") @map("prompt_personalizado")
+  mensajesMinuto Int @default(5) @map("mensajes_minuto")
+  consultasClienteDia Int @default(30) @map("consultas_cliente_dia")
+  maxCaracteres Int @default(1000) @map("max_caracteres")
+  salidaMaxima Int @default(300) @map("salida_maxima")
+  memoriaMensajes Int @default(10) @map("memoria_mensajes")
+  pausaAbusoMinutos Int @default(15) @map("pausa_abuso_minutos")
   longitud String @default("breve")
   emojis Boolean @default(false)
   solicitudesDia Int @default(60) @map("solicitudes_dia")
@@ -585,6 +592,14 @@ model HiloWhatsapp {
   solicitada Boolean @default(false)
   decisionEn DateTime? @map("decision_en")
   actividadEn DateTime @map("actividad_en")
+  turnosRecientes DateTime[] @default([]) @map("turnos_recientes")
+  incidentesRecientes DateTime[] @default([]) @map("incidentes_recientes")
+  pausaAbusoHasta DateTime? @map("pausa_abuso_hasta")
+  avisoLimiteEn DateTime? @map("aviso_limite_en")
+  procesandoHasta DateTime? @map("procesando_hasta")
+  operacionBot String? @map("operacion_bot") @db.Uuid
+  diaIa DateTime? @map("dia_ia") @db.Date
+  consultasIa Int @default(0) @map("consultas_ia")
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@unique([barberiaId, phoneNumberId, destinatario])
@@ -602,6 +617,17 @@ model EntregaWhatsapp {
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
   @@id([barberiaId, phoneNumberId, waMessageId])
   @@map("entregas_whatsapp")
+}
+
+model SeguridadIaWhatsapp {
+  barberiaId String @map("barberia_id") @db.Uuid
+  dia DateTime @db.Date
+  motivo String
+  total Int @default(0)
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@id([barberiaId, dia, motivo])
+  @@map("seguridad_ia_whatsapp")
 }
 
 model IdentidadWhatsapp {

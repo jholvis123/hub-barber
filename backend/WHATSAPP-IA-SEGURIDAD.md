@@ -1,0 +1,35 @@
+# Auditoría de seguridad del chatbot BYOK
+
+Alcance: chatbot conversacional, webhooks de Meta, los tres adaptadores BYOK, reservas y panel de superadmin. Referencia: [OWASP Top 10 para aplicaciones LLM 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/). Los hallazgos se evaluaron en código y pruebas locales, sin cambiar servicios externos.
+
+## Protecciones existentes conservadas
+
+- **LLM01, LLM03, LLM08 y LLM10.** Los tres adaptadores comparten [un prompt base constante y un esquema JSON estricto](src/infrastructure/mensajeria/ia/interpretadores-http.ts#L4). El proveedor clasifica intención, índices de catálogo, fecha, hora y cortesía. No tiene herramientas, SQL, código, navegador, archivos ni acceso a variables de entorno. Los errores de proveedor se traducen a códigos resumidos. El prompt personalizado es un dato de estilo, no reemplaza el prompt base. El [servidor exige `SUPERADMIN`](src/api/composicion/contenedor.ts#L545) para leer o modificar configuración o métricas.
+- **LLM02 y LLM07.** La búsqueda de catálogo, precios, horarios y citas está en la aplicación. Los índices que propone el modelo se verifican contra el catálogo de la barbería del webhook; no indican IDs de PostgreSQL. Las reservas se consultan en la barbería autenticada y se verifica el teléfono del cliente antes de cambiar una cita. El proveedor no recibe listas de citas ni identificadores de clientes o reservas. La API Key viaja como encabezado de autenticación al proveedor y nunca como contenido del prompt.
+- Las firmas de Meta, la deduplicación por ID y la separación de mensajes de clientes, ecos, historial y estados de entrega se mantienen. Los envíos del negocio no vuelven a activar el bot. La pausa automática de abuso y la pausa de atención humana son independientes; ambas se aplican a la conversación.
+
+## Hallazgos y correcciones
+
+| Hallazgo | Severidad | Evidencia y corrección |
+|---|---|---|
+| 01 — Consumo individual sin acotar (LLM06) | Alta | El cupo agregado de la barbería y el bloqueo del motor por sí solos no limitaban frecuencia, longitud o consumo diario por cliente. La [admisión de WhatsApp](src/application/bot-whatsapp/casos/atender-mensaje-entrante.ts#L60) usa un [control persistente por hilo](src/infrastructure/persistencia/bot-whatsapp/proteccion-chat-whatsapp-prisma.ts#L23). PostgreSQL serializa admisión por cliente y [reserva el cupo individual y del negocio en la misma transacción](src/infrastructure/persistencia/bot-whatsapp/consumo-ia-prisma.ts#L10). |
+| 02 — Exposición indirecta y permisos declarados en texto (LLM01, LLM02, LLM08) | Media | Aunque el proveedor no podía ejecutar cambios directamente, el texto del cliente y los campos de estilo llegaban a la interpretación. La [política de entrada](src/application/bot-whatsapp/mensajes/lenguaje-conversacion.ts#L45) filtra formatos reconocibles de credenciales y solicitudes explícitas de extracción, acceso ajeno y cambios de identidad o permisos. El análisis conserva un [historial semántico acotado](src/application/bot-whatsapp/casos/conversar-whatsapp.ts#L96) sin copiar conversaciones ni respuestas libres al contexto. La salida de cortesía sigue limitada a frases admitidas. |
+| 03 — Confirmaciones fuera de orden y forma de los botones (LLM03, LLM10) | Media | Una afirmación retrasada podía llegar con una propuesta posterior en memoria. El [motor rechaza eventos anteriores al último turno conocido](src/application/bot-whatsapp/casos/conversar-whatsapp.ts#L102) y mantiene los cambios detrás de comandos explícitos y del estado del backend. Un [botón debe ser una respuesta interactiva con UUID válido](src/application/bot-whatsapp/mensajes/interpretar-mensaje.ts), nunca texto que imita el botón. |
+| 04 — Diagnóstico con objetos de error y sin indicadores de abuso (LLM02, LLM06) | Media | Los [logs del webhook](src/api/http/bot-whatsapp/webhook.controlador.ts#L58) pasan solo el número de errores de esquema o el ID del mensaje, sin contenido ni excepciones de la conversación. El panel muestra agregados por barbería, día UTC y motivo; sin prompts, texto, claves ni identificadores de clientes en esa estadística. |
+
+### Operaciones admitidas
+
+El motor puede saludar, mostrar servicios y precios, barberos, horarios, cita propia, orientación del equipo o enlace interno, y **proponer** una reserva, un cambio de horario o una cancelación. El backend aplica esas tres mutaciones únicamente con confirmación explícita, datos vigentes y titularidad de la cita. Los botones oficiales existentes de confirmación y cancelación son acciones explícitas del cliente. No se ejecutan instrucciones de la IA como comandos, no se aceptan precios propuestos por el modelo y los roles se resuelven fuera del chat.
+
+### Ajustes y diagnóstico
+
+En **SUPERADMIN → Barberías → ficha de la barbería → Inteligencia artificial**, el bloque **Protección por cliente** permite reducir los máximos predeterminados: **5 mensajes en 60 segundos móviles, 30 consultas de IA por día UTC, 1.000 caracteres, 300 tokens de salida, 10 mensajes de contexto semántico y 15 minutos de pausa** tras tres rechazos en un minuto. El límite de un turno simultáneo no se puede aumentar. El límite global de salida puede reducir el del proveedor aún más. Los límites diarios y mensuales por barbería y los errores siguen en **Consumo y diagnóstico**.
+
+La admisión usa una concesión de 90 segundos para recuperar abandonos, con liberación en `finally` y verificación de la operación antes de responder. Los rechazos por concurrencia o pausa son silenciosos; los avisos por frecuencia, longitud o cupo se limitan a uno cada 60 segundos por hilo. El panel contabiliza las pausas iniciadas por separado de los mensajes bloqueados, para no confundir ambos totales.
+
+### Verificación y límites
+
+- Pruebas locales con proveedores simulados: instrucciones y roles falsos, campos no autorizados, salida inventada, estilo separado, catálogo y titularidad, confirmación explícita y fuera de orden, memoria acotada, duplicados, concurrencia y último cupo con dos conexiones PostgreSQL.
+- Compilaron backend, panel y web. Pasaron 304 pruebas de backend, 22 del panel y 28 de la web. La suite de ubicación se excluyó por el bloqueo conocido de archivos en Windows (`EBUSY`).
+- `WHATSAPP_IA_DATOS_REALES=false` sigue siendo el ajuste del piloto. La migración [`20270101100000_proteccion_chatbot_ia`](prisma/migraciones/20270101100000_proteccion_chatbot_ia/migration.sql) agrega los ajustes y contadores; no modifica conexiones ni claves existentes. Ensayarla en una copia representativa antes de aplicar en producción.
+- Los filtros de texto son defensa adicional, no una garantía de detectar toda instrucción maliciosa o formato de secreto. Un modelo puede clasificar mal un mensaje; la autorización, disponibilidad, precios, titularidad y confirmaciones se resuelven en el backend. Los controles por cliente no sustituyen el límite de peticiones a nivel de proxy y no cubren la facturación externa ni otras aplicaciones que compartan la misma API Key.

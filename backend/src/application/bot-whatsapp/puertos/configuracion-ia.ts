@@ -3,10 +3,15 @@ import type { Actor } from "../../compartido/seguridad/actor.js";
 export const MODELOS_IA = { reglas: null, gemini: "gemini-3.5-flash-lite", openai: "gpt-6-luna", deepseek: "deepseek-flash" } as const;
 export type ProveedorIa = keyof typeof MODELOS_IA;
 
+export const LIMITES_SEGURIDAD_CHAT = {
+  mensajesMinuto: 5, consultasClienteDia: 30, maxCaracteres: 1000, salidaMaxima: 300, memoriaMensajes: 10, pausaAbusoMinutos: 15,
+};
+
 export const AJUSTES_IA = {
   activa: false, proveedor: "reglas" as ProveedorIa,
   nombre: "", tono: "cercano", saludo: "", personalidad: "", promptPersonalizado: "", longitud: "breve", emojis: false,
   solicitudesDia: 60, solicitudesMes: 600, tokensDia: 80000, tokensMes: 800000,
+  ...LIMITES_SEGURIDAD_CHAT,
 };
 export type AjustesIa = typeof AJUSTES_IA;
 

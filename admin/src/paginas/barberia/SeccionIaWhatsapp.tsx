@@ -23,6 +23,19 @@ const errores: Record<string, string> = {
   limite: "La barbería agotó su límite diario o mensual.", "pausa-proveedor": "Espera a que termine la pausa del proveedor.",
   contexto: "El contexto supera el límite por llamada.", "configuracion-cambio": "La configuración cambió antes de la llamada.",
 };
+const limitesChat = [
+  ["mensajesMinuto", "Mensajes por cliente por minuto", 1, 5],
+  ["consultasClienteDia", "Consultas de IA por cliente al día", 1, 30],
+  ["maxCaracteres", "Caracteres por mensaje", 100, 1000],
+  ["salidaMaxima", "Tokens de salida por respuesta", 64, 300],
+  ["memoriaMensajes", "Mensajes recientes de contexto", 0, 10],
+  ["pausaAbusoMinutos", "Minutos de pausa por abuso reiterado", 1, 15],
+] as const;
+const bloqueos: Record<string, string> = {
+  frecuencia: "Frecuencia de mensajes", longitud: "Longitud del mensaje", concurrencia: "Turno en curso",
+  pausa: "Chat en pausa por abuso", abuso: "Pausas iniciadas por abuso reiterado",
+  "cuota-cliente": "Cupo individual de IA", "cuota-barberia": "Cupo de IA de la barbería", politica: "Política del asistente",
+};
 
 export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
   const ruta = `/barberias/${barberiaId}/whatsapp/ia`;
@@ -82,6 +95,7 @@ function FormularioIa({ datos, ruta, actualizar }: {
       longitud: texto("longitud"), emojis: form.has("emojis"),
       solicitudesDia: Number(form.get("solicitudesDia")), solicitudesMes: Number(form.get("solicitudesMes")),
       tokensDia: Number(form.get("tokensDia")), tokensMes: Number(form.get("tokensMes")),
+      ...Object.fromEntries(limitesChat.map(([campo]) => [campo, Number(form.get(campo))])),
       ...(clave && { clave }),
     }, "Configuración guardada.");
   }
@@ -154,6 +168,12 @@ function FormularioIa({ datos, ruta, actualizar }: {
         <Campo etiqueta="Tokens por día" name="tokensDia" type="number" min={0} max={2000000} defaultValue={cfg.tokensDia} required />
         <Campo etiqueta="Tokens por mes" name="tokensMes" type="number" min={0} max={30000000} defaultValue={cfg.tokensMes} required />
       </fieldset>
+      <fieldset className="grid gap-3 sm:grid-cols-2" disabled={ocupado}>
+        <legend className="text-sm font-semibold">Protección por cliente</legend>
+        <p className="text-sm text-tinta-suave sm:col-span-2">Se procesa un solo turno simultáneo por cliente. Los valores del formulario pueden reducir los límites máximos.</p>
+        {limitesChat.map(([campo, etiqueta, min, max]) => <Campo key={campo} etiqueta={etiqueta} name={campo} type="number"
+          min={min} max={max} step={1} defaultValue={cfg[campo] ?? max} required />)}
+      </fieldset>
       <Boton type="submit" cargando={ocupado}>Guardar ajustes de IA</Boton>
     </form>
     {cfg.credencial !== "sin-clave" && <div className="flex flex-wrap gap-2">
@@ -196,6 +216,14 @@ function FormularioIa({ datos, ruta, actualizar }: {
           {c.ultimoError && <p>{errores[c.ultimoError] ?? "Error del proveedor"}</p>}
         </div>;
       })}
+      <div className="rounded-lg border border-linea p-3 text-sm sm:col-span-2">
+        <h4 className="font-semibold">Bloqueos e incidentes · mes en curso (UTC)</h4>
+        {consumo.seguridad?.length ? <dl className="mt-2 grid gap-1">
+          {consumo.seguridad.map(({ motivo, total }) => <div key={motivo} className="flex items-baseline justify-between gap-3">
+            <dt>{bloqueos[motivo] ?? "Otro bloqueo"}</dt><dd>{total}</dd>
+          </div>)}
+        </dl> : <p>Sin bloqueos registrados.</p>}
+      </div>
     </section>
   </div>;
 }

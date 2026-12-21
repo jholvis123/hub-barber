@@ -1,11 +1,11 @@
 import { ErrorConflicto, ErrorNoAutorizado, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
-import { AJUSTES_IA, MODELOS_IA, type AjustesIa, type CifradoCredencialIa, type ConfiguracionIa, type ConfiguracionesIa } from "../puertos/configuracion-ia.js";
-import type { ConsumoIa } from "../puertos/consumo-ia.js";
+import { AJUSTES_IA, LIMITES_SEGURIDAD_CHAT, MODELOS_IA, type AjustesIa, type CifradoCredencialIa, type ConfiguracionIa, type ConfiguracionesIa } from "../puertos/configuracion-ia.js";
+import type { ConsumoIa, TurnoIa } from "../puertos/consumo-ia.js";
 import { ErrorProveedorIa, type AdaptadorInterpretacion, type EntradaInterpretacion, type InterpretadorConversacion, type ProveedorConversacion, type ResultadoInterpretacion, type TokensInterpretacion } from "../puertos/interpretador-conversacion.js";
 import { diaConsumoIa } from "./interpretar-con-limites.js";
-import { minimizarTexto } from "../mensajes/lenguaje-conversacion.js";
+import { minimizarTexto, redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 import { simularConversacionByok } from "./simular-conversacion-byok.js";
 
 interface ContextoAdmin {
@@ -31,7 +31,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     private readonly consumo: Pick<ConsumoIa, "reservar" | "cerrar">,
     private readonly reloj: Reloj,
     private readonly cifrado: CifradoCredencialIa | null,
-    private readonly fabrica: (proveedor: ProveedorConversacion, clave: string) => AdaptadorInterpretacion,
+    private readonly fabrica: (proveedor: ProveedorConversacion, clave: string, salidaMaxima: number) => AdaptadorInterpretacion,
     private readonly permitirDatosReales: boolean,
   ) {}
 
@@ -41,18 +41,25 @@ export class IaPorBarberia implements InterpretadorConversacion {
     const pausada = !!bloqueoHasta && bloqueoHasta > this.reloj.ahora();
     return {
       ...ajustes, datosReales, pausada, modelo: MODELOS_IA[ajustes.proveedor], disponible: !!this.cifrado,
+      nombre: redactarCredenciales(ajustes.nombre), saludo: redactarCredenciales(ajustes.saludo),
+      personalidad: redactarCredenciales(ajustes.personalidad), promptPersonalizado: redactarCredenciales(ajustes.promptPersonalizado),
       datosRealesDisponibles: this.permitirDatosReales,
       credencial: !claveCifrada ? "sin-clave" : verificada ? "verificada" : "sin-verificar",
     };
   }
 
   async guardar(admin: ContextoAdmin, id: string, version: number,
-    ajustes: Omit<AjustesIa, "promptPersonalizado"> & { promptPersonalizado?: string }, clave?: string) {
+    ajustes: Omit<AjustesIa, "promptPersonalizado" | keyof typeof LIMITES_SEGURIDAD_CHAT> &
+      Partial<Pick<AjustesIa, "promptPersonalizado" | keyof typeof LIMITES_SEGURIDAD_CHAT>>, clave?: string) {
     this.autorizar(admin);
     const previa = await this.repo.leer(id) ?? inicial;
     if (previa.version !== version) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
     const proveedor = ajustes.proveedor;
     if (proveedor === "reglas" && (clave || ajustes.activa)) throw new ErrorReglaNegocio("Selecciona un proveedor para activar IA o guardar una clave.");
+    if ([ajustes.nombre, ajustes.saludo, ajustes.personalidad, ajustes.promptPersonalizado ?? ""]
+      .some((texto) => redactarCredenciales(texto) !== texto)) {
+      throw new ErrorReglaNegocio("El estilo y el prompt no deben contener credenciales.");
+    }
     const cambios: Partial<ConfiguracionIa> = { ...ajustes };
     if (proveedor !== previa.proveedor || clave) Object.assign(cambios, limpiarCredencial);
     if (clave) {
@@ -88,7 +95,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     return { ok: !!resultado.lectura, error: resultado.error };
   }
 
-  async interpretar(entrada: EntradaInterpretacion, { barberiaId }: { barberiaId: string }): Promise<ResultadoInterpretacion> {
+  async interpretar(entrada: EntradaInterpretacion, { barberiaId, cliente }: Parameters<InterpretadorConversacion["interpretar"]>[1]): Promise<ResultadoInterpretacion> {
     if (!this.permitirDatosReales || !this.cifrado) return { lectura: null, motor: "reglas" };
     const cfg = await this.repo.leer(barberiaId);
     if (!cfg?.activa || !cfg.datosReales || !cfg.verificada) return { lectura: null, motor: "reglas" };
@@ -96,10 +103,10 @@ export class IaPorBarberia implements InterpretadorConversacion {
     const r = await this.ejecutar(barberiaId, cfg, { ...entrada, estilo: {
       nombre: minimizarTexto(nombre), tono, personalidad: minimizarTexto(personalidad), longitud, emojis,
       ...(cfg.promptPersonalizado && { guiaDeCortesia: minimizarTexto(cfg.promptPersonalizado) }),
-    } });
+    } }, cliente && { ...cliente, limite: cfg.consultasClienteDia });
     return {
-      lectura: r.lectura, motor: r.lectura ? cfg.proveedor : "reglas", saludo: cfg.saludo,
-      nombreAsistente: nombre, emojis, breve: longitud === "breve",
+      lectura: r.lectura, motor: r.lectura ? cfg.proveedor : "reglas", saludo: redactarCredenciales(cfg.saludo),
+      nombreAsistente: redactarCredenciales(nombre), emojis, breve: longitud === "breve",
       fallback: r.error === "limite" ? "limite" : r.error ? "error-proveedor" : undefined,
     };
   }
@@ -126,16 +133,16 @@ export class IaPorBarberia implements InterpretadorConversacion {
     });
   }
 
-  private async ejecutar(id: string, cfg: ConfiguracionIa, entrada: EntradaInterpretacion) {
+  private async ejecutar(id: string, cfg: ConfiguracionIa, entrada: EntradaInterpretacion, cliente?: TurnoIa["cliente"]) {
     const ahora = this.reloj.ahora();
     if (!this.cifrado || !cfg.claveCifrada || cfg.proveedor === "reglas") return { lectura: null, error: "credencial" };
     if (cfg.bloqueoHasta && cfg.bloqueoHasta > ahora) return { lectura: null, error: "pausa-proveedor" };
     let clave: string;
     try { clave = this.cifrado.descifrar(cfg.claveCifrada, this.ambito(id, cfg.proveedor)); }
     catch { return { lectura: null, error: "credencial" }; }
-    const preparada = this.fabrica(cfg.proveedor, clave).preparar(entrada);
+    const preparada = this.fabrica(cfg.proveedor, clave, cfg.salidaMaxima).preparar(entrada);
     if (!preparada) return { lectura: null, error: "contexto" };
-    const turno = { barberiaId: id, proveedor: cfg.proveedor, dia: diaConsumoIa(ahora), reservaTokens: preparada.tokensEstimados };
+    const turno = { barberiaId: id, proveedor: cfg.proveedor, dia: diaConsumoIa(ahora), reservaTokens: preparada.tokensEstimados, cliente };
     const permitida = await this.consumo.reservar(turno, {
       solicitudes: cfg.solicitudesDia, tokens: cfg.tokensDia, mes: { solicitudes: cfg.solicitudesMes, tokens: cfg.tokensMes },
     });
@@ -149,8 +156,9 @@ export class IaPorBarberia implements InterpretadorConversacion {
       }
       const r = await preparada.ejecutar();
       tokens = r.tokens;
-      error = r.lectura ? undefined : "respuesta-invalida";
-      return { lectura: r.lectura, error };
+      const lectura = r.tokens && r.tokens.salida > cfg.salidaMaxima ? null : r.lectura;
+      error = lectura ? undefined : "respuesta-invalida";
+      return { lectura, error };
     } catch (e) {
       error = e instanceof ErrorProveedorIa ? e.codigo : "no-disponible";
       if (["429", "timeout", "no-disponible", "credencial"].includes(error)) {

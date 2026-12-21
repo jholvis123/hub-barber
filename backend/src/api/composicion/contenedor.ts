@@ -311,6 +311,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   };
   const conversar = new ConversarWhatsapp({
     ...dependenciasConversar,
+    proteccion: ia.proteccion,
     reprogramar: async (datos) => {
       await reprogramarReserva.ejecutar(datos);
       const cuando = new Date(datos.inicio.getTime() - configMensajeria.horasRecordatorio * 3_600_000);
@@ -345,7 +346,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
 
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
-    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar, atencion: atencionWhatsapp }),
+    new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
+      atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj } }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
       verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : entorno.NODE_ENV === "production" ? () => false : null,

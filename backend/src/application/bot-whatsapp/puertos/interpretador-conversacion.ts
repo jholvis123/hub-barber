@@ -1,3 +1,5 @@
+import type { ClaveAtencion } from "./atencion-whatsapp.js";
+
 export const MOTORES_CONVERSACION = ["reglas", "deepseek", "openai"] as const;
 export type MotorConversacion = typeof MOTORES_CONVERSACION[number];
 export type ProveedorConversacion = Exclude<MotorConversacion, "reglas"> | "gemini";
@@ -20,6 +22,7 @@ export interface EntradaInterpretacion {
   zonaHoraria: string;
   servicios: string[];
   barberos: string[];
+  historial?: { rol: "cliente" | "asistente"; evento: string }[];
   estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean; guiaDeCortesia?: string };
   contexto: {
     paso: string;
@@ -44,7 +47,9 @@ export interface ResultadoInterpretacion {
 /** Propone una intención y datos candidatos; no ejecuta operaciones. */
 export interface InterpretadorConversacion {
   prioritario?: boolean;
-  interpretar(entrada: EntradaInterpretacion, ambito: { barberiaId: string; motor?: MotorConversacion }): Promise<ResultadoInterpretacion>;
+  interpretar(entrada: EntradaInterpretacion, ambito: {
+    barberiaId: string; motor?: MotorConversacion; cliente?: { clave: ClaveAtencion; operacion: string };
+  }): Promise<ResultadoInterpretacion>;
 }
 
 export class ErrorProveedorIa extends Error {

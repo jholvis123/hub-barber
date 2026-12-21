@@ -12,12 +12,17 @@ import type { EnviadorMensajes } from "./enviador-mensajes.js";
 import type { ConversarWhatsapp } from "./conversar-whatsapp.js";
 import type { AtencionWhatsapp } from "./atencion-whatsapp.js";
 import type { MensajeSaliente } from "../mensajes/mensaje-saliente.js";
+import type { ClaveAtencion } from "../puertos/atencion-whatsapp.js";
+import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
+import type { Reloj } from "../../compartido/puertos/reloj.js";
+import { redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 
 type ResponderChat = (mensaje: MensajeSaliente) => Promise<boolean>;
 
 export type ResultadoAtencion =
   | "barberia-desconocida"
   | "duplicado"
+  | "limitada"
   | "atencion-humana"
   | "invitacion-enviada"
   | "equipo-saludado"
@@ -37,6 +42,7 @@ export interface DependenciasAtender {
   config: Pick<ConfigMensajeria, "urlFrontend">;
   conversar?: ConversarWhatsapp;
   atencion?: AtencionWhatsapp;
+  proteccion?: { control: ProteccionChatWhatsapp; reloj: Reloj };
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -49,14 +55,44 @@ export class AtenderMensajeEntrante {
 
     const ambito = { barberiaId: barberia.id, phoneNumberId: mensaje.phoneNumberId, destinatario: mensaje.telefono };
     const destinatario = await this.d.atencion?.identificar(ambito, mensaje.bsuid) ?? mensaje.telefono;
-    const esNuevo = await this.d.registro.registrarEntrante(barberia.id, { ...mensaje, telefono: destinatario });
+    const texto = [...(mensaje.texto ?? "")];
+    const seguro = { ...mensaje, nombrePerfil: mensaje.nombrePerfil ? redactarCredenciales(mensaje.nombrePerfil) : null };
+    const esNuevo = await this.d.registro.registrarEntrante(barberia.id, { ...seguro, telefono: destinatario,
+      texto: mensaje.texto === null ? null : texto.length > 1000 ? "[Mensaje demasiado largo]" : redactarCredenciales(mensaje.texto) });
     if (!esNuevo) return "duplicado";
     if (!this.d.atencion && barberia.ajustesWhatsapp?.atencionHumana) return "atencion-humana";
     const clave = { ...ambito, destinatario };
+    const proteccion = this.d.proteccion;
+    if (!proteccion) return this.procesar(barberia, seguro, clave);
+    const admision = await proteccion.control.admitir(clave, texto.length, proteccion.reloj.ahora());
+    if (!("operacion" in admision)) {
+      if (admision.avisar) {
+        const revision = await this.d.atencion?.iniciar(clave, barberia, "");
+        if (revision !== null && revision !== undefined) {
+          const texto = admision.motivo === "longitud" ? "Tu mensaje es demasiado largo. Envía una consulta más breve."
+            : "Recibí varios mensajes seguidos. Intenta de nuevo más tarde.";
+          await this.d.atencion?.automatico(clave, revision, barberia.messagingAccountId,
+            () => this.d.enviador.enviar(barberia, destinatario, { tipo: "texto", texto }));
+        }
+      }
+      return "limitada";
+    }
+    try {
+      return await this.procesar(barberia, seguro, clave, admision.operacion, admision.memoriaMensajes);
+    } finally {
+      await proteccion.control.liberar(clave, admision.operacion);
+    }
+  }
+
+  private async procesar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, clave: ClaveAtencion, operacion?: string, memoriaMensajes?: number): Promise<ResultadoAtencion> {
     const revision = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "");
     if (revision === null) return "atencion-humana";
+    const proteccion = this.d.proteccion;
     const responder: ResponderChat = (saliente) => {
-      const enviar = () => this.d.enviador.enviar(barberia, destinatario, saliente);
+      const enviar = async () => {
+        if (operacion && proteccion && !await proteccion.control.vigente(clave, operacion, proteccion.reloj.ahora())) return false;
+        return this.d.enviador.enviar(barberia, clave.destinatario, saliente);
+      };
       return this.d.atencion && revision !== undefined
         ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar();
     };
@@ -74,12 +110,15 @@ export class AtenderMensajeEntrante {
         const respuesta = await this.d.conversar.ejecutar({
           barberiaId: barberia.id, slug: barberia.slug, canal: `meta:${mensaje.phoneNumberId}`,
           interlocutor: mensaje.telefono, telefono: mensaje.telefono, nombre: mensaje.nombrePerfil,
-          texto: mensaje.texto ?? "", ajustes: barberia.ajustesWhatsapp,
+          texto: mensaje.texto ?? "", ajustes: barberia.ajustesWhatsapp, memoriaMensajes, recibidoEn: mensaje.recibidoEn,
+          ...(operacion && { cliente: { clave, operacion } }),
         });
         const actual = await this.d.directorio.porPhoneNumberId(mensaje.phoneNumberId);
         if (actual?.id !== barberia.id || actual.messagingAccountId !== barberia.messagingAccountId || actual.ajustesWhatsapp?.atencionHumana) {
           return "atencion-humana";
         }
+        if (respuesta.fallback === "limite" && operacion && proteccion &&
+          !await proteccion.control.avisarCupo(clave, operacion, proteccion.reloj.ahora())) return "limitada";
         if (respuesta.abrirWeb) return this.invitar(barberia, mensaje, responder);
         return await responder({ tipo: "texto", texto: respuesta.texto }) ? "conversacion-atendida" : "atencion-humana";
       }

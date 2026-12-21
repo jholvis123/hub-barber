@@ -8,6 +8,9 @@ import { cargarEntorno } from "../../src/infrastructure/configuracion/entorno.js
 import { crearBaseDatos } from "../../src/infrastructure/persistencia/prisma.js";
 import { CifradoTokenWhatsapp } from "../../src/infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
 import { HasheadorScrypt } from "../../src/infrastructure/seguridad/hasheador-scrypt.js";
+import { ProteccionChatWhatsappPrisma } from "../../src/infrastructure/persistencia/bot-whatsapp/proteccion-chat-whatsapp-prisma.js";
+import { ConsumoIaPrisma } from "../../src/infrastructure/persistencia/bot-whatsapp/consumo-ia-prisma.js";
+import { diaConsumoIa } from "../../src/application/bot-whatsapp/casos/interpretar-con-limites.js";
 
 const urlPrueba = process.env.BARBERHUB_TEST_DATABASE_URL;
 
@@ -194,6 +197,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await entrante("wamid.manual-global", "Hola", otroCliente);
     expect(envios).toHaveLength(antesManual);
     await db.conexionWhatsapp.update({ where: { barberiaId: a }, data: { ajustes: { ...ajustes, modalidad: "automatica" } } });
+    await db.hiloWhatsapp.update({ where: { id: hilo.id }, data: { turnosRecientes: [] } }); // Empieza otra ventana de atención.
     await eco("wamid.eco-modo-auto");
     await entrante("wamid.automa-global", "Hola");
     expect(envios).toHaveLength(antesManual + 1);
@@ -205,6 +209,16 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     expect((await post(`${bandeja}/${hilo.id}/responder`, { operacion: randomUUID(), texto: "Respuesta de caja." }, cajaA)).statusCode).toBe(204);
     expect(envios.at(-1)?.texto).toBe("Respuesta de caja.");
     expect(await db.registroAuditoria.findFirst({ where: { barberiaId: a, accion: "whatsapp.configurar" } })).not.toBeNull();
+
+    // Un envío repetido no cuenta como otra infracción ni produce otra respuesta.
+    const exceso = "x".repeat(1001);
+    const entradaLarga = () => entrante("wamid.longitud-seguridad", exceso, "59170000981");
+    await entradaLarga();
+    await entradaLarga();
+    const medidas = (await app.inject({ url: `${base(a)}/ia`, headers: superadmin })).json().consumo.seguridad;
+    expect(medidas).toContainEqual({ motivo: "longitud", total: 1 });
+    expect(await db.mensajeWhatsapp.findUnique({ where: { waMessageId: "wamid.longitud-seguridad" } }))
+      .toMatchObject({ contenido: { texto: "[Mensaje demasiado largo]" } });
 
     const historico = (id: string) => emitir("history", { history: [{ metadata: { progress: 100 }, threads: [{
       id: "59170000301", messages: [{ id, from: "59170000301", timestamp: `${ahora() - 3600}`, type: "text", text: { body: "Antes de conectar" } }],
@@ -257,6 +271,68 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await db.registroAuditoria.deleteMany({ where: { barberiaId: { in: ids } } });
     await db.barberia.deleteMany({ where: { id: { in: ids } } });
     if (superadminId) await db.administrador.delete({ where: { id: superadminId } });
+    await db.$disconnect();
+  }
+}, 25_000);
+
+it.skipIf(!urlPrueba)("aplica concurrencia, ventana móvil, pausa y cupos atómicos desde dos conexiones PostgreSQL", async () => {
+  const url = new URL(urlPrueba!);
+  if (url.hostname !== "127.0.0.1" || !url.pathname.startsWith("/barberhub_wa_test")) throw new Error("Se requiere PostgreSQL local desechable.");
+  const db = crearBaseDatos(url.href);
+  const dbOtraInstancia = crearBaseDatos(url.href);
+  const repos = [new ProteccionChatWhatsappPrisma(db), new ProteccionChatWhatsappPrisma(dbOtraInstancia)] as const;
+  const consumo = [new ConsumoIaPrisma(db), new ConsumoIaPrisma(dbOtraInstancia)] as const;
+  const ids: string[] = [];
+  try {
+    for (const nombre of ["A", "B"]) {
+      const fila = await db.barberia.create({ data: { slug: `proteccion-${randomUUID()}`, nombre } });
+      ids.push(fila.id);
+    }
+    const [a, b] = ids as [string, string];
+    const clave = { barberiaId: a, phoneNumberId: "1234567", destinatario: "+12025550101" };
+    const ahora = new Date();
+    const instante = (ms: number) => new Date(+ahora + ms);
+    const concurrentes = await Promise.all(repos.map((repo) => repo.admitir(clave, 40, ahora)));
+    const tomada = concurrentes.find((r) => "operacion" in r)!;
+    expect(concurrentes.filter((r) => "operacion" in r)).toHaveLength(1);
+    expect(concurrentes).toContainEqual({ motivo: "concurrencia", avisar: false });
+    expect(await repos[1].vigente(clave, tomada.operacion, ahora)).toBe(true);
+    await repos[0].liberar(clave, tomada.operacion);
+    for (let i = 1; i <= 4; i++) {
+      const admision = await repos[i % 2]!.admitir(clave, 1000, instante(i));
+      if (!("operacion" in admision)) throw new Error("Se esperaba admisión hasta cinco mensajes.");
+      await repos[1].liberar(clave, admision.operacion);
+    }
+    expect(await repos[1].admitir(clave, 20, instante(5))).toEqual({ motivo: "frecuencia", avisar: true });
+    expect(await repos[0].admitir(clave, 1001, instante(6))).toEqual({ motivo: "longitud", avisar: false });
+    expect(await repos[1].admitir(clave, 40, instante(60_000))).toEqual({ motivo: "pausa", avisar: false });
+    const nuevo = await repos[1].admitir(clave, 30, instante(900_006));
+    if (!("operacion" in nuevo)) throw new Error("La pausa debió terminar tras 15 minutos.");
+    expect(await repos[0].resumen(a, diaConsumoIa(ahora))).toEqual(expect.arrayContaining([
+      { motivo: "frecuencia", total: 1 }, { motivo: "abuso", total: 1 }, { motivo: "pausa", total: 1 },
+    ]));
+    const dia = diaConsumoIa(ahora);
+    const turno = { barberiaId: a, dia, proveedor: "gemini" as const, reservaTokens: 10,
+      cliente: { clave, operacion: nuevo.operacion, limite: 30 } };
+    const cupo = { solicitudes: 100, tokens: 3000, mes: { solicitudes: 100, tokens: 3000 } };
+    // Dos instancias intentando reservar el último cupo de un mismo cliente.
+    await db.hiloWhatsapp.update({
+      where: { barberiaId_phoneNumberId_destinatario: clave }, data: { diaIa: dia, consultasIa: 29 },
+    });
+    expect((await Promise.all(consumo.map((repo) => repo.reservar(turno, cupo)))).sort()).toEqual([false, true]);
+    expect((await db.hiloWhatsapp.findUniqueOrThrow({ where: { barberiaId_phoneNumberId_destinatario: clave } })).consultasIa).toBe(30);
+    expect((await Promise.all(repos.map((repo) => repo.avisarCupo(clave, nuevo.operacion, instante(900_007))))).sort()).toEqual([false, true]);
+    const otra = { ...clave, barberiaId: b };
+    const admitida = await repos[1].admitir(otra, 20, ahora);
+    if (!("operacion" in admitida)) throw new Error("Los límites de otra barbería no deben aplicarse.");
+    expect(await consumo[1].reservar({ ...turno, barberiaId: b, cliente: { ...turno.cliente, operacion: admitida.operacion, clave: otra } },
+      { ...cupo, mes: { solicitudes: 0, tokens: 3000 } })).toBe(false);
+    expect(await consumo[1].reservar({ ...turno, barberiaId: b, cliente: { ...turno.cliente, operacion: admitida.operacion, clave: otra } },
+      cupo)).toBe(true);
+    expect(await repos[1].resumen(b, dia)).toEqual([{ motivo: "cuota-barberia", total: 1 }]);
+  } finally {
+    await db.barberia.deleteMany({ where: { id: { in: ids } } });
+    await dbOtraInstancia.$disconnect();
     await db.$disconnect();
   }
 }, 25_000);
