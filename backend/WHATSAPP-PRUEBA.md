@@ -26,7 +26,7 @@ Railway **→ servicio de la API → Variables**:
 | `WHATSAPP_VERSION_API` | `v25.0`, valor actual del proyecto. |
 | `WHATSAPP_APP_SECRET` | App Secret de **la misma app de Meta** que firmará el webhook. |
 | `WHATSAPP_TOKEN_VERIFICACION` | Valor aleatorio elegido por el responsable; introducir el mismo en Meta al guardar el callback. |
-| `WHATSAPP_CONN_<UUID_NORMALIZADO>_<PHONE_NUMBER_ID>` | Token de acceso de Meta con permiso `whatsapp_business_messaging` y acceso al activo. El UUID se escribe en mayúsculas con `_` en lugar de guiones. Una variable por conexión. |
+| `WHATSAPP_CONN_<PHONE_NUMBER_ID>` | Token de acceso de Meta con permiso `whatsapp_business_messaging` y acceso al activo. Para `1505885722610919`, el nombre exacto es `WHATSAPP_CONN_1505885722610919`. La variante con UUID sigue disponible si la corta falta o está vacía. |
 | `PERMITIR_WHATSAPP_SIMULADO`, `WHATSAPP_SIGNUP_HABILITADO` | `false`. El alta manual no utiliza las credenciales de Embedded Signup. |
 | `WHATSAPP_IA_PROVEEDOR` | `reglas` al probar primero WhatsApp. |
 | `RECORDATORIO_HORAS_ANTES` | `2` por defecto; el recordatorio se omite si ya pasó el momento de programarlo. |

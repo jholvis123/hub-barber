@@ -4,6 +4,7 @@ import { AJUSTES_WHATSAPP, type AjustesWhatsapp, type ConexionWhatsapp, type Con
 import type { ConexionWhatsapp as Fila, Prisma } from "../generado/client.js";
 import type { BaseDatos } from "../prisma.js";
 import type { CifradoTokenWhatsapp } from "./cifrado-token-whatsapp.js";
+import { asegurarNumeroWhatsapp } from "./unicidad-numero-whatsapp.js";
 
 function aConexion(fila: Fila | null): ConexionWhatsapp | null {
   if (!fila) return null;
@@ -33,6 +34,14 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
     return aConexion(await this.db.conexionWhatsapp.findUnique({ where: { phoneNumberId } }));
   }
 
+  async porNumeroLegado(phoneNumberId: string) {
+    const fila = await this.db.barberia.findUnique({
+      where: { whatsappPhoneNumberId: phoneNumberId },
+      select: { id: true, activa: true, conexionWhatsapp: { select: { phoneNumberId: true } } },
+    });
+    return fila ? { barberiaId: fila.id, activa: fila.activa, tieneConexionDedicada: !!fila.conexionWhatsapp?.phoneNumberId } : null;
+  }
+
   async guardarAjustes(barberiaId: string, ajustes: AjustesWhatsapp) {
     await this.db.conexionWhatsapp.upsert({
       where: { barberiaId }, create: { barberiaId, ajustes: { ...ajustes } }, update: { ajustes: { ...ajustes } },
@@ -44,6 +53,7 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
       await this.db.$transaction(async (tx) => {
         await bloquear(tx, "barberia", barberiaId);
         await bloquear(tx, "waba", datos.wabaId);
+        await asegurarNumeroWhatsapp(tx, datos.phoneNumberId, barberiaId);
         const repo = tx.conexionWhatsapp;
         const previo = await repo.findUnique({ where: { barberiaId } });
         if (previo?.origen === "meta" && previo.tokenCifrado) throw new ErrorConflicto("Desconecta primero la conexión autorizada en Meta");
@@ -81,17 +91,16 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
     await this.db.$transaction(async (tx) => {
       await bloquear(tx, "barberia", barberiaId);
       await bloquear(tx, "waba", wabaId);
-      await bloquear(tx, "numero", phoneNumberId);
+      await asegurarNumeroWhatsapp(tx, phoneNumberId, barberiaId);
       const repo = tx.conexionWhatsapp;
       const previo = await repo.findUnique({ where: { barberiaId } });
       if (previo?.phoneNumberId && (!previo.revocadaEn || previo.tokenCifrado) &&
           (previo.phoneNumberId !== phoneNumberId || previo.wabaId !== wabaId)) {
         throw new ErrorConflicto("Desconecta la cuenta anterior antes de vincular otro número");
       }
-      const ocupada = await repo.findFirst({ where: { barberiaId: { not: barberiaId }, OR: [{ phoneNumberId }, { wabaId }] } });
-      if (ocupada) throw new ErrorConflicto("La cuenta o el número de Meta ya pertenece a otra barbería");
-      const legado = await tx.barberia.findUnique({ where: { whatsappPhoneNumberId: phoneNumberId }, select: { id: true } });
-      if (legado && legado.id !== barberiaId) throw new ErrorConflicto("El número de Meta ya pertenece a otra barbería");
+      if (await repo.findFirst({ where: { barberiaId: { not: barberiaId }, wabaId } })) {
+        throw new ErrorConflicto("La cuenta de Meta ya pertenece a otra barbería");
+      }
       const cambios = { ...activos, tokenCifrado, verificadaEn, origen: "meta", revocadaEn: null };
       // Reclama el número único antes de cualquier efecto externo. Si falla Meta no se publica el vínculo.
       await repo.upsert({ where: { barberiaId }, create: { barberiaId, ...cambios }, update: cambios });

@@ -10,6 +10,7 @@ import { crearBaseDatos } from "../../src/infrastructure/persistencia/prisma.js"
 import { HasheadorScrypt } from "../../src/infrastructure/seguridad/hasheador-scrypt.js";
 import { ConexionesWhatsappPrisma } from "../../src/infrastructure/persistencia/bot-whatsapp/conexiones-whatsapp-prisma.js";
 import { DirectorioBarberiasPrisma } from "../../src/infrastructure/persistencia/bot-whatsapp/directorio-barberias-prisma.js";
+import { RepositorioBarberiasAdminPrisma } from "../../src/infrastructure/persistencia/barberias/repositorio-barberias-admin-prisma.js";
 import { RegistroMensajesPrisma } from "../../src/infrastructure/persistencia/bot-whatsapp/registro-mensajes-prisma.js";
 
 const urlPrueba = process.env.BARBERHUB_TEST_DATABASE_URL;
@@ -202,6 +203,23 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     fetchReal.mockResolvedValueOnce(Response.json({ success: true }));
     expect((await app.inject({ method: "DELETE", url: alta, headers: metaHeaders })).json()).toEqual({ estado: "desconectada" });
     expect(await db.conexionWhatsapp.findUniqueOrThrow({ where: { barberiaId: barberia.id } })).toMatchObject({ tokenCifrado: null });
+
+    // Simula dos administradores que intentan asociar el mismo número al mismo tiempo.
+    const numeroNuevo = "10000000000003";
+    const datosNuevo = { phoneNumberId: numeroNuevo, numero: telefono, wabaId: "10003", expiraEn: null };
+    const administracion = new RepositorioBarberiasAdminPrisma(db);
+    const altas = await Promise.allSettled([
+      conexiones.conectar(barberia.id, datosNuevo, new Date()),
+      administracion.actualizar(otra.id, { whatsappPhoneNumberId: numeroNuevo }),
+    ]);
+    expect(altas.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const [dedicado, legado] = await Promise.all([conexiones.porNumero(numeroNuevo), conexiones.porNumeroLegado(numeroNuevo)]);
+    expect(!!dedicado !== !!legado).toBe(true);
+    if (dedicado) {
+      await expect(conexiones.conectar(otra.id, datosNuevo, new Date())).rejects.toThrow("otra barbería");
+    } else {
+      await expect(conexiones.conectar(barberia.id, datosNuevo, new Date())).rejects.toThrow("otra barbería");
+    }
   } finally {
     await app.close();
     await db.intentoConexionWhatsapp.deleteMany({ where: { barberiaId: { in: barberias } } });

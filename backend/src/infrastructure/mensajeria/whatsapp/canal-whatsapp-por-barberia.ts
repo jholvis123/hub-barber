@@ -1,17 +1,20 @@
 import type { CanalWhatsapp } from "../../../application/bot-whatsapp/puertos/canal-whatsapp.js";
 import type { MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
 import { conexionVigente, type ConexionesWhatsapp, type DatosConexionWhatsapp, type VerificadorConexionWhatsapp } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
-import { ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
+import { ErrorConflicto, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import { CanalWhatsappCloud, ErrorWhatsapp } from "./canal-whatsapp-cloud.js";
 
-/** La referencia se deriva de ambos identificadores; ningún usuario puede seleccionar otra variable. */
-export function referenciaTokenWhatsapp(barberiaId: string, phoneNumberId: string): string {
-  return `WHATSAPP_CONN_${barberiaId.replaceAll("-", "_")}_${phoneNumberId}`.toUpperCase();
+function referenciaTokenAnterior(barberiaId: string, phoneNumberId: string): string {
+  return `WHATSAPP_CONN_${barberiaId.replaceAll("-", "_").toUpperCase()}_${phoneNumberId}`;
+}
+
+interface NumerosWhatsapp extends Pick<ConexionesWhatsapp, "porNumero"> {
+  porNumeroLegado(phoneNumberId: string): Promise<{ barberiaId: string; activa: boolean; tieneConexionDedicada: boolean } | null>;
 }
 
 export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConexionWhatsapp {
   constructor(
-    private readonly conexiones: Pick<ConexionesWhatsapp, "porNumero">,
+    private readonly conexiones: NumerosWhatsapp,
     private readonly versionApi: string,
     private readonly legado: { barberiaId: string; token: string; simulado: CanalWhatsapp | null },
     private readonly secreto: (referencia: string) => string | undefined,
@@ -19,12 +22,20 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
   ) {}
 
   private credencial(barberiaId: string, phoneNumberId: string) {
-    const token = this.secreto(referenciaTokenWhatsapp(barberiaId, phoneNumberId));
+    const token = this.secreto(`WHATSAPP_CONN_${phoneNumberId}`)?.trim() ||
+      this.secreto(referenciaTokenAnterior(barberiaId, phoneNumberId))?.trim();
     if (!token) throw new ErrorReglaNegocio("No se provisionó un token para esa barbería y ese número");
     return new CanalWhatsappCloud({ token, versionApi: this.versionApi });
   }
 
   async verificar(barberiaId: string, datos: DatosConexionWhatsapp) {
+    if (!/^\d{5,32}$/.test(datos.phoneNumberId)) throw new ErrorReglaNegocio("El Phone Number ID de Meta no es válido");
+    const [conexion, legado] = await Promise.all([
+      this.conexiones.porNumero(datos.phoneNumberId), this.conexiones.porNumeroLegado(datos.phoneNumberId),
+    ]);
+    if ((conexion && conexion.barberiaId !== barberiaId) || (legado && legado.barberiaId !== barberiaId)) {
+      throw new ErrorConflicto("El número de Meta ya pertenece a otra barbería");
+    }
     try {
       await this.credencial(barberiaId, datos.phoneNumberId).verificarNumero(datos.phoneNumberId, datos.numero);
     } catch (error) {
@@ -35,9 +46,11 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
   }
 
   async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente, barberiaId?: string) {
+    if (!barberiaId) throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
     const conexion = await this.conexiones.porNumero(phoneNumberId);
     if (conexion) {
-      if (conexion.barberiaId !== barberiaId || !conexionVigente(conexion, new Date())) {
+      if (conexion.barberiaId !== barberiaId || conexion.phoneNumberId !== phoneNumberId ||
+          !conexionVigente(conexion, new Date())) {
         throw new ErrorReglaNegocio("La conexión de WhatsApp no está autorizada para este envío");
       }
       if (conexion.origen === "meta") {
@@ -46,6 +59,10 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
         return new CanalWhatsappCloud({ token, versionApi: this.versionApi }).enviar(phoneNumberId, para, mensaje);
       }
       return this.credencial(conexion.barberiaId, phoneNumberId).enviar(phoneNumberId, para, mensaje);
+    }
+    const legado = await this.conexiones.porNumeroLegado(phoneNumberId);
+    if (!legado?.activa || legado.barberiaId !== barberiaId || legado.tieneConexionDedicada) {
+      throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
     }
     if (this.legado.token && barberiaId === this.legado.barberiaId) {
       return new CanalWhatsappCloud({ token: this.legado.token, versionApi: this.versionApi }).enviar(phoneNumberId, para, mensaje);

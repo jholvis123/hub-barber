@@ -6,6 +6,7 @@ import { aEstiloServicios } from "../../../domain/servicios/media-servicio.js";
 import type { Marca } from "../../../domain/barberias/configuracion-barberia.js";
 import type { BarberiaAdminLeida, FilaBarberia, RepositorioBarberiasAdmin } from "../../../application/barberias/puertos/repositorio-barberias-admin.js";
 import { aUbicacion } from "../../../domain/barberias/ubicacion.js";
+import { asegurarNumeroWhatsapp } from "../bot-whatsapp/unicidad-numero-whatsapp.js";
 
 const MENSAJES_UNICOS = {
   slug: "Ese enlace ya lo usa otra barbería",
@@ -34,14 +35,27 @@ export class RepositorioBarberiasAdminPrisma implements RepositorioBarberiasAdmi
   }
 
   async crear(datos: FilaBarberia): Promise<string> {
-    return traducirUnicos(MENSAJES_UNICOS, async () => (await this.db.barberia.create({ data: { ...datos, marca: { ...datos.marca } }, select: { id: true } })).id);
+    const crear = async (tx: Prisma.TransactionClient) => (await tx.barberia.create({ data: { ...datos, marca: { ...datos.marca } }, select: { id: true } })).id;
+    const phoneNumberId = datos.whatsappPhoneNumberId;
+    return traducirUnicos(MENSAJES_UNICOS, () => phoneNumberId
+      ? this.db.$transaction(async (tx) => {
+        await asegurarNumeroWhatsapp(tx, phoneNumberId);
+        return crear(tx);
+      })
+      : crear(this.db));
   }
 
   async actualizar(id: string, cambios: Partial<FilaBarberia>): Promise<void> {
     const { marca, ...resto } = cambios;
-    await traducirUnicos(MENSAJES_UNICOS, () =>
-      this.db.barberia.update({ where: { id }, data: { ...resto, ...(marca ? { marca: { ...marca } } : {}) } }),
-    );
+    const actualizar = (tx: Prisma.TransactionClient) =>
+      tx.barberia.update({ where: { id }, data: { ...resto, ...(marca ? { marca: { ...marca } } : {}) } });
+    const phoneNumberId = resto.whatsappPhoneNumberId;
+    await traducirUnicos(MENSAJES_UNICOS, () => phoneNumberId
+      ? this.db.$transaction(async (tx) => {
+        await asegurarNumeroWhatsapp(tx, phoneNumberId, id);
+        return actualizar(tx);
+      })
+      : actualizar(this.db));
   }
 
   async fotoEntrada(id: string): Promise<string | null | undefined> {
