@@ -6,6 +6,7 @@ import type { ConsumoIa } from "../puertos/consumo-ia.js";
 import { ErrorProveedorIa, type AdaptadorInterpretacion, type EntradaInterpretacion, type InterpretadorConversacion, type ProveedorConversacion, type ResultadoInterpretacion, type TokensInterpretacion } from "../puertos/interpretador-conversacion.js";
 import { diaConsumoIa } from "./interpretar-con-limites.js";
 import { minimizarTexto } from "../mensajes/lenguaje-conversacion.js";
+import { simularConversacionByok } from "./simular-conversacion-byok.js";
 
 interface ContextoAdmin {
   actor: Actor;
@@ -101,6 +102,28 @@ export class IaPorBarberia implements InterpretadorConversacion {
       nombreAsistente: nombre, emojis, breve: longitud === "breve",
       fallback: r.error === "limite" ? "limite" : r.error ? "error-proveedor" : undefined,
     };
+  }
+
+  async simular(admin: ContextoAdmin, id: string, version: number) {
+    this.autorizar(admin);
+    const cfg = await this.repo.leer(id);
+    if (!cfg || cfg.version !== version) throw new ErrorConflicto("Recarga la configuración antes de simular.");
+    if (!this.cifrado || !cfg.claveCifrada || cfg.proveedor === "reglas" || !cfg.verificada) {
+      throw new ErrorReglaNegocio("Guarda una API Key y pulsa Probar conexión antes de simular.");
+    }
+    const ahora = this.reloj.ahora();
+    await this.repo.reservarPrueba(id, version, ahora, admin.actor);
+    return simularConversacionByok(id, ahora, {
+      prioritario: true,
+      // Solo recibe la entrada elaborada con el catálogo y guion ficticios. No adjunta el estilo de la barbería.
+      interpretar: async (entrada) => {
+        const r = await this.ejecutar(id, cfg, entrada);
+        return {
+          lectura: r.lectura, motor: r.lectura ? cfg.proveedor : "reglas",
+          fallback: r.error === "limite" ? "limite" : r.error ? "error-proveedor" : undefined,
+        };
+      },
+    });
   }
 
   private async ejecutar(id: string, cfg: ConfiguracionIa, entrada: EntradaInterpretacion) {

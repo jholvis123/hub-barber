@@ -32,7 +32,11 @@ luego el plan Hobby cuesta 5 USD/mes. Cloudflare Pages es gratis.
    | `SECRETO_ENLACES` | un texto aleatorio de 48+ caracteres (ver abajo) |
    | `URL_FRONTEND` | por ahora `https://example.com`; se cambia en el paso 4 |
    | `URL_PANEL_ADMIN` | por ahora `https://example.com`; se cambia en el paso 4 |
-   | `PERMITIR_WHATSAPP_SIMULADO` | `true` mientras no tengas la cuenta de Meta |
+   | `PERMITIR_WHATSAPP_SIMULADO` | `false` en producción; `true` solo en una instancia de pruebas aislada |
+   | `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN_VERIFICACION` | requeridos en producción normal; secretos del servicio backend |
+   | `WHATSAPP_IA_DATOS_REALES`, `WHATSAPP_SIGNUP_HABILITADO`, `WHATSAPP_COEXISTENCIA_HABILITADA` | `false` durante las pruebas iniciales |
+
+   Consulta el [inventario de variables](../../backend/VARIABLES-ENTORNO.md) para configurar BYOK o una conexión dedicada.
 
    Para generar `SECRETO_ENLACES` en tu PowerShell:
    ```powershell
@@ -93,17 +97,17 @@ Las rutas internas (`/demo`, `/barberias/...`) funcionan solas: Pages sirve `ind
 2. Entra al panel (`https://hub-barber-panel.pages.dev`) con tu cuenta de superadmin, crea una barbería,
    servicios y barberos, y actívala.
 3. Abre `https://hub-barber.pages.dev/<slug-de-la-barbería>` y haz una reserva de prueba.
-   Con `PERMITIR_WHATSAPP_SIMULADO=true` los mensajes no salen: aparecen en **Railway → Deployments → Logs**.
+   Si usas una instancia aislada con el emulador de conexión legada, haz esta prueba solo con datos ficticios: el emulador puede registrar mensajes.
 
 ## 5. WhatsApp real (cuando tengas la app de Meta)
 
-1. En Railway agrega `WHATSAPP_TOKEN`, `WHATSAPP_TOKEN_VERIFICACION`, `WHATSAPP_APP_SECRET` y quita
-   `PERMITIR_WHATSAPP_SIMULADO` (o ponlo en `false`).
+1. En el servicio backend conserva `WHATSAPP_TOKEN_VERIFICACION`, `WHATSAPP_APP_SECRET` y `PERMITIR_WHATSAPP_SIMULADO=false`.
+   El token de envío se administra por conexión. Para una conexión manual aprovisionada en el entorno, usa `WHATSAPP_CONN_<PHONE_NUMBER_ID>`; `WHATSAPP_TOKEN` solo se admite en una conexión legada y no es un respaldo.
 2. En Meta → WhatsApp → Configuración → Webhook:
    - URL: `https://<tu-backend-en-railway>/api/whatsapp/webhook`
    - Token de verificación: el mismo `WHATSAPP_TOKEN_VERIFICACION`.
    - Suscríbete al campo `messages`.
-3. En el panel, en los datos de la barbería, pon su número y su *Phone number ID* de Meta.
+3. Como superadmin, abre **Barberías → ficha → WhatsApp Business**. Para alta oficial o coexistencia consulta la [guía de Meta](../../backend/WHATSAPP-EMBEDDED-SIGNUP.md). No habilites las banderas hasta la aprobación correspondiente.
 
 ## Actualizar
 

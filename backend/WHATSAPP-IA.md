@@ -8,13 +8,46 @@ Cada barbería tiene sus propios ajustes, clave, aprobación y cupos. Solo `SUPE
 | OpenAI | [`gpt-6-luna`](https://developers.openai.com/api/docs/models/gpt-6-luna) | [Responses con Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs), `store: false`. |
 | DeepSeek | [`deepseek-flash`](https://api-docs.deepseek.com/quick_start/pricing) | [Chat Completions con JSON Output](https://api-docs.deepseek.com/guides/json_mode), modo de razonamiento desactivado. |
 
-## Railway y TESTEANDO
+## Piloto de Gemini en TESTEANDO
 
-1. En un despliegue futuro autorizado, aplicar `20261228100000_ia_whatsapp_byok` antes de arrancar el backend nuevo. La migración añade la configuración y permite Gemini en la tabla de consumo existente. No sobreescribe ajustes de WhatsApp ni reservas. Configurar `WHATSAPP_IA_CLAVE_MAESTRA` **solo en el servicio de la API de Railway**: un secreto de 32 bytes en hexadecimal, independiente de los secretos de WhatsApp. Generarlo con un gestor autorizado y conservar su respaldo allí. Cambiarlo sin recifrar las filas requiere volver a registrar y aprobar las claves.
-2. Dejar `WHATSAPP_IA_DATOS_REALES=false`. En **Barberías → TESTEANDO → Datos → WhatsApp Business → Inteligencia artificial**, seleccionar Google Gemini y `gemini-3.5-flash-lite`. Registrar la clave que corresponde al proyecto de Google de TESTEANDO, elegir estilo y cupos y guardar. No crear una variable de entorno con esa clave.
-3. Pulsar **Probar conexión**. La llamada envía un mensaje y catálogo ficticios fijos, sin usar el historial, nombre de la barbería, configuración de personalidad ni conversaciones de sus clientes. Consume el presupuesto de la barbería y está limitada a una prueba por minuto. «Verificada» confirma acceso al modelo; no certifica facturación ni condiciones de uso.
-4. Antes de usar tráfico real, comprobar que el proyecto de Gemini tiene **Cloud Billing activo** y revisar los [términos vigentes](https://ai.google.dev/gemini-api/terms) y las condiciones de tratamiento. Google puede usar contenido del nivel gratuito para mejorar servicios y modelos; mantener ese proyecto en pruebas exclusivamente. Para OpenAI y DeepSeek, revisar los [controles de datos de OpenAI](https://developers.openai.com/api/docs/guides/your-data) y la [política de DeepSeek Open Platform](https://platform.deepseek.com/downloads/DeepSeek%20Open%20Platform%20Privacy%20Policy.html), respectivamente. `store: false` no equivale a retención cero.
-5. Una vez aprobada la operación, el operador puede habilitar `WHATSAPP_IA_DATOS_REALES=true` en un cambio de infraestructura autorizado. El superadmin debe **Aprobar uso con clientes** para esa credencial y activar IA y la atención por chat. Sustituir la clave o cambiar de proveedor revoca la aprobación anterior. Para detener el uso, desactivar IA, retirar la aprobación, borrar la clave o deshabilitar el interruptor del entorno. Una llamada que ya salió al proveedor puede terminar.
+### Preparación y orden de despliegue
+
+1. En un cambio autorizado, configurar estas variables **solo en el servicio backend de Railway**. La clave maestra no es la API Key de Gemini.
+
+   | Variable | Valor inicial |
+   |---|---|
+   | `WHATSAPP_IA_CLAVE_MAESTRA` | Clave nueva de 32 bytes aleatorios, codificada como exactamente 64 caracteres hexadecimales, sin `0x`. Generar localmente con `node -p "require('node:crypto').randomBytes(32).toString('hex')"` y guardar directamente como secreto. En blanco, BYOK queda deshabilitado. |
+   | `WHATSAPP_IA_DATOS_REALES` | `false`: permite pruebas ficticias pero no envía conversaciones de WhatsApp a la IA. |
+   | `WHATSAPP_SIGNUP_HABILITADO` | `false` mientras siga pendiente la aprobación de Meta. |
+   | `WHATSAPP_COEXISTENCIA_HABILITADA` | `false` mientras siga pendiente la aprobación de Meta. |
+
+   Conservar `WHATSAPP_CONN_1505885722610919` y el resto de la configuración activa de TESTEANDO. No copiar claves que se hayan compartido en un chat. Si la clave expuesta ya se utilizó, coordinar la sustitución y el nuevo registro, verificación y aprobación de las credenciales cifradas afectadas; una clave maestra diferente no abre las anteriores.
+
+2. Comprobar la versión de PostgreSQL, el respaldo y `prisma migrate status` del destino autorizado. En orden: `20261228100000_ia_whatsapp_byok`, `20261229100000_alta_whatsapp_autoservicio`, `20261230100000_atencion_whatsapp` y `20261231100000_prompt_ia_superadmin`, si aún no se aplicaron. Prisma aplica también las anteriores que falten. El `start` del backend ya ejecuta `prisma migrate deploy` antes de servir: autorizar esa ejecución o aplicar las migraciones explícitamente antes de arrancarlo. Publicar **base de datos → backend → panel**. La web pública no necesita un cambio para el piloto.
+
+   Se ensayó la actualización en PostgreSQL local 18.3 desde el esquema anterior a BYOK con conexión manual, mensajes y consumo ficticios ya cargados. Conservó esos datos, creó el hilo de bandeja y aceptó consumo de Gemini. La migración de atención crea índices y recorre mensajes para preparar los hilos; revisar volumen, bloqueos y tiempo de ejecución en una copia representativa antes del cambio real.
+
+### Prueba sin datos reales
+
+1. Entrar como **SUPERADMIN → Barberías → TESTEANDO → Datos → Inteligencia artificial**. La ficha es `/barberias/c4f14fc4-3f12-406d-a64a-518fff029b32`. En **Proveedor**, seleccionar **Google Gemini**. El modelo recomendado es `gemini-3.5-flash-lite`. Pegar la clave del proyecto de Google de TESTEANDO en **API Key nueva** y pulsar **Guardar ajustes de IA**. Dejar la activación de IA real para después: la prueba no la necesita.
+2. Pulsar **Probar conexión**. Envía un único turno de demostración. **Verificada** confirma que esa clave pudo acceder al modelo y devolver una respuesta válida; no verifica la facturación ni autoriza datos reales.
+3. Tras un minuto, pulsar **Simular conversación ficticia** en la misma sección. El guion consulta el precio, propone un corte para mañana, cambia la hora a las 15:30 manteniendo el barbero, intenta saltarse la confirmación y luego confirma explícitamente. Debe mostrar **Bs 45**, mantener el contexto, dejar la cita ficticia sin registrar hasta la confirmación y terminar en **confirmada**. Mira el motor de cada turno: Gemini interpreta las frases naturales; las confirmaciones se resuelven por reglas. El guion y el catálogo son fijos, no incluyen el estilo configurado ni datos de TESTEANDO, no envían WhatsApp y no guardan citas ni conversaciones. Las llamadas consumen los cupos BYOK y comparten el límite de una prueba por minuto.
+
+### Autorizar conversaciones reales después del piloto
+
+1. Confirmar que la clave pertenece a un proyecto con **Cloud Billing activo**, que se dispone de autorización para tratar los datos y que la información de privacidad y las obligaciones de tratamiento son adecuadas. Revisar los [términos de Gemini API](https://ai.google.dev/gemini-api/terms) y el [anexo de tratamiento de Google](https://business.safety.google/processorterms/). No usar el nivel gratuito para conversaciones de clientes. Para OpenAI y DeepSeek, revisar sus propias [condiciones de datos](https://developers.openai.com/api/docs/guides/your-data) y [privacidad](https://platform.deepseek.com/downloads/DeepSeek%20Open%20Platform%20Privacy%20Policy.html).
+2. Revisar las aprobaciones BYOK previamente guardadas: `WHATSAPP_IA_DATOS_REALES` es un interruptor global. Tras autorización de infraestructura, establecer `WHATSAPP_IA_DATOS_REALES=true` solo en backend. En la ficha de TESTEANDO, confirmar que la clave verificada pertenece al proyecto autorizado, marcar la revisión y pulsar **Aprobar uso con clientes**. Activar IA, habilitar respuestas automáticas y **Conversar sobre servicios y reservas en el chat**; elegir modo automático o mixto sin pausa en la conversación de prueba.
+3. Enviar primero desde un WhatsApp de prueba autorizado: «¿A cuánto un cortecito?» y «Me agendás un corte clásico mañana después de las tres?». Comprobar el aumento de consumo en **Consumo y diagnóstico**, los precios reales y que no se modifica ninguna cita sin confirmación. Mantener Embedded Signup y coexistencia apagados hasta sus aprobaciones; no son necesarios para el número Cloud API activo.
+
+### Si responde por reglas
+
+| Situación | Comprobación |
+|---|---|
+| La simulación muestra **Gemini**, pero WhatsApp real sigue en reglas | Es lo esperado con `WHATSAPP_IA_DATOS_REALES=false`. Después de autorizar, comprobar activación de IA y aprobación de la credencial de esa barbería. Una clave reemplazada o un proveedor distinto exige verificar y aprobar otra vez. |
+| Solo confirmaciones, selecciones numéricas o comandos de navegación muestran **Reglas** | Es intencional. Para comprobar IA usa frases naturales en el guion o en un número autorizado. |
+| La simulación indica **Cupo agotado** o aparece `429` | Revisar cupos diarios y mensuales de la barbería y la cuota del proyecto de Google. `429` puede pausar temporalmente al proveedor. |
+| Sale **Error del proveedor**, **Sin verificar** o **Sin clave** | Pulsar **Probar conexión** y revisar el código resumido en **Consumo y diagnóstico**; confirmar clave/modelo, proyecto y acceso al proveedor. Si cambió la clave maestra, la API Key anterior no se puede abrir con la nueva. |
+| El chat no responde o solo ofrece el enlace de reservas | Revisar el estado de la conexión WhatsApp, recepción del webhook, habilitación del chatbot, modalidad y pausa por cliente. Un saludo limitado por reglas no prueba que Gemini falló. |
 
 ## Conversaciones y datos
 

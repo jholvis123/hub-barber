@@ -1,4 +1,4 @@
-import type { IaWhatsappAdmin, ModeloIaWhatsapp, ProveedorIaWhatsapp } from "@bar/shared";
+import type { IaWhatsappAdmin, ModeloIaWhatsapp, ProveedorIaWhatsapp, SimulacionIaWhatsapp } from "@bar/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { pedirAdmin } from "../../core/api/cliente";
@@ -46,6 +46,7 @@ function FormularioIa({ datos, ruta, actualizar }: {
   const [proveedor, setProveedor] = useState(cfg.proveedor);
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [simulacion, setSimulacion] = useState<SimulacionIaWhatsapp | null>(null);
   const [mostrarClave, setMostrarClave] = useState(false);
   const [eliminar, setEliminar] = useState(false);
   const [revision, setRevision] = useState(false);
@@ -85,6 +86,23 @@ function FormularioIa({ datos, ruta, actualizar }: {
     }, "Configuración guardada.");
   }
 
+  async function simular() {
+    setOcupado(true);
+    setSimulacion(null);
+    setMensaje("Ejecutando la conversación ficticia con el proveedor…");
+    try {
+      setSimulacion(await pedirAdmin<SimulacionIaWhatsapp>(`${ruta}/simular`, {
+        metodo: "POST", cuerpo: { version: cfg.version },
+      }));
+      setMensaje("Conversación ficticia terminada. Revisa qué turnos respondió el proveedor y cuáles usaron reglas.");
+      await actualizar();
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo ejecutar la conversación ficticia.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return <div className="grid gap-4">
     <p className="text-sm"><strong>Credencial:</strong> {estados[cfg.credencial]}. {cfg.pausada && "Proveedor en pausa temporal. "}
       {cfg.datosReales && cfg.datosRealesDisponibles ? "Uso con clientes aprobado." : "Solo se pueden ejecutar pruebas ficticias; WhatsApp responde por reglas."}</p>
@@ -96,7 +114,7 @@ function FormularioIa({ datos, ruta, actualizar }: {
         <div className="flex flex-wrap gap-3">
           {(Object.keys(proveedores) as ProveedorIaWhatsapp[]).map((id) => <label key={id} className="text-sm">
             <input type="radio" name="proveedor" value={id} checked={proveedor === id} onChange={() => setProveedor(id)} />{" "}
-            {proveedores[id].nombre}
+            {proveedores[id].nombre}{id === "gemini" && " · recomendado para pruebas"}
           </label>)}
         </div>
         {modelo && <>
@@ -151,6 +169,23 @@ function FormularioIa({ datos, ruta, actualizar }: {
       </Boton>
     </div>}
     <p role="status" className="text-sm">{mensaje}</p>
+    <section className="grid gap-2" aria-label="Conversación ficticia BYOK">
+      <h3 className="font-semibold">Conversación ficticia BYOK</h3>
+      <p className="text-sm text-tinta-suave">Prueba precios, memoria y una reserva ficticia con la API Key guardada. Usa un guion fijo, no envía WhatsApp y consume el cupo de la barbería. Espera un minuto después de probar la conexión.</p>
+      <Boton type="button" variante="secundario" className="justify-self-start" disabled={ocupado || !cfg.disponible || cfg.credencial !== "verificada"}
+        onClick={() => void simular()}>Simular conversación ficticia</Boton>
+      {simulacion && <ol className="grid gap-2">
+        {simulacion.turnos.map((turno, indice) => <li key={indice} className="grid min-w-0 gap-1 rounded-lg border border-linea p-3 text-sm">
+          <p><strong>Cliente ficticio:</strong> {turno.mensaje}</p>
+          <p className="whitespace-pre-wrap break-words">{turno.respuesta}</p>
+          <p className="text-xs text-tinta-suave">
+            {turno.motor === "reglas" ? "Reglas" : proveedores[turno.motor].nombre}
+            {turno.fallback && ` · ${turno.fallback === "limite" ? "Cupo agotado" : "Proveedor sin respuesta utilizable"}`}
+            {` · Cita: ${turno.cita?.toLowerCase() ?? "sin registrar"}`}
+          </p>
+        </li>)}
+      </ol>}
+    </section>
     <section id="consumo-diagnostico" className="grid scroll-mt-4 gap-3 sm:grid-cols-2" aria-label="Consumo y diagnóstico">
       <h3 className="font-semibold sm:col-span-2">Consumo y diagnóstico</h3>
       {(["dia", "mes"] as const).map((periodo) => {

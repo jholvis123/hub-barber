@@ -38,3 +38,14 @@ export interface IaWhatsappAdmin {
   };
   consumo: { dia: ConsumoIaWhatsapp; mes: ConsumoIaWhatsapp };
 }
+
+export interface SimulacionIaWhatsapp {
+  turnos: {
+    mensaje: string;
+    respuesta: string;
+    motor: ProveedorIaWhatsapp;
+    fallback?: string;
+    paso: string;
+    cita: string | null;
+  }[];
+}

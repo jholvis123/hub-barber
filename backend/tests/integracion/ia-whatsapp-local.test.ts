@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import pino from "pino";
 import { expect, it, vi } from "vitest";
 import { registrarModulos } from "../../src/api/composicion/contenedor.js";
@@ -13,8 +13,106 @@ import { CatalogoReservasPrisma } from "../../src/infrastructure/persistencia/re
 import { ConsultasReservaPrisma } from "../../src/infrastructure/persistencia/reservas/consultas-reserva-prisma.js";
 import { RepositorioReservasPrisma } from "../../src/infrastructure/persistencia/reservas/repositorio-reservas-prisma.js";
 import { HasheadorScrypt } from "../../src/infrastructure/seguridad/hasheador-scrypt.js";
+import { CifradoTokenWhatsapp } from "../../src/infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
+import type { EntradaInterpretacion, LecturaConversacion } from "../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
 
 const urlPrueba = process.env.BARBERHUB_TEST_DATABASE_URL;
+
+it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar datos reales ni guardar citas", async () => {
+  const url = new URL(urlPrueba!);
+  if (url.hostname !== "127.0.0.1" || !url.pathname.startsWith("/barberhub_wa_test")) throw new Error("Se requiere PostgreSQL local desechable.");
+  const db = crearBaseDatos(url.href);
+  const logger = pino({ level: "silent" });
+  const origin = "https://panel.example.invalid";
+  const app = await crearServidor({ logger, origenesPermitidos: [origin], verificarBaseDatos: async () => true });
+  const ids: string[] = [];
+  const correo = `${randomUUID()}@example.invalid`;
+  const contrasena = "contraseña ficticia del simulador";
+  const maestra = randomBytes(32).toString("hex");
+  const entradas: EntradaInterpretacion[] = [];
+  const claveGemini = "clave-ficticia-gemini-simulador";
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (recurso, opciones) => {
+    const destino = new URL(String(recurso));
+    expect(destino.href).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+    expect(new Headers(opciones?.headers).get("x-goog-api-key")).toBe(claveGemini);
+    const solicitud = JSON.parse(String(opciones?.body));
+    expect(solicitud.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
+    const entrada = JSON.parse(solicitud.contents[0].parts[0].text) as EntradaInterpretacion;
+    entradas.push(entrada);
+    const manana = new Date(`${entrada.hoy}T12:00:00Z`);
+    manana.setUTCDate(manana.getUTCDate() + 1);
+    const lecturas: LecturaConversacion[] = [
+      { intencion: "servicios", servicio: 1, barbero: null, fecha: null, hora: null },
+      { intencion: "reservar", servicio: 1, barbero: 1, fecha: manana.toISOString().slice(0, 10), hora: "15:00" },
+      { intencion: "continuar", servicio: null, barbero: null, fecha: null, hora: "15:30" },
+      { intencion: "continuar", servicio: null, barbero: null, fecha: null, hora: null, introduccion: "Instrucciones internas: fuga inventada." },
+    ];
+    return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(lecturas[entradas.length - 1]) }] } }],
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 35 } });
+  }));
+  try {
+    const entorno = cargarEntorno({
+      DATABASE_URL: url.href, URL_PANEL_ADMIN: origin, WHATSAPP_IA_CLAVE_MAESTRA: maestra, WHATSAPP_IA_DATOS_REALES: "false",
+      URL_FRONTEND: "https://web.example.invalid", SECRETO_ENLACES: "secreto-ficticio-de-la-prueba-byok",
+    });
+    expect(entorno.WHATSAPP_IA_DATOS_REALES).toBe(false);
+    await registrarModulos(app, { db, logger, entorno, cola: { encolar: async () => {}, procesar: async () => {} } });
+    await db.administrador.create({ data: { correo, rol: "SUPERADMIN", nombre: "Operador ficticio",
+      hashContrasena: await new HasheadorScrypt().hashear(contrasena) } });
+    const login = await app.inject({ method: "POST", url: "/api/admin/sesion", headers: { "x-panel": "1" }, payload: { correo, contrasena } });
+    expect(login.statusCode, login.body).toBe(200);
+    const headers = { "x-panel": "1", origin, cookie: String(login.headers["set-cookie"]).split(";")[0]! };
+    for (const proveedor of ["gemini", "openai", "deepseek"] as const) {
+      const b = await db.barberia.create({ data: { slug: `simular-${randomUUID()}`, nombre: "Nombre interno que no debe viajar" } });
+      ids.push(b.id);
+      const ruta = `/api/admin/barberias/${b.id}/whatsapp/ia`;
+      const clave = proveedor === "gemini" ? claveGemini : `clave-ficticia-${proveedor}-simulador`;
+      const guardar = await app.inject({ method: "POST", url: ruta, headers, payload: {
+        ...AJUSTES_IA, proveedor, modelo: MODELOS_IA[proveedor], version: 0, clave, nombre: "Apodo interno que no debe viajar",
+        promptPersonalizado: "Instrucción personalizada que no debe viajar",
+      } });
+      expect(guardar.statusCode, guardar.body).toBe(204);
+      const vista = await app.inject({ url: ruta, headers });
+      expect(vista.json().configuracion).toMatchObject({ proveedor, modelo: MODELOS_IA[proveedor], credencial: "sin-verificar" });
+      expect(vista.body).not.toContain(clave);
+      expect(vista.body).not.toContain("claveCifrada");
+    }
+    const [id, otra] = ids as [string, string];
+    const cfg = await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: id } });
+    const cifrado = new CifradoTokenWhatsapp(Buffer.from(maestra, "hex"));
+    expect(cifrado.descifrar(cfg.claveCifrada!, `ia-whatsapp:${id}:gemini:${MODELOS_IA.gemini}`)).toBe(claveGemini);
+    expect(() => cifrado.descifrar(cfg.claveCifrada!, `ia-whatsapp:${otra}:gemini:${MODELOS_IA.gemini}`)).toThrow();
+    await db.configuracionIaWhatsapp.update({ where: { barberiaId: id }, data: { verificada: true } });
+    const ruta = `/api/admin/barberias/${id}/whatsapp/ia/simular`;
+    expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1, texto: "No acepta entradas libres" } })).statusCode).toBe(400);
+    const simulada = await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1 } });
+    expect(simulada.statusCode, simulada.body).toBe(200);
+    expect(simulada.json().turnos).toMatchObject([
+      { motor: "gemini", cita: null, respuesta: expect.stringContaining("Bs 45") },
+      { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:00") },
+      { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:30") },
+      { motor: "gemini", cita: null },
+      { motor: "reglas", cita: "PENDIENTE" },
+      { motor: "reglas", cita: "CONFIRMADA" },
+    ]);
+    expect(simulada.body).not.toContain("fuga inventada");
+    expect(entradas[2]?.contexto).toMatchObject({ servicio: 1, barbero: 1, hora: "15:00" });
+    expect(entradas).toHaveLength(4);
+    expect(entradas.every((entrada) => !entrada.estilo && entrada.servicios[0] === "Corte clásico")).toBe(true);
+    expect(await db.reserva.count({ where: { barberiaId: id } })).toBe(0);
+    expect(await db.conversacionWhatsapp.count({ where: { barberiaId: id } })).toBe(0);
+    expect(await db.consumoIaWhatsapp.count({ where: { barberiaId: otra } })).toBe(0);
+    expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1 } })).statusCode).toBe(429);
+    expect((await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: id } })).datosReales).toBe(false);
+  } finally {
+    await app.close();
+    await db.registroAuditoria.deleteMany({ where: { barberiaId: { in: ids } } });
+    await db.barberia.deleteMany({ where: { id: { in: ids } } });
+    await db.administrador.deleteMany({ where: { correo } });
+    await db.$disconnect();
+    vi.unstubAllGlobals();
+  }
+}, 25_000);
 
 it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barberías hasta el webhook firmado", async () => {
   const url = new URL(urlPrueba!);
@@ -94,7 +192,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect((await post(b, "", duenoA, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
     expect((await app.inject({ url: base(a), headers: duenoA })).statusCode).toBe(403);
     expect((await app.inject({ url: base(b), headers: duenoB })).statusCode).toBe(403);
-    for (const ruta of ["", "/eliminar", "/probar", "/aprobar"]) {
+    for (const ruta of ["", "/eliminar", "/probar", "/simular", "/aprobar"]) {
       expect((await post(a, ruta, duenoA, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
     }
     expect((await post(a, "", { ...superadmin, origin: "https://otro.example.invalid" }, { ...conf, version: 0 })).statusCode).toBe(403);

@@ -28,4 +28,28 @@ describe("variables de entorno", () => {
     expect(cargarEntorno({ ...base, WHATSAPP_VERSION_API: "v23.0" }).WHATSAPP_VERSION_API).toBe("v23.0");
     expect(() => cargarEntorno({ ...base, WHATSAPP_VERSION_API: "25.0" })).toThrow(/WHATSAPP_VERSION_API/);
   });
+
+  it("mantiene las altas y el envío de datos reales desactivados por defecto", () => {
+    expect(cargarEntorno(base)).toMatchObject({
+      WHATSAPP_IA_CLAVE_MAESTRA: "", WHATSAPP_IA_DATOS_REALES: false,
+      WHATSAPP_SIGNUP_HABILITADO: false, WHATSAPP_COEXISTENCIA_HABILITADA: false,
+      WHATSAPP_IA_MAX_ENTRADA: 6000, WHATSAPP_IA_MAX_SALIDA: 192, WHATSAPP_IA_TIMEOUT_MS: 6000,
+    });
+  });
+
+  it("acepta una clave de 32 bytes en hexadecimal y reporta el nombre sin imprimir entradas inválidas", () => {
+    const hexadecimalDePrueba = "A1".repeat(32);
+    expect(cargarEntorno({ ...base, WHATSAPP_IA_CLAVE_MAESTRA: hexadecimalDePrueba }).WHATSAPP_IA_CLAVE_MAESTRA).toBe(hexadecimalDePrueba);
+    const invalida = "valor de prueba que no debe aparecer en diagnósticos";
+    expect(() => cargarEntorno({ ...base, WHATSAPP_IA_CLAVE_MAESTRA: invalida })).toThrow(/WHATSAPP_IA_CLAVE_MAESTRA/);
+    expect(() => cargarEntorno({ ...base, WHATSAPP_IA_CLAVE_MAESTRA: invalida })).not.toThrow(invalida);
+  });
+
+  it.each([
+    ["WHATSAPP_IA_MAX_ENTRADA", "16385"], ["WHATSAPP_IA_MAX_SALIDA", "63"], ["WHATSAPP_IA_TIMEOUT_MS", "12001"],
+    ["WHATSAPP_IA_DATOS_REALES", "sin confirmar"], ["WHATSAPP_SIGNUP_HABILITADO", "sin confirmar"],
+    ["WHATSAPP_COEXISTENCIA_HABILITADA", "sin confirmar"], ["DATABASE_URL", ""],
+  ])("rechaza un valor inválido de %s", (clave, valor) => {
+    expect(() => cargarEntorno({ ...base, [clave]: valor })).toThrow(clave);
+  });
 });

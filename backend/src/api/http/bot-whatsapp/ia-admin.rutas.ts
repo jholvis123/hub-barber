@@ -50,6 +50,10 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
     const { admin, id } = ambito(p);
     return r.header("Cache-Control", "no-store").send(await ia.probar(admin, id, z.strictObject({ version }).parse(p.body).version));
   });
+  api.post(`${base}/simular`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    return r.header("Cache-Control", "no-store").send(await ia.simular(admin, id, z.strictObject({ version }).parse(p.body).version));
+  });
   api.post(`${base}/aprobar`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
     const datos = z.strictObject({ version, aprobar: z.boolean() }).parse(p.body);
