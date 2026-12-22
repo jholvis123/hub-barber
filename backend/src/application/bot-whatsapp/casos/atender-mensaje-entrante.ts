@@ -269,6 +269,7 @@ export class AtenderMensajeEntrante {
     const avisos = this.d.guion?.avisos;
     try {
       if (g.accion === "persona" || g.accion === "queja" || g.accion === "silencio") await this.d.atencion?.pedir(clave);
+      if (g.accion === "avisar") await this.d.atencion?.avisar(clave);
       if (g.accion === "queja") await avisos?.queja(barberia, cliente, mensaje.texto ?? "");
       if (g.accion === "silencio") await avisos?.insultos(barberia, cliente);
       if (g.accion === "tarde" && g.reservaId) {

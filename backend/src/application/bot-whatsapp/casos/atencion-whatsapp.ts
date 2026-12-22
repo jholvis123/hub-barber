@@ -46,6 +46,11 @@ export class AtencionWhatsapp {
     await this.repo.decidir(clave, "pedir", this.reloj.ahora());
   }
 
+  /** El cliente pidió algo al equipo (un dato, un objeto olvidado): queda en la bandeja y el bot sigue atendiendo. */
+  async avisar(clave: ClaveAtencion) {
+    await this.repo.avisar(clave, this.reloj.ahora());
+  }
+
   async automatico(clave: ClaveAtencion, revision: number, cuenta: string | undefined, enviar: () => Promise<boolean>) {
     return (await this.repo.conHilo(clave, async (hilo) => {
       if (hilo.revision !== revision || pausada(hilo, this.reloj.ahora())) return false;

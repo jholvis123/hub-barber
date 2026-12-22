@@ -17,7 +17,8 @@ export type TipoEnlace = "reserva" | "mapa" | "instagram" | "agenda";
 /** Foto que acompaña una respuesta. */
 export type FotoGuion = "local" | "servicio" | "barbero" | "trabajos";
 /** Lo que hace el bot además de responder. */
-export type AccionGuion = "persona" | "queja" | "tarde" | "silencio" | "guardar-foto";
+/** `avisar`: el pedido queda en la bandeja del local, pero el bot sigue atendiendo. `persona`: el bot calla hasta que el local lo reanude. */
+export type AccionGuion = "avisar" | "persona" | "queja" | "tarde" | "silencio" | "guardar-foto";
 
 export interface BotonGuion {
   /** Acción del botón: `m:` comando del menú, `g:` otra situación del guion. No se edita. */
@@ -165,15 +166,15 @@ export const GUION_BASE: SituacionGuion[] = [
   {
     id: "preguntar", familia: "J", titulo: "Preguntar al equipo un dato que falta", soloBoton: true,
     frases: [], patrones: [], variables: [],
-    variantes: [{ id: "unica", nombre: "Siempre", cuando: "El cliente tocó «Sí, pregúntales»", accion: "persona", botones: [],
-      texto: "Listo, ya le pregunté al equipo. Te responden por aquí." }],
+    variantes: [{ id: "unica", nombre: "Siempre", cuando: "El cliente tocó «Sí, pregúntales»", accion: "avisar", botones: [],
+      texto: "Listo, ya le pregunté al equipo. Te responden por aquí. Mientras tanto, puedo ayudarte con otra cosa." }],
   },
   {
     id: "olvido", familia: "I", titulo: "Me olvidé algo",
     frases: ["me olvide mi gorra", "deje mi celular", "creo que deje mis lentes", "se me quedo la billetera", "perdi mis llaves en la barberia"],
     patrones: [/\b(me olvide|olvide (mi|mis|un|una)|deje (mi|mis|un|una|olvidad[oa])|se me quedo|perdi (mi|mis)|objeto perdido)\b/],
     variables: [],
-    variantes: [{ id: "unica", nombre: "Siempre", cuando: "El cliente dejó algo en el local", accion: "persona", botones: [],
+    variantes: [{ id: "unica", nombre: "Siempre", cuando: "El cliente dejó algo en el local", accion: "avisar", botones: [],
       texto: "Ya le avisé al equipo para que lo busquen. Te escriben por aquí apenas lo encuentren." }],
   },
   {

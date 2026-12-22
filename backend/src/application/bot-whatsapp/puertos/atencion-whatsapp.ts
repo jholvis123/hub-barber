@@ -42,6 +42,8 @@ export interface BandejaWhatsappRepo {
   entrega(clave: Omit<ClaveAtencion, "destinatario">, evento: EventoEntrega): Promise<void>;
   conHilo<T>(clave: ClaveAtencion, ejecutar: (hilo: HiloWhatsapp) => Promise<T>): Promise<T | undefined>;
   decidir(clave: ClaveAtencion, accion: "pedir" | "pausar" | "reanudar", ahora: Date, minutos?: MinutosPausa): Promise<void>;
+  /** Marca la conversación como «pidió atención» sin pausar al bot. */
+  avisar(clave: ClaveAtencion, ahora: Date): Promise<void>;
   porId(ambito: Omit<ClaveAtencion, "destinatario">, id: string): Promise<HiloWhatsapp | null>;
   listar(ambito: Omit<ClaveAtencion, "destinatario">, despues?: string): Promise<{ hilos: HiloWhatsapp[]; siguiente: string | null }>;
   pendientes(ambito: Omit<ClaveAtencion, "destinatario">): Promise<number>;
