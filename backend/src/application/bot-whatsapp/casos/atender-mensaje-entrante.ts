@@ -1,10 +1,10 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { botonEquipo, interpretarMensaje, type AccionBotonEquipo } from "../mensajes/interpretar-mensaje.js";
-import { idBotonBloqueo, leerBloqueo, leerBotonBloqueo } from "../../../domain/guion-bot/bloqueo-chat.js";
+import { idBotonBloqueo, idBotonDiaLibre, leerBloqueo, leerBotonBloqueo, leerBotonDiaLibre, leerDiaLibre } from "../../../domain/guion-bot/bloqueo-chat.js";
 import { normalizarFrase } from "../../../domain/guion-bot/guion.js";
-import { etiquetaHora, fechaLocal, instanteDesdeHoraLocal, minutoLocal } from "../../../domain/compartido/zona-horaria.js";
-import { estadoHorario, listaPagos, promocionesVigentes, tramoDe } from "../../../domain/guion-bot/ficha-bot.js";
+import { diaSemana, etiquetaHora, fechaLocal, instanteDesdeHoraLocal, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
+import { diaFicha, estadoHorario, listaPagos, NOMBRE_DIA, promocionesVigentes, tramoDe } from "../../../domain/guion-bot/ficha-bot.js";
 import type { AccionesAgendaEquipo, AgendaEquipo } from "../puertos/agenda-equipo.js";
 import type { EquipoGuion } from "./equipo-guion.js";
 import { ResponderGuion } from "./responder-guion.js";
@@ -442,10 +442,13 @@ export class AtenderMensajeEntrante {
     const hoy = fechaLocal(ahora, barberia.zonaHoraria);
     const contenido = await g.datos.publicado();
     const guion = new ResponderGuion();
-    if (mensaje.botonId === "eq-bloquear-no") {
+    if (mensaje.botonId === "eq-bloquear-no" || mensaje.botonId === "eq-libre-no") {
       await responder({ tipo: "texto", texto: "Listo, no bloqueé nada." });
       return "accion-equipo";
     }
+    const libre = leerBotonDiaLibre(mensaje.botonId)
+      ?? (mensaje.texto && !mensaje.botonId ? leerDiaLibre(normalizarFrase(mensaje.texto), hoy, diaSemana(hoy)) : null);
+    if (libre) return this.diaLibre(barberia, barbero, libre, !!mensaje.botonId, hoy, ahora, responder);
     const tocado = mensaje.botonId ? leerBotonBloqueo(mensaje.botonId) : null;
     if (tocado) {
       if (tocado.fecha !== hoy) {
@@ -498,6 +501,47 @@ export class AtenderMensajeEntrante {
     });
     if (!pregunta || pregunta.tipo !== "botones") return null;
     await responder({ ...pregunta, botones: pregunta.botones.map((b) => b.id === "eq-bloquear-si" ? { ...b, id: idBotonBloqueo(hoy, rango) } : b) });
+    return "accion-equipo";
+  }
+
+  /**
+   * «hoy no trabajaré», «el sábado no vengo»: si el barbero no tiene citas ese día, pide confirmar y cierra su agenda
+   * (la web deja de ofrecer sus horarios). Si tiene citas, no cierra nada. En los dos casos avisa al dueño.
+   */
+  private async diaLibre(barberia: BarberiaMensajeria, barbero: { id: string; nombre: string; telefono: string }, fecha: string,
+    confirmado: boolean, hoy: string, ahora: Date, responder: ResponderChat): Promise<ResultadoAtencion> {
+    const g = this.d.guion!;
+    const agenda = g.agenda!;
+    if (fecha < hoy) {
+      await responder({ tipo: "texto", texto: "Ese botón era de un día que ya pasó. Vuelve a escribirme." });
+      return "accion-equipo";
+    }
+    const dia = fecha === hoy ? `hoy (${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)})`
+      : fecha === sumarDias(hoy, 1) ? `mañana (${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)})`
+        : `${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)}`;
+    const inicio = instanteDesdeHoraLocal(fecha, 0, barberia.zonaHoraria);
+    const fin = instanteDesdeHoraLocal(sumarDias(fecha, 1), 0, barberia.zonaHoraria);
+    const citas = await agenda.consultas.citas(barberia.id, barbero.id, inicio < ahora ? ahora : inicio, fin);
+    if (citas.length) {
+      const lista = citas.map((c) => `${etiquetaHora(minutoLocal(c.inicio, barberia.zonaHoraria))}${c.cliente ? ` ${c.cliente.split(/\s+/)[0]}` : ""}`);
+      await g.avisos.diaLibre(barberia, barbero, dia, lista).catch(() => false);
+      await responder({ tipo: "texto", texto: `Tienes ${citas.length === 1 ? "1 cita" : `${citas.length} citas`} ${fecha === hoy ? dia : `el ${dia}`} (${lista.join(", ")}), así que no puedo cerrar tu agenda. Ya le avisé al admin para que lo resuelva.` });
+      return "accion-equipo";
+    }
+    if (!confirmado) {
+      await responder({ tipo: "botones", cuerpo: `¿Cierro tu agenda de *${dia}*? No tienes citas ese día; la web dejará de ofrecer tus horarios ese día y le avisaré al admin.`,
+        botones: [{ id: idBotonDiaLibre(fecha), titulo: "Sí, cerrar" }, { id: "eq-libre-no", titulo: "No" }] });
+      return "accion-equipo";
+    }
+    try {
+      await agenda.acciones.bloquear(barberia.id, barbero.id, inicio < ahora ? ahora : inicio, fin);
+    } catch (error) {
+      if (!(error instanceof ErrorReglaNegocio) && !(error instanceof ErrorValidacion)) throw error;
+      await responder({ tipo: "texto", texto: "No pude cerrar tu agenda de ese día. Revísalo en el panel." });
+      return "accion-equipo";
+    }
+    await g.avisos.diaLibre(barberia, barbero, dia, []).catch(() => false);
+    await responder({ tipo: "texto", texto: `Listo. Cerré tu agenda de *${dia}*: la web ya no ofrece tus horarios ese día. Le avisé al admin.` });
     return "accion-equipo";
   }
 

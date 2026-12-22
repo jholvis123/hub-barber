@@ -1,3 +1,4 @@
+import { sumarDias } from "../compartido/zona-horaria.js";
 import type { TramoHorario } from "./ficha-bot.js";
 
 export interface RangoBloqueo {
@@ -36,4 +37,35 @@ export function leerBotonBloqueo(id: string): { fecha: string; rango: RangoBloqu
   if (!m) return null;
   const rango = { desde: `${m[2]}:${m[3]}`, hasta: `${m[4]}:${m[5]}` };
   return rango.desde < rango.hasta ? { fecha: m[1]!, rango } : null;
+}
+
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"] as const;
+const NO_TRABAJA = new RegExp("\\b(?:no (?:voy a |podre |puedo |vamos a )?(?:trabaj\\w*|ir|vengo|vendre|venir|atiendo|atendere|atender|estare|abro|"
+  + "estoy disponible)|me tomo el dia|dia libre|estoy enferm[oa]|me enferme|tengo libre|descanso)\\b");
+const MANANA_HORA = /\b(?:en|por|de) la manana\b/;
+const DIA_PEDIDO = /\b(?:pasado manana|manana|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
+
+/**
+ * Día que un barbero avisa que no trabaja: «hoy no trabajaré», «mañana no vengo», «el sábado no vengo», «cierra mi agenda hoy».
+ * Devuelve la fecha (YYYY-MM-DD, hoy o dentro de los próximos 7 días) o null si no es un aviso de día libre.
+ * «no voy a estar en la mañana» o «bloquea mi tarde» no son un día libre: son un bloqueo de horas (leerBloqueo).
+ */
+export function leerDiaLibre(normalizado: string, hoy: string, diaSemanaHoy: number): string | null {
+  const cierraDia = PIDE.test(normalizado) && /\b(?:dia|agenda|todo|hoy)\b/.test(normalizado)
+    && !/\b(?:tarde|manana|noche|de \d|desde)\b/.test(normalizado);
+  const noTrabaja = NO_TRABAJA.test(normalizado) && !MANANA_HORA.test(normalizado) && !/\btarde\b/.test(normalizado);
+  if (!cierraDia && !noTrabaja) return null;
+  const dia = DIA_PEDIDO.exec(normalizado)?.[0] ?? "hoy";
+  if (dia === "hoy") return hoy;
+  if (dia === "manana") return sumarDias(hoy, 1);
+  if (dia === "pasado manana") return sumarDias(hoy, 2);
+  const objetivo = DIAS_SEMANA.indexOf(dia as typeof DIAS_SEMANA[number]);
+  return sumarDias(hoy, (objetivo - diaSemanaHoy + 7) % 7);
+}
+
+/** Botón que confirma el día libre: lleva la fecha, así un toque viejo no cierra otro día. */
+export const idBotonDiaLibre = (fecha: string) => `eq-libre:${fecha}`;
+
+export function leerBotonDiaLibre(id: string | null | undefined): string | null {
+  return /^eq-libre:(\d{4}-\d{2}-\d{2})$/.exec(id ?? "")?.[1] ?? null;
 }
