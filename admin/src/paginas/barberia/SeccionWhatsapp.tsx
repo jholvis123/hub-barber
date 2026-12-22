@@ -203,12 +203,7 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
                 interactivos: formulario.presentacion?.interactivos ?? true, imagenes: e.target.checked ? "todas" : "tarjeta" } })} />
             Mostrar fotos del local y de los servicios
           </label>
-          <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm sm:col-span-2">
-            <input type="checkbox" name="reservarEnChat" className="size-4 accent-acento" checked={formulario.reservarEnChat !== false}
-              onChange={(e) => setFormulario({ ...formulario, reservarEnChat: e.target.checked })} />
-            Permitir reservas nuevas dentro del chat
-          </label>
-          <p className="text-sm text-tinta-suave sm:col-span-2">El cliente siempre puede escribir. La web se ofrece si la pide o si el chatbot está desactivado.</p>
+          <p className="text-sm text-tinta-suave sm:col-span-2">El bot conversa y muestra servicios y horarios; las citas nuevas se reservan siempre en la página de reservas.</p>
           <label className="flex min-h-12 items-center gap-2 rounded-lg border border-linea px-3 text-sm sm:col-span-2">
             <input type="checkbox" name="transcribirVoz" className="size-4 accent-acento" checked={formulario.transcribirVoz === true}
               onChange={(e) => setFormulario({ ...formulario, transcribirVoz: e.target.checked })} />

@@ -81,20 +81,14 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
       expect(r.statusCode, r.body).toBe(200);
       return r.json();
     };
+    // Web primero: el simulador se comporta como el bot real; la cita nueva se cierra en la página.
     expect(await simular("a cuánto sale el corte")).toMatchObject({ abrirWeb: false,
-      vista: { tipoOpciones: "botones", opciones: [{ titulo: "Reservar servicio" }, { titulo: "Ver horarios" }] } });
-    for (const texto of ["reservar", "1", "1", fecha, "1"]) await simular(texto);
+      vista: { tipoOpciones: "botones", opciones: [{ titulo: "Reservar en la web" }, { titulo: "Ver horarios" }] } });
+    expect(await simular("reservar")).toMatchObject({ abrirWeb: true });
+    for (const texto of ["1", "1", fecha, "1", "confirmar"]) await simular(texto);
     expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBe(0);
     expect(await db.conversacionWhatsapp.findFirst({ where: { barberiaId: barberia.id, canal: "simulador" } }))
-      .toMatchObject({ estado: { paso: "confirmar", fecha, barberoId: barbero.id, inicio: expect.any(String) } });
-    await db.servicio.update({ where: { id: servicio.id }, data: { precioCentavos: 5000 } });
-    expect((await simular("confirmar")).texto).toContain("Cambió el precio o la duración");
-    expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBe(0);
-    for (const texto of ["reservar", "1", "1", fecha, "1"]) await simular(texto);
-    expect((await simular("confirmar")).texto).toContain("quedó confirmada");
-    expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CONFIRMADA", precioCentavos: 5000 });
-    for (const texto of ["cancelar", "1", "confirmar"]) await simular(texto);
-    expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CANCELADA" });
+      .toMatchObject({ estado: { paso: "menu" } });
     const conexiones = new ConexionesWhatsappPrisma(db, new CifradoTokenWhatsapp(Buffer.from("ab".repeat(32), "hex")));
     const directorio = new DirectorioBarberiasPrisma(db, conexiones, () => false);
     const phoneNumberId = "10000000000001";
@@ -355,7 +349,7 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     expect(await conexiones.tokenActivo(otra.id, phoneNumberId)).toBe("token-ficticio-para-el-destino");
     expect(await registro.ultimoEntrante(otra.id, telefono, phoneNumberId)).toBeNull();
     expect(await registro.ultimoEntrante(barberia.id, telefono, phoneNumberId)).toBeInstanceOf(Date);
-    expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBeGreaterThan(0);
+    expect(await db.conversacionWhatsapp.count({ where: { barberiaId: barberia.id } })).toBeGreaterThan(0);
     await emitir("messages", { ...mensaje, messages: [{ ...mensaje.messages[0], id: "wamid.anterior-al-traslado",
       timestamp: String(Math.floor(Date.now() / 1000) - 5) }] });
     expect(await db.mensajeWhatsapp.count({ where: { waMessageId: "wamid.anterior-al-traslado" } })).toBe(0);

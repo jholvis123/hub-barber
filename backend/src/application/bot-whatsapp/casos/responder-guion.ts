@@ -154,7 +154,7 @@ export class ResponderGuion {
       const propia = preguntaPropia(e.texto, e.fuentes.contexto.ficha.preguntas);
       if (propia) {
         return this.componer(e, { id: "pregunta_propia", variables: [] } as unknown as SituacionResuelta,
-          { id: "propia", nombre: "", cuando: "", texto: propia.respuesta, botones: [{ id: "m:reservar", titulo: "Agendar cita" }] }, { variante: "propia" });
+          { id: "propia", nombre: "", cuando: "", texto: propia.respuesta, botones: [{ id: "m:web", titulo: "Reservar en la web" }] }, { variante: "propia" });
       }
       situacion = detectarSituacion(e.texto, guion);
     }

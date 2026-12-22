@@ -27,12 +27,13 @@ function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string; imagen?: ImagenAlmacen }): MensajeSaliente {
+export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string; imagen?: ImagenAlmacen;
+  cuerpo?: string; textoBoton?: string }): MensajeSaliente {
   return {
     tipo: "enlace",
     ...(d.imagen ? { imagen: d.imagen } : {}),
-    cuerpo: `${saludo(d.nombreCliente)} 👋 Bienvenido a *${d.nombreBarberia}*.\n\nElige barbero, servicio y hora en nuestra agenda. Toma menos de un minuto.`,
-    textoBoton: "Reservar cita",
+    cuerpo: d.cuerpo ?? `${saludo(d.nombreCliente)} 👋 Bienvenido a *${d.nombreBarberia}*.\n\nElige barbero, servicio y hora en nuestra agenda. Toma menos de un minuto.`,
+    textoBoton: d.textoBoton ?? "Reservar cita",
     url: d.url,
     pie: "El enlace vale por 24 horas",
   };

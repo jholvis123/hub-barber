@@ -23,7 +23,6 @@ export interface AjustesWhatsapp {
    * Por defecto el bot guía la reserva completa dentro del chat.
    * Con false, el cliente puede pedir el enlace expresamente.
    */
-  reservarEnChat?: boolean;
 }
 
 export type PresentacionWhatsapp = {

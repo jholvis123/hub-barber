@@ -87,6 +87,8 @@ export interface RespuestaConversacion {
   estado: EstadoConversacion;
   texto: string;
   abrirWeb?: boolean;
+  /** Con abrirWeb: lo que la web abre ya elegido y el texto que acompaña al enlace. */
+  web?: { servicioId?: string; barberoId?: string; cuerpo?: string; boton?: string };
   motor?: ResultadoInterpretacion["motor"];
   modelo?: string;
   fallback?: ResultadoInterpretacion["fallback"];

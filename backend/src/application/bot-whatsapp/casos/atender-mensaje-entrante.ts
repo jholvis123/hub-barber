@@ -11,7 +11,7 @@ import { ResponderGuion } from "./responder-guion.js";
 import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import type { AccionesEquipo } from "../puertos/acciones-equipo.js";
 import { numeroParaVentana } from "../puertos/directorio-barberias.js";
-import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, listaMasOpcionesGuion, presentacionInteractiva, respuestaConOpciones, tarjetaBienvenida } from "../mensajes/presentacion.js";
+import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, listaMasOpcionesGuion, presentacionInteractiva, respuestaConOpciones, bienvenidaWebPrimero } from "../mensajes/presentacion.js";
 import * as textos from "../mensajes/textos.js";
 import type { MensajeEntrante } from "../mensajes/mensaje-entrante.js";
 import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
@@ -265,7 +265,7 @@ export class AtenderMensajeEntrante {
         }
         const pidioPersona = conGuion && !!mensaje.texto && solicitaPersona(mensaje.texto);
         if (respuesta.abrirWeb) {
-          const resultado = await this.invitar(barberia, mensaje, responder);
+          const resultado = await this.invitar(barberia, mensaje, responder, respuesta.web);
           if (resultado === "invitacion-enviada" && operacion && proteccion) {
             await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
           }
@@ -273,9 +273,15 @@ export class AtenderMensajeEntrante {
         }
         const imagen = (ajustes.presentacion?.imagenes ?? "todas") === "todas" && respuesta.fichaServicio?.imagenUrl
           ? await this.d.fotoServicio?.(barberia.id, respuesta.fichaServicio.id).catch(() => undefined) : undefined;
-        const saliente: MensajeSaliente = interactiva && respuesta.vista === "menu"
-          ? tarjetaBienvenida(barberia, mensaje.nombrePerfil)
-          : interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables, imagen)
+        // Web primero: el saludo lleva arriba el enlace a la agenda y debajo las opciones para conversar.
+        if (interactiva && respuesta.vista === "menu") {
+          const url = await this.urlInvitacion(barberia, mensaje);
+          const [enlace, opciones] = bienvenidaWebPrimero(barberia, mensaje.nombrePerfil, url);
+          if (!await responder(enlace) || !await responder(opciones)) return "atencion-humana";
+          if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
+          return "conversacion-atendida";
+        }
+        const saliente: MensajeSaliente = interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables, imagen)
           : imagen ? { tipo: "imagen", cuerpo: respuesta.texto, imagen }
           : { tipo: "texto", texto: respuesta.texto };
         if (!await responder(saliente)) return "atencion-humana";
@@ -358,10 +364,12 @@ export class AtenderMensajeEntrante {
     return true;
   }
 
-  private async invitar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat): Promise<ResultadoAtencion> {
-    const url = await this.urlInvitacion(barberia, mensaje);
+  private async invitar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat,
+    web?: RespuestaConversacion["web"]): Promise<ResultadoAtencion> {
+    const url = await this.urlInvitacion(barberia, mensaje, web);
     const imagen = presentacionInteractiva(barberia.ajustesWhatsapp) ? fotoLocal(barberia) : undefined;
-    return await responder(textos.invitacionReserva({ nombreBarberia: barberia.nombre, nombreCliente: mensaje.nombrePerfil, url, imagen }))
+    return await responder(textos.invitacionReserva({ nombreBarberia: barberia.nombre, nombreCliente: mensaje.nombrePerfil, url, imagen,
+      ...(web?.cuerpo && { cuerpo: web.cuerpo }), ...(web?.boton && { textoBoton: web.boton }) }))
       ? "invitacion-enviada" : "atencion-humana";
   }
 
@@ -523,10 +531,6 @@ export class AtenderMensajeEntrante {
     if (accion === "confirmar") {
       await responder(textos.reservaConfirmada(armarAviso(barberia, reserva)));
       return "confirmada";
-    }
-    if (barberia.ajustesWhatsapp?.chatbot && barberia.ajustesWhatsapp?.reservarEnChat !== false) {
-      await responder({ tipo: "texto", texto: "Tu cita fue cancelada. Si quieres otra hora, dime cuándo te queda bien." });
-      return "cancelada";
     }
     const url = await this.urlInvitacion(barberia, { ...mensaje, nombrePerfil: reserva.nombreCliente ?? mensaje.nombrePerfil });
     await responder(textos.reservaCancelada({ url }));

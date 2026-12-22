@@ -58,7 +58,6 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
         modalidad: ajustes.modalidad ?? previa?.ajustes.modalidad ?? "automatica",
         pausaMinutos: ajustes.pausaMinutos === undefined ? previa?.ajustes.pausaMinutos : ajustes.pausaMinutos,
         presentacion: ajustes.presentacion ?? previa?.ajustes.presentacion,
-        reservarEnChat: ajustes.reservarEnChat ?? previa?.ajustes.reservarEnChat,
         plantillas: previa?.origen === "meta" ? previa.ajustes.plantillas : ajustes.plantillas };
       await tx.conexionWhatsapp.upsert({
         where: { barberiaId }, create: { barberiaId, ajustes: datos }, update: { ajustes: datos },

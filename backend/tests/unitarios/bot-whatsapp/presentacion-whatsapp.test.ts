@@ -5,7 +5,7 @@ import { AtenderMensajeEntrante } from "../../../src/application/bot-whatsapp/ca
 import type { ConversarWhatsapp } from "../../../src/application/bot-whatsapp/casos/conversar-whatsapp.js";
 import type { MensajeEntrante } from "../../../src/application/bot-whatsapp/mensajes/mensaje-entrante.js";
 import { ajustarLimites, type MensajeSaliente } from "../../../src/application/bot-whatsapp/mensajes/mensaje-saliente.js";
-import { comandoDeBoton, listaMasOpciones, respuestaConOpciones, tarjetaBienvenida } from "../../../src/application/bot-whatsapp/mensajes/presentacion.js";
+import { comandoDeBoton, listaMasOpciones, respuestaConOpciones, bienvenidaWebPrimero } from "../../../src/application/bot-whatsapp/mensajes/presentacion.js";
 import { AJUSTES_WHATSAPP, type AjustesWhatsapp } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import type { BarberiaMensajeria } from "../../../src/application/bot-whatsapp/puertos/directorio-barberias.js";
 import type { RespuestaConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
@@ -19,6 +19,9 @@ const barberia: BarberiaMensajeria = {
   id: "b1", slug: "demo", nombre: "Barbería Demo", direccion: "Av. Siempre Viva 123", zonaHoraria: "America/La_Paz",
   phoneNumberId: PHONE_NUMBER_ID, temaId: "base", colorPrimario: "#1a1a1a", fotoEntrada: "barberias/b1/entrada.webp", ajustesWhatsapp: ajustes,
 };
+/** Mensaje con botones y la foto del local, para probar el envío de imágenes del canal. */
+const tarjetaConFoto = (): MensajeSaliente => ({ tipo: "botones", cuerpo: "Hola", imagen: { clave: barberia.fotoEntrada!, fondo: "#1a1a1a" },
+  botones: [{ id: "m:reservar", titulo: "Agendar cita" }, { id: "m:servicios", titulo: "Servicios y precios" }, { id: "m:opciones", titulo: "Más opciones" }] });
 
 /** WebP con transparencia, como las fotos que guarda la plataforma. */
 const fotoWebp = () => sharp({ create: { width: 40, height: 30, channels: 4, background: { r: 200, g: 0, b: 0, alpha: 0.5 } } }).webp().toBuffer();
@@ -47,7 +50,7 @@ describe("canal de Meta con listas y fotos del almacén", () => {
       .mockImplementation(async () => Response.json({ messages: [{ id: "wamid.saludo" }] }));
     vi.stubGlobal("fetch", pedir);
     const canal = new CanalWhatsappCloud({ token: "t", versionApi: "v25.0", medios: new MediosWhatsapp({ leer }) });
-    const saludo = tarjetaBienvenida(barberia, "Ana López");
+    const saludo = tarjetaConFoto();
 
     await canal.enviar(PHONE_NUMBER_ID, PARA, saludo);
     await canal.enviar(PHONE_NUMBER_ID, PARA, saludo);
@@ -74,7 +77,7 @@ describe("canal de Meta con listas y fotos del almacén", () => {
     vi.stubGlobal("fetch", pedir);
     const canal = new CanalWhatsappCloud({ token: "t", versionApi: "v25.0", medios: new MediosWhatsapp({ leer }) });
 
-    expect(await canal.enviar(PHONE_NUMBER_ID, PARA, tarjetaBienvenida(barberia, null))).toEqual({ waMessageId: "wamid.sin-foto" });
+    expect(await canal.enviar(PHONE_NUMBER_ID, PARA, tarjetaConFoto())).toEqual({ waMessageId: "wamid.sin-foto" });
     expect(JSON.parse(String(pedir.mock.calls[2]![1]?.body)).interactive.header).toBeUndefined();
   });
 
@@ -82,7 +85,7 @@ describe("canal de Meta con listas y fotos del almacén", () => {
     const pedir = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ messages: [{ id: "wamid.x" }] }));
     vi.stubGlobal("fetch", pedir);
     const canal = new CanalWhatsappCloud({ token: "t", versionApi: "v25.0", medios: new MediosWhatsapp({ leer: async () => null }) });
-    await canal.enviar(PHONE_NUMBER_ID, PARA, tarjetaBienvenida(barberia, null));
+    await canal.enviar(PHONE_NUMBER_ID, PARA, tarjetaConFoto());
     expect(pedir).toHaveBeenCalledOnce();
     expect(JSON.parse(String(pedir.mock.calls[0]![1]?.body)).interactive.header).toBeUndefined();
   });
@@ -143,14 +146,18 @@ describe("saludo con botones en la conversación", () => {
   it("responde el saludo con la foto del local y tres botones", async () => {
     const c = preparar({ vista: "menu" });
     await c.recibir({});
-    expect(c.enviados[0]).toMatchObject({ tipo: "botones", imagen: { clave: barberia.fotoEntrada, fondo: "#1a1a1a" } });
-    expect((c.enviados[0] as Extract<MensajeSaliente, { tipo: "botones" }>).cuerpo).toContain("*Barbería Demo*");
+    // Web primero: arriba la foto del local con «Reservar en la web»; debajo, las opciones para conversar.
+    expect(c.enviados[0]).toMatchObject({ tipo: "enlace", textoBoton: "Reservar en la web", imagen: { clave: barberia.fotoEntrada, fondo: "#1a1a1a" } });
+    expect((c.enviados[0] as Extract<MensajeSaliente, { tipo: "enlace" }>).url).toContain("https://reservas.example.invalid/");
+    expect((c.enviados[0] as Extract<MensajeSaliente, { tipo: "enlace" }>).cuerpo).toContain("*Barbería Demo*");
+    expect((c.enviados[1] as Extract<MensajeSaliente, { tipo: "botones" }>).botones.map((b) => b.id)).toEqual(["m:servicios", "m:horarios", "m:opciones"]);
   });
 
   it("sin ajuste guardado, usa los botones y la foto (encendido por defecto)", async () => {
     const c = preparar({ vista: "menu" }, { ...ajustes, presentacion: undefined });
     await c.recibir({});
-    expect(c.enviados[0]).toMatchObject({ tipo: "botones", imagen: { clave: barberia.fotoEntrada } });
+    expect(c.enviados[0]).toMatchObject({ tipo: "enlace", imagen: { clave: barberia.fotoEntrada } });
+    expect(c.enviados[1]).toMatchObject({ tipo: "botones" });
   });
 
   it("si no entendió, hace una pregunta sin volver a enviar el menú", async () => {
@@ -223,8 +230,9 @@ describe("saludo con botones en la conversación", () => {
     const sinCancelar = { ...barberia, ajustesWhatsapp: { ...ajustes, funciones: { ...ajustes.funciones, cancelaciones: false, reservas: false } } };
     const lista = listaMasOpciones(sinCancelar) as Extract<MensajeSaliente, { tipo: "lista" }>;
     expect(lista.secciones.flatMap((s) => s.filas.map((f) => f.id))).not.toContain("m:cancelar");
-    const tarjeta = tarjetaBienvenida(sinCancelar, null) as Extract<MensajeSaliente, { tipo: "botones" }>;
-    expect(tarjeta.botones[0]).toEqual({ id: "m:web", titulo: "Reservar en la web" });
+    const [enlace, opciones] = bienvenidaWebPrimero(sinCancelar, null, "https://reservas.example.invalid/demo");
+    expect(enlace).toMatchObject({ tipo: "enlace", textoBoton: "Reservar en la web" });
+    expect((opciones as Extract<MensajeSaliente, { tipo: "botones" }>).botones.map((b) => b.id)).not.toContain("m:reservar");
     expect(comandoDeBoton("m:citas")).toBe("mis citas");
     expect(comandoDeBoton("confirmar:x")).toBeNull();
   });
