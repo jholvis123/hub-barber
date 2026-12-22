@@ -53,10 +53,12 @@ const limitesChat = [
   ["consultasClienteDia", "Consultas de IA por cliente al día", 1, 30],
   ["maxCaracteres", "Caracteres por mensaje", 100, 1000],
   ["salidaMaxima", "Tokens de salida por respuesta", 64, 300],
-  ["memoriaMensajes", "Mensajes recientes de contexto", 0, 10],
+  ["memoriaMensajes", "Turnos recientes de contexto", 0, 10],
+  ["memoriaHoras", "Caducidad del contexto por inactividad (horas)", 1, 72],
   ["pausaAbusoMinutos", "Minutos de pausa por abuso reiterado", 1, 15],
 ] as const;
 const bloqueos: Record<string, string> = {
+  "evento-atrasado": "Mensaje antiguo o fuera de orden", "turno-expirado": "Respuesta obsoleta descartada",
   frecuencia: "Frecuencia de mensajes", longitud: "Longitud del mensaje", concurrencia: "Turno en curso",
   pausa: "Chat en pausa por abuso", abuso: "Pausas iniciadas por abuso reiterado",
   "cuota-cliente": "Cupo individual de IA", "cuota-barberia": "Cupo de IA de la barbería", politica: "Política del asistente",
@@ -237,7 +239,7 @@ function FormularioIa({ datos, ruta, actualizar }: {
         <legend className="text-sm font-semibold">Protección por cliente</legend>
         <p className="text-sm text-tinta-suave sm:col-span-2">Se procesa un solo turno simultáneo por cliente. Los valores del formulario pueden reducir los límites máximos.</p>
         {limitesChat.map(([campo, etiqueta, min, max]) => <Campo key={campo} etiqueta={etiqueta} name={campo} type="number"
-          min={min} max={max} step={1} defaultValue={cfg[campo] ?? max} required />)}
+          min={min} max={max} step={1} defaultValue={cfg[campo] ?? (campo === "memoriaHoras" ? 24 : max)} required />)}
       </fieldset>
       <Boton type="submit" cargando={ocupado}>Guardar ajustes de IA</Boton>
     </form>

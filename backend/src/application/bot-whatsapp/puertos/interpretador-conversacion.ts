@@ -11,6 +11,12 @@ export type IntencionCatalogo = Extract<LecturaConversacion["intencion"], "servi
 
 export type HechoCatalogo = "catalogo" | "alternativas" | "unico" | "unico_conocido" | "sin_mas" | "precio" | "menor_precio" | "sin_menor_precio" |
   "comparacion" | "falta_comparacion" | "falta_referencia" | "servicio_no_encontrado" | "aclarar_estilo" | "sugerencia" | "fuera_presupuesto" | "sin_catalogo";
+export const PREFERENCIAS_ESTILO = ["clasico", "moderno", "facil_mantener", "cambio"] as const;
+export type PreferenciaEstiloChat = typeof PREFERENCIAS_ESTILO[number];
+export const ALCANCES_AGENDA = ["dia", "proximos", "alternativas", "primero", "semana", "semana_siguiente", "fin_de_semana", "rango"] as const;
+export const ALCANCES_EQUIPO = ["solo", "preferido", "cualquiera"] as const;
+export type AlcanceAgenda = typeof ALCANCES_AGENDA[number];
+export type AlcanceEquipo = typeof ALCANCES_EQUIPO[number];
 
 export interface LecturaConversacion {
   intencion: typeof INTENCIONES_CONVERSACION[number];
@@ -25,6 +31,14 @@ export interface LecturaConversacion {
   presupuesto?: number | null;
   /** Redacción candidata; los datos de negocio se representan por {{dato}}. */
   respuesta?: string | null;
+  preferenciaEstilo?: PreferenciaEstiloChat | null;
+  agenda?: AlcanceAgenda | null;
+  equipo?: AlcanceEquipo | null;
+  hasta?: string | null;
+  servicioEconomico?: boolean | null;
+  horaCualquiera?: boolean | null;
+  fechaEstricta?: boolean | null;
+  opcionAgenda?: number | null;
 }
 
 export interface EntradaInterpretacion {
@@ -38,7 +52,12 @@ export interface EntradaInterpretacion {
   totalServicios?: number;
   intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: number[]; referencia: number | null; presupuestoCentavos?: number };
   historial?: { rol: "cliente" | "asistente"; evento: string }[];
+  recuerdosNoConfiables?: { cliente: string; asistente: string; intencion?: string }[];
+  iniciada?: boolean;
+  preferenciaEstilo?: PreferenciaEstiloChat;
   opcionesRecientes?: string[];
+  opcionesAgenda?: string[];
+  contextoAgenda?: { alcance: AlcanceAgenda; equipo: AlcanceEquipo; fecha?: string; hasta?: string; hora?: string; servicio: number | null; barbero: number | null };
   estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean; guiaDeCortesia?: string };
   contexto: {
     paso: string;

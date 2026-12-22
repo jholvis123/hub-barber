@@ -22,6 +22,7 @@ export interface AjustesIaWhatsapp {
   maxCaracteres: number;
   salidaMaxima: number;
   memoriaMensajes: number;
+  memoriaHoras: number;
   pausaAbusoMinutos: number;
 }
 

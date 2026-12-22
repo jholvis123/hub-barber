@@ -155,7 +155,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
       const simulada = await simularConversacionByok(id, ahora, this.interpretadorFicticio(id, cfg), estado, [mensaje]);
       const turno = simulada.turnos[0]!;
       return { estado: simulada.estado, texto: turno.respuesta, motor: turno.motor, fallback: turno.fallback, ms: turno.ms, redaccionIa: turno.redaccionIa };
-    });
+    }, cfg.memoriaHoras);
     return { respuesta: respuesta.texto, motor: respuesta.motor ?? "reglas", fallback: respuesta.fallback, ms: respuesta.ms, redaccionIa: respuesta.redaccionIa,
       paso: respuesta.estado.paso, cita: respuesta.estado.simulacion?.cita?.estado ?? null };
   }

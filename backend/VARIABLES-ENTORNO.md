@@ -68,6 +68,7 @@ La modalidad, las pausas de conversación y los recordatorios por barbería no t
 | `WHATSAPP_IA_CLAVE_MAESTRA` | AES-256-GCM para API Keys de Gemini, OpenAI y DeepSeek | Sí para guardar o usar BYOK | 32 bytes como 64 hexadecimales; vacío deshabilita BYOK | API |
 | `WHATSAPP_IA_DATOS_REALES` | Permite evaluación de conversaciones reales con credencial aprobada | No | Booleano; `false`. El simulador BYOK funciona con `false` | API |
 | `WHATSAPP_IA_MAX_ENTRADA` | Cota conservadora de entrada por llamada | No | Entero `256–16384`; `6000` | API |
+| `WHATSAPP_HORIZONTE_AGENDA_DIAS` | Anchura máxima de búsqueda de agenda y alternativas en el chatbot | No | Entero `1–14`; `7` | API |
 | `WHATSAPP_IA_MAX_SALIDA` | Límite de tokens de salida por llamada | No | Entero `64–1024`; `192` | API |
 | `WHATSAPP_IA_TIMEOUT_MS` | Tiempo máximo de solicitud HTTP al proveedor | No | Entero `100–12000` ms; `6000` | API |
 | `WHATSAPP_IA_PROVEEDOR` | Motor inicial del simulador comparativo legado | No | `reglas`, `deepseek` u `openai`; `reglas` | API, comparativo local |

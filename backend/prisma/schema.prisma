@@ -496,11 +496,14 @@ model ConversacionWhatsapp {
   canal         String
   interlocutor  String
   estado        Json
+  turnos        Json     @default("[]")
   actualizadoEn DateTime @map("actualizado_en")
+  expiraEn      DateTime? @map("expira_en")
   bloqueoHasta  DateTime? @map("bloqueo_hasta")
   barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, canal, interlocutor])
+  @@index([expiraEn])
   @@map("conversaciones_whatsapp")
 }
 
@@ -524,6 +527,7 @@ model ConfiguracionIaWhatsapp {
   maxCaracteres Int @default(1000) @map("max_caracteres")
   salidaMaxima Int @default(300) @map("salida_maxima")
   memoriaMensajes Int @default(10) @map("memoria_mensajes")
+  memoriaHoras Int @default(24) @map("memoria_horas")
   pausaAbusoMinutos Int @default(15) @map("pausa_abuso_minutos")
   longitud String @default("breve")
   emojis Boolean @default(false)
@@ -600,6 +604,7 @@ model HiloWhatsapp {
   avisoLimiteEn DateTime? @map("aviso_limite_en")
   procesandoHasta DateTime? @map("procesando_hasta")
   operacionBot String? @map("operacion_bot") @db.Uuid
+  ultimoEventoBotEn DateTime? @map("ultimo_evento_bot_en")
   diaIa DateTime? @map("dia_ia") @db.Date
   consultasIa Int @default(0) @map("consultas_ia")
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)

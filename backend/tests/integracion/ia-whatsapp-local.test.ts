@@ -209,6 +209,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       ? { ...baseLectura, intencion: "alternativas", respuesta: "Sí, ese es el único servicio." }
       : mensaje === "Que servicios tienen?"
         ? { ...baseLectura, intencion: "servicios", respuesta: "Solo ofrecemos {{dato}}." }
+        : mensaje === "Qué días tienen libres?"
+          ? { ...baseLectura, intencion: "horarios", agenda: "proximos", equipo: "cualquiera", respuesta: "Encontré estas opciones: {{dato}}." }
         : { ...baseLectura, intencion: mensaje === "hola" ? "hola" : "servicios", introduccion: "¡Claro, con gusto!" };
     return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(lectura) }] } }],
       usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 52, thoughtsTokenCount: 3 } });
@@ -301,7 +303,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(cuerpos[0]).not.toContain("Asistente ficticio");
     await hola(0);
     expect(credencialesVistas).toHaveLength(2);
-    expect(salidas.at(-1)).toContain("¿En qué te puedo ayudar?");
+    expect(salidas.at(-1)).toContain("¿Buscas un corte");
     expect((await app.inject({ url: base(a), headers: superadmin })).json()).toMatchObject({
       configuracion: { credencial: "verificada", impedimento: "sin-aprobacion" },
       consumo: { motivosReglas: expect.arrayContaining([{ motivo: "sin-aprobacion", total: 1 }]) },
@@ -336,7 +338,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
 
     respuestaProveedor = 429;
     await hola(0);
-    expect(salidas.at(-1)).toContain("¿En qué te puedo ayudar?");
+    expect(salidas.at(-1)).toContain("¿Buscas un corte");
     await hola(0);
     await hola(1);
     expect(credencialesVistas).toEqual([secretos[0], secretos[1], secretos[0], secretos[0]]);
@@ -394,12 +396,24 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       inicio: inicioNuevo, precioCentavos: 4000, estado: "CONFIRMADA",
     });
     await expect(mover.ejecutar({ ...datos, inicio: inicioNuevo })).rejects.toMatchObject({ codigo: "CONFLICTO" });
+    const hiloMemoria = await db.hiloWhatsapp.findFirstOrThrow({ where: { barberiaId: a, destinatario: telefono } });
+    const reiniciar = `/memoria/${hiloMemoria.id}/reiniciar`;
+    expect((await post(a, reiniciar, duenoA, { confirmar: true })).statusCode).toBe(403);
+    expect((await post(b, reiniciar, superadmin, { confirmar: true })).statusCode).toBe(404);
+    expect((await post(a, reiniciar, superadmin, { confirmar: true })).statusCode).toBe(204);
+    expect(await db.conversacionWhatsapp.count({ where: { barberiaId: a, interlocutor: telefono } })).toBe(0);
+    expect(await db.reserva.findUniqueOrThrow({ where: { id: original.id } })).toMatchObject({ estado: "CONFIRMADA" });
 
     // Mismo adaptador, datos de negocio equivalentes y dos entradas independientes.
     respuestaProveedor = 200;
     const paridad = await db.barberia.create({ data: { nombre: "Barbería ficticia", slug: `paridad-${randomUUID()}` } });
     barberias.push(paridad.id);
-    await db.servicio.create({ data: { barberiaId: paridad.id, nombre: "Corte clásico", precioCentavos: 4500, duracionMin: 30 } });
+    const servicioAgenda = await db.servicio.create({ data: { barberiaId: paridad.id, nombre: "Corte clásico", precioCentavos: 4500, duracionMin: 30 } });
+    const barberoAgenda = await db.barbero.create({ data: { barberiaId: paridad.id, nombre: "Profesional ficticio" } });
+    await db.barberoServicio.create({ data: { barberoId: barberoAgenda.id, servicioId: servicioAgenda.id } });
+    await db.horarioLaboral.createMany({ data: Array.from({ length: 7 }, (_, diaSemana) => ({
+      barberoId: barberoAgenda.id, diaSemana, inicioMin: 600, finMin: 660,
+    })) });
     await db.conexionWhatsapp.create({ data: { barberiaId: paridad.id, phoneNumberId: "9876543212342",
       wabaId: "1234567891", numero: "+15915550102", verificadaEn: new Date(), ajustes: { ...AJUSTES_WHATSAPP, chatbot: true } } });
     vi.stubEnv("WHATSAPP_CONN_9876543212342", "wa-ficticia-2");
@@ -416,6 +430,13 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       expect(sim.json()).toMatchObject({ redaccionIa: true, respuesta: salidas.at(-1) });
     }
     expect(salidas.slice(-2)).toEqual(["Solo ofrecemos Corte clásico — Bs\u00a045 · 30 min.", "Sí, ese es el único servicio."]);
+    const antesAgenda = credencialesVistas.length;
+    await hola(2, "15915550124", "Qué días tienen libres?");
+    expect(salidas.at(-1)).toMatch(/^Encontré estas opciones: \d{4}-\d{2}-\d{2} a las 10:\d{2} con Profesional ficticio/);
+    expect(credencialesVistas.length - antesAgenda).toBe(1);
+    expect(await db.reserva.count({ where: { barberiaId: paridad.id } })).toBe(0);
+    const resumenAgenda = await app.inject({ url: base(paridad.id), headers: superadmin });
+    expect(resumenAgenda.json().consumo.rendimiento.latencia).toContainEqual(expect.objectContaining({ etapa: "agenda", muestras: 1 }));
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

@@ -13,7 +13,7 @@ import type { ConversarWhatsapp } from "./conversar-whatsapp.js";
 import type { AtencionWhatsapp } from "./atencion-whatsapp.js";
 import type { MensajeSaliente } from "../mensajes/mensaje-saliente.js";
 import type { ClaveAtencion } from "../puertos/atencion-whatsapp.js";
-import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
+import { EDAD_MAX_EVENTO_CHAT_MS, type ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
@@ -60,7 +60,7 @@ export class AtenderMensajeEntrante {
     const ambito = { barberiaId: barberia.id, phoneNumberId: mensaje.phoneNumberId, destinatario: mensaje.telefono };
     const destinatario = await this.d.atencion?.identificar(ambito, mensaje.bsuid) ?? mensaje.telefono;
     const texto = [...(mensaje.texto ?? "")];
-    const seguro = { ...mensaje, nombrePerfil: mensaje.nombrePerfil ? redactarCredenciales(mensaje.nombrePerfil) : null };
+    const seguro = { ...mensaje, telefono: destinatario, nombrePerfil: mensaje.nombrePerfil ? redactarCredenciales(mensaje.nombrePerfil) : null };
     const esNuevo = await this.d.registro.registrarEntrante(barberia.id, { ...seguro, telefono: destinatario,
       texto: mensaje.texto === null ? null : texto.length > 1000 ? "[Mensaje demasiado largo]" : redactarCredenciales(mensaje.texto) });
     if (!esNuevo) return "duplicado";
@@ -69,7 +69,7 @@ export class AtenderMensajeEntrante {
     const clave = { ...ambito, destinatario };
     const proteccion = this.d.proteccion;
     if (!proteccion) return this.procesar(barberia, seguro, clave);
-    const admision = await proteccion.control.admitir(clave, texto.length, proteccion.reloj.ahora());
+    const admision = await proteccion.control.admitir(clave, texto.length, proteccion.reloj.ahora(), mensaje.recibidoEn);
     if (!("operacion" in admision)) {
       if (admision.avisar) {
         const revision = await this.d.atencion?.iniciar(clave, barberia, "");
@@ -84,20 +84,26 @@ export class AtenderMensajeEntrante {
       return "limitada";
     }
     try {
-      return await this.procesar(barberia, seguro, clave, admision.operacion, admision.memoriaMensajes);
+      return await this.procesar(barberia, seguro, clave, admision.operacion, admision.memoriaMensajes, admision.memoriaHoras);
     } finally {
       await proteccion.control.liberar(clave, admision.operacion);
     }
   }
 
-  private async procesar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, clave: ClaveAtencion, operacion?: string, memoriaMensajes?: number): Promise<ResultadoAtencion> {
+  private async procesar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, clave: ClaveAtencion, operacion?: string, memoriaMensajes?: number,
+    memoriaHoras?: number): Promise<ResultadoAtencion> {
     const revision = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "");
     if (revision === null) return "atencion-humana";
     const proteccion = this.d.proteccion;
+    const vigente = async () => {
+      if (!operacion || !proteccion) return true;
+      const ahora = proteccion.reloj.ahora();
+      return +ahora - +mensaje.recibidoEn < EDAD_MAX_EVENTO_CHAT_MS && proteccion.control.vigente(clave, operacion, ahora, revision);
+    };
     let motor: ResultadoInterpretacion["motor"] = "reglas";
     const responder: ResponderChat = async (saliente) => {
       const enviar = async () => {
-        if (operacion && proteccion && !await proteccion.control.vigente(clave, operacion, proteccion.reloj.ahora())) return false;
+        if (!await vigente()) return false;
         return this.d.enviador.enviar(barberia, clave.destinatario, saliente);
       };
       const enviada = await (this.d.atencion && revision !== undefined
@@ -120,14 +126,19 @@ export class AtenderMensajeEntrante {
       const ajustes = barberia.ajustesWhatsapp;
       if (this.d.conversar && ajustes?.chatbot) {
         const conversar = this.d.conversar;
+        const claveConversacion = { barberiaId: barberia.id, canal: `meta:${mensaje.phoneNumberId}`, interlocutor: clave.destinatario };
         const ejecutar = () => conversar.ejecutar({
-          barberiaId: barberia.id, slug: barberia.slug, canal: `meta:${mensaje.phoneNumberId}`,
-          interlocutor: mensaje.telefono, telefono: mensaje.telefono, nombre: mensaje.nombrePerfil,
-          texto: mensaje.texto ?? "", ajustes, memoriaMensajes, recibidoEn: mensaje.recibidoEn,
+          ...claveConversacion,
+          slug: barberia.slug, telefono: clave.destinatario, nombre: mensaje.nombrePerfil,
+          texto: mensaje.texto ?? "", ajustes, memoriaMensajes, memoriaHoras, recibidoEn: mensaje.recibidoEn, vigente,
           revisionCatalogo: barberia.revisionCatalogo,
           ...(operacion && { cliente: { clave, operacion } }),
         });
         const respuesta = await (this.d.medicion ? this.d.medicion.medir("motor", ejecutar) : ejecutar());
+        if (respuesta.silenciar || !await vigente()) {
+          await proteccion?.control.registrar(barberia.id, "turno-expirado", proteccion.reloj.ahora()).catch(() => {});
+          return "limitada";
+        }
         motor = respuesta.motor ?? "reglas";
         if (!this.d.atencion) {
           const actual = await this.d.directorio.porPhoneNumberId(mensaje.phoneNumberId);
@@ -137,8 +148,16 @@ export class AtenderMensajeEntrante {
         }
         if (respuesta.fallback === "limite" && operacion && proteccion &&
           !await proteccion.control.avisarCupo(clave, operacion, proteccion.reloj.ahora())) return "limitada";
-        if (respuesta.abrirWeb) return this.invitar(barberia, mensaje, responder);
-        return await responder({ tipo: "texto", texto: respuesta.texto }) ? "conversacion-atendida" : "atencion-humana";
+        if (respuesta.abrirWeb) {
+          const resultado = await this.invitar(barberia, mensaje, responder);
+          if (resultado === "invitacion-enviada" && operacion && proteccion) {
+            await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
+          }
+          return resultado;
+        }
+        if (!await responder({ tipo: "texto", texto: respuesta.texto })) return "atencion-humana";
+        if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
+        return "conversacion-atendida";
       }
       return this.invitar(barberia, mensaje, responder);
     }
@@ -146,7 +165,7 @@ export class AtenderMensajeEntrante {
       await responder({ tipo: "texto", texto: "La cancelación por chat está desactivada. Contacta con la barbería." });
       return "cancelacion-desactivada";
     }
-    return this.cambiarReserva(barberia, mensaje, intencion.tipo, intencion.reservaId, responder);
+    return this.cambiarReserva(barberia, mensaje, intencion.tipo, intencion.reservaId, responder, vigente);
   }
 
   private async invitar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat): Promise<ResultadoAtencion> {
@@ -161,6 +180,7 @@ export class AtenderMensajeEntrante {
     accion: "confirmar" | "cancelar",
     reservaId: string,
     responder: ResponderChat,
+    vigente: () => Promise<boolean>,
   ): Promise<ResultadoAtencion> {
     const reserva = await this.d.reservas.obtener(barberia.id, reservaId);
     // Solo el dueño de la reserva puede cambiarla: el teléfono lo garantiza WhatsApp.
@@ -170,6 +190,7 @@ export class AtenderMensajeEntrante {
     }
 
     try {
+      if (!await vigente()) return "limitada";
       if (accion === "confirmar") await this.d.reservas.confirmar(barberia.id, reservaId);
       else await this.d.reservas.cancelar(barberia.id, reservaId);
     } catch (error) {

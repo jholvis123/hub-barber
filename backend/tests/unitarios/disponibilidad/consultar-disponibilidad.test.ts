@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Reloj } from "../../../src/application/compartido/puertos/reloj.js";
 import { ErrorNoEncontrado, ErrorValidacion } from "../../../src/domain/compartido/error-dominio.js";
 import { ConsultarDisponibilidad } from "../../../src/application/disponibilidad/casos/consultar-disponibilidad.js";
@@ -29,6 +29,27 @@ const consulta = { barberiaId: "b1", barberoId: "br1", servicioId: "s1", fecha: 
 const contexto: ContextoDisponibilidad = { zonaHoraria: "America/La_Paz", duracionMin: 30 };
 
 describe("ConsultarDisponibilidad", () => {
+  it("consulta siete días con una lectura de agenda y conserva bloqueos, calendario local y políticas", async () => {
+    const franjas = [{ inicioMin: 540, finMin: 630 }];
+    const fuente = new FuenteEnMemoria(contexto, { 4: franjas, 6: franjas }, [
+      { inicio: new Date("2026-12-03T13:30:00Z"), fin: new Date("2026-12-03T14:00:00Z") },
+    ]);
+    const validaciones = vi.spyOn(fuente, "obtenerContexto");
+    const semanales = vi.fn().mockResolvedValue([4, 6].flatMap((diaSemana) => franjas.map((f) => ({ ...f, diaSemana }))));
+    const caso = new ConsultarDisponibilidad(Object.assign(fuente, { obtenerFranjasSemanales: semanales }), relojFijo("2026-12-01T12:00:00Z"));
+    const parametros = { barberiaId: consulta.barberiaId, barberoId: consulta.barberoId, servicioId: consulta.servicioId,
+      desde: "2026-12-03", hasta: "2026-12-09" };
+    const rango = await caso.rango(parametros);
+    expect(rango).toHaveLength(7);
+    expect(validaciones).toHaveBeenCalledOnce();
+    expect(semanales).toHaveBeenCalledOnce();
+    expect(fuente.consultasOcupados).toEqual([{ desde: new Date("2026-12-03T04:00:00Z"), hasta: new Date("2026-12-10T04:00:00Z") }]);
+    expect(rango[0]).toEqual(await caso.ejecutar(consulta));
+    expect(rango[2]).toEqual(await caso.ejecutar({ ...consulta, fecha: "2026-12-05" }));
+    expect(rango[1]?.horarios).toEqual([]); // sin atención el viernes
+    await expect(caso.rango({ ...parametros, hasta: "2026-12-17" })).rejects.toBeInstanceOf(ErrorValidacion);
+  });
+
   it("devuelve los horarios del día con hora local y estado", async () => {
     const fuente = new FuenteEnMemoria(contexto, { 4: [{ inicioMin: 540, finMin: 630 }] }, [
       { inicio: new Date("2026-12-03T13:30:00.000Z"), fin: new Date("2026-12-03T14:00:00.000Z") }, // 09:30 local

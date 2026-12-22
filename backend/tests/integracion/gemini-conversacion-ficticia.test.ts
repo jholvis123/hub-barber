@@ -54,7 +54,20 @@ it.skipIf(!clave)("verifica redacción y significado con Gemini real y un catál
     expect(varios.turnos[4]?.respuesta).toContain("15:00");
     expect(varios.turnos[5]?.respuesta).toContain("15:30");
     expect(varios.turnos.every((t) => t.cita === null)).toBe(true);
-    expect(consumo.consultas).toBe(unico.turnos.length + varios.turnos.length);
+
+    const agenda = await simularConversacionByok("agenda-ficticia", ahora, interpretador, undefined, [
+      "¿En qué horarios está disponible Alex el miércoles?",
+      "Entonces, ¿qué días tienen libres?",
+      "Cualquier otro día, cualquier barbero.",
+      "Quiero reservar el Corte clásico en la primera cita disponible, con cualquiera.",
+      "No, gracias.",
+    ], true);
+    expect(agenda.turnos[0]?.respuesta).toMatch(/2027-01-06.*Dani/);
+    expect(agenda.turnos[1]?.respuesta).toMatch(/\d{4}-\d{2}-\d{2}.*\d{2}:\d{2}/);
+    expect(agenda.turnos[2]?.respuesta).not.toMatch(/para qué día/i);
+    expect(agenda.turnos[3]?.paso).toBe("confirmar");
+    expect(agenda.turnos.every((t) => t.cita === null)).toBe(true);
+    expect(consumo.consultas).toBe(unico.turnos.length + varios.turnos.length + agenda.turnos.length - 1);
   } finally {
     // Solo métricas de la prueba: nunca prompts, respuestas crudas ni credenciales.
     console.info("Gemini ficticio:", consumo);

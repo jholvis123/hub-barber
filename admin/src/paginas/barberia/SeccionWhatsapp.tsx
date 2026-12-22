@@ -58,7 +58,7 @@ export function SeccionWhatsapp({ barberiaId }: { barberiaId: string }) {
         <PlantillasMetaWhatsapp key={`${barberiaId}:${JSON.stringify(datos.ajustes.plantillas)}`} barberiaId={barberiaId} valores={datos.ajustes.plantillas} />}
       <SeccionIaWhatsapp barberiaId={barberiaId} />
       {datos.simuladorDisponible && <SimuladorWhatsapp key={barberiaId} barberiaId={barberiaId} />}
-      {datos.numero && datos.estado === "verificada" && <BandejaWhatsapp barberiaId={barberiaId} />}
+      {datos.numero && datos.estado === "verificada" && <BandejaWhatsapp barberiaId={barberiaId} permiteReiniciarMemoria />}
     </section>
   );
 }

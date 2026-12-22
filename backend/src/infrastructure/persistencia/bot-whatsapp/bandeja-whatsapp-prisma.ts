@@ -58,6 +58,7 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
         incidentesRecientes: [...actual.incidentesRecientes, ...anterior.incidentesRecientes].sort((a, b) => +b - +a).slice(0, 3),
         pausaAbusoHasta: +(actual.pausaAbusoHasta ?? 0) >= +(anterior.pausaAbusoHasta ?? 0) ? actual.pausaAbusoHasta : anterior.pausaAbusoHasta,
         avisoLimiteEn: +(actual.avisoLimiteEn ?? 0) >= +(anterior.avisoLimiteEn ?? 0) ? actual.avisoLimiteEn : anterior.avisoLimiteEn,
+        ultimoEventoBotEn: +(actual.ultimoEventoBotEn ?? 0) >= +(anterior.ultimoEventoBotEn ?? 0) ? actual.ultimoEventoBotEn : anterior.ultimoEventoBotEn,
         diaIa: +(actual.diaIa ?? 0) >= +(anterior.diaIa ?? 0) ? actual.diaIa : anterior.diaIa,
         consultasIa: +(actual.diaIa ?? 0) === +(anterior.diaIa ?? 0) ? actual.consultasIa + anterior.consultasIa
           : +(actual.diaIa ?? 0) > +(anterior.diaIa ?? 0) ? actual.consultasIa : anterior.consultasIa,

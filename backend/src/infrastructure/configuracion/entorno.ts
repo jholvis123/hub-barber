@@ -53,6 +53,7 @@ const esquemaEntorno = z
     WHATSAPP_IA_MAX_ENTRADA: z.coerce.number().int().min(256).max(16_384).default(6000),
     WHATSAPP_IA_MAX_SALIDA: z.coerce.number().int().min(64).max(1024).default(192),
     WHATSAPP_IA_TIMEOUT_MS: z.coerce.number().int().min(100).max(12_000).default(6000),
+    WHATSAPP_HORIZONTE_AGENDA_DIAS: z.coerce.number().int().min(1).max(14).default(7),
     WHATSAPP_IA_SOLICITUDES_DIA: z.coerce.number().int().min(0).max(10_000).default(60),
     WHATSAPP_IA_TOKENS_DIA: z.coerce.number().int().min(0).max(200_000_000).default(100_000),
     WHATSAPP_IA_DEEPSEEK_USD_ENTRADA_M: z.coerce.number().min(0).max(1000).default(0.3),

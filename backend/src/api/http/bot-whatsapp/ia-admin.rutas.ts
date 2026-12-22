@@ -24,11 +24,13 @@ const ajustesIa = z.strictObject({
   maxCaracteres: z.number().int().min(100).max(LIMITES_SEGURIDAD_CHAT.maxCaracteres).optional(),
   salidaMaxima: z.number().int().min(64).max(LIMITES_SEGURIDAD_CHAT.salidaMaxima).optional(),
   memoriaMensajes: z.number().int().min(0).max(LIMITES_SEGURIDAD_CHAT.memoriaMensajes).optional(),
+  memoriaHoras: z.number().int().min(1).max(72).optional(),
   pausaAbusoMinutos: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.pausaAbusoMinutos).optional(),
 }).refine((a) => a.modelo === MODELOS_IA[a.proveedor], { message: "El modelo no corresponde al proveedor.", path: ["modelo"] });
 
 export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen: string, resumen: (id: string) => Promise<unknown>,
-  directorio: Pick<DirectorioBarberias, "porId" | "porPhoneNumberId">, conversaciones: ConversacionesWhatsapp) {
+  directorio: Pick<DirectorioBarberias, "porId" | "porPhoneNumberId">,
+  conversaciones: ConversacionesWhatsapp & Required<Pick<ConversacionesWhatsapp, "reiniciarHilo">>) {
   const base = "/barberias/:barberiaId/whatsapp/ia";
   const ambito = (p: FastifyRequest) => ({
     id: esquemaParamsBarberiaAdmin.parse(p.params).barberiaId,
@@ -73,6 +75,13 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
     const datos = z.strictObject({ version, sesion: z.uuid(), mensaje: z.string().trim().min(1).max(2000), ficticio: z.literal(true) }).parse(p.body);
     return r.header("Cache-Control", "no-store")
       .send(await ia.turnoFicticio(admin, id, datos.version, datos.sesion, datos.mensaje, conversaciones));
+  });
+  api.post(`${base}/memoria/:hiloId/reiniciar`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const { hiloId } = z.object({ hiloId: z.uuid() }).parse(p.params);
+    z.strictObject({ confirmar: z.literal(true) }).parse(p.body);
+    await conversaciones.reiniciarHilo(id, hiloId, admin.actor, new Date());
+    return r.code(204).send();
   });
   api.post(`${base}/aprobar`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);

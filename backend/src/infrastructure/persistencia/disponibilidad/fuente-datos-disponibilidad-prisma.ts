@@ -37,6 +37,11 @@ export class FuenteDatosDisponibilidadPrisma implements FuenteDatosDisponibilida
     });
   }
 
+  obtenerFranjasSemanales(barberoId: string) {
+    return this.db.horarioLaboral.findMany({ where: { barberoId },
+      select: { diaSemana: true, inicioMin: true, finMin: true }, orderBy: { inicioMin: "asc" } });
+  }
+
   async obtenerOcupados(barberoId: string, desde: Date, hasta: Date): Promise<TramoOcupado[]> {
     const cruzaElRango = { inicio: { lt: hasta }, fin: { gt: desde } };
     const [reservas, bloqueos] = await Promise.all([

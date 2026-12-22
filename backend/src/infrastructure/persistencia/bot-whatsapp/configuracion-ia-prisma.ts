@@ -22,6 +22,12 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
         where: { barberiaId, version }, data: { ...datos, version: { increment: 1 } },
       });
       if (!resultado.count) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
+      if (datos.memoriaHoras !== undefined) {
+        await tx.$executeRaw`UPDATE conversaciones_whatsapp
+          SET expira_en = LEAST(expira_en, actualizado_en + ${datos.memoriaHoras} * interval '1 hour')
+          WHERE barberia_id = ${barberiaId}::uuid AND canal LIKE 'meta:%'
+          AND expira_en > actualizado_en + ${datos.memoriaHoras} * interval '1 hour'`;
+      }
       await tx.registroAuditoria.create({ data: {
         administradorId: actor.administradorId, ip: actor.ip, accion, entidad: "barberia", entidadId: barberiaId, barberiaId,
       } });

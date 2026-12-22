@@ -24,6 +24,7 @@ export interface FuenteDatosDisponibilidad {
 
   /** Franjas laborales del barbero para un día de la semana (0 = domingo). */
   obtenerFranjas(barberoId: string, diaSemana: number): Promise<FranjaGuardada[]>;
+  obtenerFranjasSemanales?(barberoId: string): Promise<(FranjaGuardada & { diaSemana: number })[]>;
 
   /** Reservas activas (pendientes o confirmadas) y bloqueos que se cruzan con [desde, hasta). */
   obtenerOcupados(barberoId: string, desde: Date, hasta: Date): Promise<TramoOcupado[]>;

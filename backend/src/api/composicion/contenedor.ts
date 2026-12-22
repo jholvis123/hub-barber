@@ -305,8 +305,14 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     cancelar: cancelarReserva,
   });
   const ia = componerIaWhatsapp(entorno, db, reloj);
+  const conversacionesWhatsapp = new ConversacionesWhatsappPrisma(db);
+  const depurarMemoria = () => { void conversacionesWhatsapp.depurar(reloj.ahora()).catch(() => logger.warn("No se pudo depurar contexto de WhatsApp")); };
+  const depuracionMemoria = setInterval(depurarMemoria, 60_000).unref();
+  servidor.addHook("onReady", async () => { depurarMemoria(); });
+  servidor.addHook("onClose", async () => { clearInterval(depuracionMemoria); });
   const dependenciasConversar = {
-    conversaciones: new ConversacionesWhatsappPrisma(db), catalogo: new CatalogoChatCache(obtenerBarberiaPublica), disponibilidad: consultarDisponibilidad,
+    conversaciones: conversacionesWhatsapp, catalogo: new CatalogoChatCache(obtenerBarberiaPublica), disponibilidad: consultarDisponibilidad,
+    horizonteAgenda: entorno.WHATSAPP_HORIZONTE_AGENDA_DIAS, medicion: ia.medicion,
     crear: crearReserva, reservas: reservasCliente, reloj, listar: consultasReserva.listarVigentesDelCliente.bind(consultasReserva),
     interpretador: ia.byok,
   };

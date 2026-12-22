@@ -26,8 +26,9 @@ export function redactarHechoCatalogo(hecho: HechoCatalogo, propuesta?: string |
 }
 
 const formasResumen = {
-  horarios: /^(?:sobre el horario|sobre la agenda|te cuento): \{\{dato\}\}$/,
-  propuesta: /^(?:sobre la reserva|sobre el cambio|sobre el horario): \{\{dato\}\}$/,
+  agenda: /^(?:(?:encontre estas opciones|tengo estos horarios):|te puedo ofrecer|hay campo en) \{\{dato\}\}$/,
+  horarios: /^(?:te cuento|revise la agenda): \{\{dato\}\}$/,
+  propuesta: /^(?:te propongo|puedo ofrecerte|te cuento): \{\{dato\}\}$/,
   citas: /^(?:sobre tus citas|sobre tus reservas|te cuento): \{\{dato\}\}$/,
 };
 

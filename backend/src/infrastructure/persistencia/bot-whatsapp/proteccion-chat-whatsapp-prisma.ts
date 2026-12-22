@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { diaConsumoIa } from "../../../application/bot-whatsapp/casos/interpretar-con-limites.js";
 import type { ClaveAtencion } from "../../../application/bot-whatsapp/puertos/atencion-whatsapp.js";
 import { LIMITES_SEGURIDAD_CHAT } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
-import type { AdmisionChat, ProteccionChatWhatsapp } from "../../../application/bot-whatsapp/puertos/proteccion-chat-whatsapp.js";
+import { EDAD_MAX_EVENTO_CHAT_MS, type AdmisionChat, type ProteccionChatWhatsapp } from "../../../application/bot-whatsapp/puertos/proteccion-chat-whatsapp.js";
 import type { BaseDatos } from "../prisma.js";
 import { bloquearHiloWhatsapp } from "./bandeja-whatsapp-prisma.js";
 
@@ -20,14 +20,18 @@ export async function contarBloqueo(db: Pick<BaseDatos, "seguridadIaWhatsapp">, 
 export class ProteccionChatWhatsappPrisma implements ProteccionChatWhatsapp {
   constructor(private readonly db: BaseDatos) {}
 
-  admitir(clave: ClaveAtencion, longitud: number, ahora: Date): Promise<AdmisionChat> {
+  admitir(clave: ClaveAtencion, longitud: number, ahora: Date, eventoEn?: Date): Promise<AdmisionChat> {
     return this.db.$transaction(async (tx) => {
       await bloquearHiloWhatsapp(tx, clave);
       const hilo = await tx.hiloWhatsapp.upsert({
         where: { barberiaId_phoneNumberId_destinatario: clave }, create: { ...clave, actividadEn: ahora }, update: {},
       });
+      if (eventoEn && (+ahora - +eventoEn >= EDAD_MAX_EVENTO_CHAT_MS || (hilo.ultimoEventoBotEn && eventoEn < hilo.ultimoEventoBotEn))) {
+        await contarBloqueo(tx, clave.barberiaId, "evento-atrasado", diaConsumoIa(ahora));
+        return { motivo: "evento-atrasado", avisar: false };
+      }
       const config = await tx.configuracionIaWhatsapp.findUnique({ where: { barberiaId: clave.barberiaId },
-        select: { mensajesMinuto: true, maxCaracteres: true, memoriaMensajes: true, pausaAbusoMinutos: true } });
+        select: { mensajesMinuto: true, maxCaracteres: true, memoriaMensajes: true, memoriaHoras: true, pausaAbusoMinutos: true } });
       const limites = config ?? LIMITES_SEGURIDAD_CHAT;
       const desde = +ahora - VENTANA;
       const recientes = hilo.turnosRecientes.filter((t) => +t > desde);
@@ -54,8 +58,9 @@ export class ProteccionChatWhatsappPrisma implements ProteccionChatWhatsapp {
       const operacion = randomUUID();
       await tx.hiloWhatsapp.update({ where: { id: hilo.id }, data: {
         turnosRecientes: [...recientes, ahora], pausaAbusoHasta: null, operacionBot: operacion, procesandoHasta: new Date(+ahora + VIGENCIA_TURNO),
+        ultimoEventoBotEn: eventoEn,
       } });
-      return { operacion, memoriaMensajes: limites.memoriaMensajes };
+      return { operacion, memoriaMensajes: limites.memoriaMensajes, memoriaHoras: limites.memoriaHoras };
     });
   }
 
@@ -63,9 +68,12 @@ export class ProteccionChatWhatsappPrisma implements ProteccionChatWhatsapp {
     await this.db.hiloWhatsapp.updateMany({ where: { ...clave, operacionBot: operacion }, data: { operacionBot: null, procesandoHasta: null } });
   }
 
-  async vigente(clave: ClaveAtencion, operacion: string, ahora: Date) {
-    const hilo = await this.db.hiloWhatsapp.findFirst({ where: { ...clave, operacionBot: operacion, procesandoHasta: { gt: ahora },
-      OR: [{ pausaAbusoHasta: null }, { pausaAbusoHasta: { lte: ahora } }] }, select: { id: true } });
+  async vigente(clave: ClaveAtencion, operacion: string, ahora: Date, revision?: number) {
+    const hilo = await this.db.hiloWhatsapp.findFirst({ where: { ...clave, operacionBot: operacion, procesandoHasta: { gt: ahora }, revision,
+      humana: false, AND: [
+        { OR: [{ pausaAbusoHasta: null }, { pausaAbusoHasta: { lte: ahora } }] },
+        { OR: [{ pausaHasta: null }, { pausaHasta: { lte: ahora } }] },
+      ] }, select: { id: true } });
     return !!hilo;
   }
 

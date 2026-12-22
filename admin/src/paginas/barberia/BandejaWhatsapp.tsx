@@ -20,7 +20,7 @@ export function PaginaBandejaWhatsapp() {
   return <BandejaWhatsapp barberiaId={useBarberiaActual().id} />;
 }
 
-export function BandejaWhatsapp({ barberiaId }: { barberiaId: string }) {
+export function BandejaWhatsapp({ barberiaId, permiteReiniciarMemoria = false }: { barberiaId: string; permiteReiniciarMemoria?: boolean }) {
   const [id, setId] = useState("");
   const ruta = `/barberias/${barberiaId}/whatsapp/bandeja`;
   const clave = ["whatsapp-bandeja", barberiaId];
@@ -48,19 +48,23 @@ export function BandejaWhatsapp({ barberiaId }: { barberiaId: string }) {
           {consulta.hasNextPage && <li><Boton type="button" variante="secundario" cargando={consulta.isFetchingNextPage}
             onClick={() => void consulta.fetchNextPage()}>Más conversaciones</Boton></li>}
         </ul>
-        {id && <Conversacion key={id} ruta={`${ruta}/${id}`} clave={[...clave, id]} claveLista={clave} manual={!consulta.data.pages[0].puedeReactivar} />}
+        {id && <Conversacion key={id} ruta={`${ruta}/${id}`} clave={[...clave, id]} claveLista={clave} manual={!consulta.data.pages[0].puedeReactivar}
+          reiniciarMemoria={permiteReiniciarMemoria ? `/barberias/${barberiaId}/whatsapp/ia/memoria/${id}/reiniciar` : undefined} />}
       </div>}
     </Tarjeta>
   </div>;
 }
 
-function Conversacion({ ruta, clave, claveLista, manual }: { ruta: string; clave: string[]; claveLista: string[]; manual: boolean }) {
+function Conversacion({ ruta, clave, claveLista, manual, reiniciarMemoria }: {
+  ruta: string; clave: string[]; claveLista: string[]; manual: boolean; reiniciarMemoria?: string;
+}) {
   const titulo = useId();
   const cache = useQueryClient();
   const [texto, setTexto] = useState("");
   const [operacion, setOperacion] = useState(() => crypto.randomUUID());
   const [resultado, setResultado] = useState("");
   const [duracion, setDuracion] = useState<15 | 30 | 60 | undefined>();
+  const [confirmarReinicio, setConfirmarReinicio] = useState(false);
   const consulta = useInfiniteQuery({
     queryKey: clave, initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => pedirAdmin<{ hilo: HiloBandejaWhatsapp; ventana: boolean; mensajes: MensajeBandejaWhatsapp[]; anterior: string | null }>(
@@ -81,6 +85,11 @@ function Conversacion({ ruta, clave, claveLista, manual }: { ruta: string; clave
     onSuccess: () => { setTexto(""); setOperacion(crypto.randomUUID()); setResultado("Respuesta registrada. Consulta su estado abajo."); },
     onError: (error) => { setResultado("No se confirmó la respuesta. Revisa el estado en la conversación."); avisarError(error); },
     onSettled: refrescar,
+  });
+  const reiniciar = useMutation({
+    mutationFn: (destino: string) => pedirAdmin(destino, { metodo: "POST", cuerpo: { confirmar: true } }),
+    onSuccess: () => { setConfirmarReinicio(false); setResultado("La memoria del bot se reinició."); },
+    onError: avisarError,
   });
   if (consulta.isPending) return <Cargando texto="Cargando mensajes…" />;
   if (consulta.isError) return <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} />;
@@ -108,6 +117,15 @@ function Conversacion({ ruta, clave, claveLista, manual }: { ruta: string; clave
       {!manual && hilo.pausada && <Boton type="button" variante="secundario" cargando={accion.isPending}
         onClick={() => accion.mutate({ accion: "reanudar" })}>Reactivar chatbot</Boton>}
     </div>
+    {reiniciarMemoria && <details className="text-sm">
+      <summary className="cursor-pointer font-medium">Reiniciar memoria del bot</summary>
+      <form method="post" action={`/api/admin${reiniciarMemoria}`} aria-label="Reiniciar memoria del bot" className="mt-2 grid gap-2"
+        onSubmit={(e) => { e.preventDefault(); if (confirmarReinicio && !reiniciar.isPending) reiniciar.mutate(reiniciarMemoria); }}>
+        <label><input type="checkbox" name="confirmar" checked={confirmarReinicio} required
+          onChange={(e) => setConfirmarReinicio(e.currentTarget.checked)} /> Borrar el contexto y el borrador del bot para este cliente. Las reservas y la bandeja se conservan.</label>
+        <Boton type="submit" variante="secundario" className="justify-self-start" cargando={reiniciar.isPending}>Reiniciar memoria</Boton>
+      </form>
+    </details>}
     {consulta.hasNextPage && <Boton variante="secundario" cargando={consulta.isFetchingNextPage} onClick={() => void consulta.fetchNextPage()}>Cargar mensajes anteriores</Boton>}
     <ol className="grid max-h-96 gap-2 overflow-auto" aria-label="Historial de la conversación">
       {mensajes.map((m) => <li key={m.id} className="min-w-0 rounded-lg border border-linea bg-papel p-2 text-sm">

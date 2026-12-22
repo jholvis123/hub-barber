@@ -10,7 +10,7 @@ export interface TurnoMedido {
 
 export const medicionChatActiva = new AsyncLocalStorage<TurnoMedido>();
 
-export async function medirEtapaChat<T>(etapa: "motor" | "proveedor" | "envio" | "postgres", operacion: () => Promise<T>) {
+export async function medirEtapaChat<T>(etapa: "motor" | "proveedor" | "envio" | "postgres" | "agenda", operacion: () => Promise<T>) {
   const contexto = medicionChatActiva.getStore();
   if (!contexto) return operacion();
   const inicio = performance.now();
@@ -18,6 +18,6 @@ export async function medirEtapaChat<T>(etapa: "motor" | "proveedor" | "envio" |
   finally {
     const fin = performance.now();
     contexto.ms.set(etapa, (contexto.ms.get(etapa) ?? 0) + fin - inicio);
-    if (etapa !== "motor") contexto.esperas.push([inicio, fin]);
+    if (etapa !== "motor" && etapa !== "agenda") contexto.esperas.push([inicio, fin]);
   }
 }

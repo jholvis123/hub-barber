@@ -12,6 +12,23 @@ const entrada: EntradaInterpretacion = {
 const lectura = { intencion: "horarios", servicio: null, barbero: null, fecha: "2026-12-20", hora: "09:00" };
 const base = { clave: "clave-ficticia", timeoutMs: 1000, maxEntrada: 6000, maxSalida: 192 };
 
+it("recorta recuerdos antiguos antes de exceder la cota, sin cambiar el mensaje actual ni el estado", async () => {
+  const reciente = { cliente: "el mismo", asistente: "Quedamos en el corte clásico", intencion: "continuar" };
+  const antigua = { cliente: "preferencia antigua ".repeat(32), asistente: "consulta anterior ".repeat(20) };
+  const config = { ...base, modelo: "gemini-3.5-flash-lite" };
+  const reducido = new InterpretadorGemini(config).preparar({ ...entrada, recuerdosNoConfiables: [reciente] })!;
+  const adaptador = new InterpretadorGemini({ ...config, maxEntrada: reducido.tokensEstimados - base.maxSalida });
+  const http = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ candidates: [] }));
+  vi.stubGlobal("fetch", http);
+  await adaptador.preparar({ ...entrada, recuerdosNoConfiables: [antigua, reciente] })?.ejecutar();
+  expect(http).toHaveBeenCalledOnce();
+  const cuerpo = JSON.parse(String(http.mock.calls[0]![1]?.body));
+  expect(JSON.parse(cuerpo.contents[0].parts[0].text)).toMatchObject({
+    mensaje: entrada.mensaje, contexto: entrada.contexto, recuerdosNoConfiables: [reciente],
+  });
+  expect(cuerpo.systemInstruction.parts[0].text).not.toContain(reciente.asistente);
+});
+
 it("usa Chat Completions JSON de DeepSeek y mide el uso incluso si la lectura contiene campos no autorizados", async () => {
   const mock = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
     choices: [{ finish_reason: "stop", message: { content: JSON.stringify(lectura) } }], usage: { prompt_tokens: 110, completion_tokens: 30 },

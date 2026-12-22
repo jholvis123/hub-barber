@@ -59,6 +59,94 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
 }
 
 describe("conversación de WhatsApp", () => {
+  it("sale del día sin cupos, ofrece otro barbero y días alternativos y no convierte la consulta en reserva", async () => {
+    const lunes = "2027-01-04";
+    const miercoles = "2027-01-06";
+    const jueves = "2027-01-07";
+    const sabado = "2027-01-09";
+    const catalogo = { ...barberia, barberos: [
+      { ...barberia.barberos[0]!, id: "nacho", nombre: "Nacho" },
+      { ...barberia.barberos[0]!, id: "alex", nombre: "Alex" },
+    ] };
+    const planes: Partial<LecturaConversacion>[] = [
+      { intencion: "horarios", barbero: 1, fecha: miercoles, agenda: "dia", equipo: "preferido" },
+      { intencion: "horarios", agenda: "proximos", equipo: "preferido", respuesta: "Encontré estas opciones: {{dato}}." },
+      { intencion: "horarios", agenda: "alternativas", equipo: "cualquiera" },
+      { intencion: "horarios", agenda: "semana_siguiente", equipo: "cualquiera" },
+    ];
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockImplementation(async () => ({
+      motor: "gemini", lectura: { intencion: "desconocida", servicio: null, barbero: null, fecha: null, hora: null, ...planes.shift() },
+    }));
+    const c = preparar({ interpretar, prioritario: true }, catalogo);
+    c.disponibilidad.mockImplementation(async ({ fecha: dia, barberoId }) => ({ fecha: dia, horarios:
+      (barberoId === "nacho" && [fecha, jueves].includes(dia) || barberoId === "alex" && [lunes, miercoles, sabado].includes(dia))
+        ? [{ inicio: `${dia}T19:00:00Z`, hora: "15:00", disponible: true }] : [] }));
+    const inicial = await c.enviar("¿En qué horarios está disponible Nacho el miércoles?");
+    expect(inicial.texto).toMatch(/No encontré cupos con Nacho el 2027-01-06.*2027-01-06 a las 15:00 con Alex.*2027-01-07 a las 15:00 con Nacho/);
+    expect(inicial.estado.agenda).toMatchObject({ fecha: miercoles, barberoId: "nacho" });
+    const otros = await c.enviar("Entonces, ¿qué días tienen libres?");
+    const cualquiera = await c.enviar("Cualquier otro día y con cualquiera");
+    const semana = await c.enviar("¿Y la próxima semana?");
+    expect(otros.texto).not.toMatch(/para qué día|qué servicio|no encontré/i);
+    expect(otros).toMatchObject({ redaccionIa: true, texto: expect.stringContaining("Encontré estas opciones:") });
+    expect(cualquiera.texto).toContain("con Alex");
+    expect(semana.texto).toContain(lunes);
+    expect(c.disponibilidad).toHaveBeenCalledWith(expect.objectContaining({ fecha: sabado }));
+    expect(interpretar.mock.calls[1]?.[0].opcionesAgenda?.[0]).toContain(miercoles);
+    expect(new Set([inicial.texto, otros.texto, cualquiera.texto, semana.texto]).size).toBe(4);
+    for (const r of [inicial, otros, cualquiera, semana]) expect(r.estado.inicio).toBeUndefined();
+    expect(interpretar).toHaveBeenCalledTimes(4);
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  it("propone con los datos en cualquier orden, cambia solo el barbero y exige confirmación después de un rechazo", async () => {
+    const catalogo = { ...barberia, barberos: [barberia.barberos[0]!, { ...barberia.barberos[0]!, id: "m2", nombre: "Alex" }] };
+    const turno = { inicio, hora: "10:00", disponible: true };
+    const planes: Partial<LecturaConversacion>[] = [
+      { intencion: "reservar", servicio: 1, barbero: 1, fecha, hora: "10:00", agenda: "dia" },
+      { intencion: "otro_barbero" },
+      { intencion: "reservar", servicioEconomico: true, agenda: "primero", equipo: "cualquiera" },
+    ];
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockImplementation(async () => ({
+      motor: "gemini", lectura: { intencion: "desconocida", servicio: null, barbero: null, fecha: null, hora: null, ...planes.shift() },
+    }));
+    const c = preparar({ interpretar, prioritario: true }, catalogo);
+    c.disponibilidad.mockImplementation(async ({ fecha: dia }) => ({ fecha: dia, horarios: dia === fecha ? [turno] : [] }));
+    expect(await c.enviar("Reserva el corte con Barbero el domingo a las diez")).toMatchObject({
+      estado: { paso: "confirmar", servicioId: "s1", barberoId: "m1", fecha }, texto: expect.stringContaining("¿Confirmas la reserva?"),
+    });
+    expect(await c.enviar("Preferiría con otro barbero")).toMatchObject({
+      estado: { paso: "confirmar", servicioId: "s1", barberoId: "m2", fecha }, texto: expect.stringContaining("Alex"),
+    });
+    await c.enviar("No, gracias");
+    await c.enviar("confirmar");
+    expect(c.crear).not.toHaveBeenCalled();
+    const primera = await c.enviar("Quiero el corte más económico en la primera cita libre con cualquiera");
+    expect(primera.estado).toMatchObject({ paso: "confirmar", fecha, servicioId: "s1", inicio });
+    expect(primera.texto).not.toMatch(/menú|para qué día/i);
+    expect(c.crear).not.toHaveBeenCalled();
+    await c.enviar("Sí, confirmame");
+    expect(c.crear).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ servicioId: "s1", inicio: new Date(inicio) }));
+    expect(interpretar).toHaveBeenCalledTimes(3);
+  });
+
+  it("conserva fecha y barbero sin inventar servicio y no amplía una fecha obligatoria", async () => {
+    let lectura: LecturaConversacion = {
+      intencion: "reservar", servicio: null, barbero: 1, fecha, hora: null, agenda: "dia", equipo: "solo", fechaEstricta: true,
+    };
+    const c = preparar({ prioritario: true, interpretar: async () => ({ motor: "gemini", lectura }) });
+    c.disponibilidad.mockResolvedValue({ fecha, horarios: [] });
+    const r = await c.enviar("Quiero el domingo con Barbero, no me sirven otros días");
+    expect(r.estado).toMatchObject({ fecha, barberoId: "m1", agenda: { fechaEstricta: true, opciones: [] } });
+    expect(r.estado.servicioId).toBeUndefined();
+    expect(c.disponibilidad).toHaveBeenCalledExactlyOnceWith({ barberiaId: "b1", barberoId: "m1", servicioId: "s1", fecha });
+    expect(r.texto).not.toMatch(/para qué día|con qué barbero/i);
+    lectura = { intencion: "horarios", servicio: null, barbero: null, fecha: null, hora: null, agenda: "proximos", equipo: "cualquiera" };
+    await c.enviar("Al final cualquier día y cualquiera");
+    expect(c.disponibilidad.mock.calls.length).toBeGreaterThan(2);
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
   it("distingue catálogo, único servicio conocido y recomendación sin repetir la ficha", async () => {
     const lecturas: Partial<LecturaConversacion>[] = [
       { intencion: "servicios", respuesta: "Puedes elegir entre {{dato}}." },
@@ -103,7 +191,7 @@ describe("conversación de WhatsApp", () => {
       { intencion: "recomendar", servicio: 2, presupuesto: 20, respuesta: "Podrías probar {{dato}}." },
       { intencion: "reservar", servicio: 1, barbero: 1, fecha, hora: "10:00", respuesta: "Ya confirmamos tu cita." },
       { intencion: "precio", servicio: 1, respuesta: "{{dato}}. Está en promoción por Bs 1." },
-      { intencion: "continuar", fecha: "2027-01-04", hora: "10:00", respuesta: "Sobre el horario: {{dato}}." },
+      { intencion: "continuar", fecha: "2027-01-04", hora: "10:00", respuesta: "Te propongo: {{dato}}." },
     ];
     const c = preparar({ prioritario: true, interpretar: async () => ({
       motor: "gemini", lectura: { intencion: "desconocida", servicio: null, barbero: null, fecha: null, hora: null, ...lecturas.shift() },
@@ -120,7 +208,7 @@ describe("conversación de WhatsApp", () => {
     expect(precioFalso.texto).not.toMatch(/promoción|Bs 1\b/);
     expect(precioFalso.estado.paso).toBe("confirmar");
     expect(precioFalso.redaccionIa).toBeUndefined();
-    expect(await c.enviar("Mejor el lunes")).toMatchObject({ redaccionIa: true, texto: expect.stringMatching(/^Sobre el horario: .*2027-01-04/) });
+    expect(await c.enviar("Mejor el lunes")).toMatchObject({ redaccionIa: true, texto: expect.stringMatching(/^Te propongo: .*2027-01-04/) });
     expect(c.disponibilidad).toHaveBeenLastCalledWith(expect.objectContaining({ fecha: "2027-01-04", servicioId: "s1" }));
     expect(c.crear).not.toHaveBeenCalled();
   });
@@ -161,7 +249,8 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
     await c.enviar("Sí, a esa hora nomás");
     expect(c.crear).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ barberoId: "m2", inicio: new Date("2027-01-09T19:30:00Z") }));
-    expect(interpretar).toHaveBeenCalledTimes(9);
+    expect(interpretar).toHaveBeenCalledTimes(10);
+    expect(interpretar.mock.calls.map(([e]) => e.mensaje)).not.toContain("Sí, a esa hora nomás");
   });
 
   it("muestra catálogo real, conserva la selección y crea solo tras la confirmación explícita", async () => {

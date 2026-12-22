@@ -77,7 +77,7 @@ export class WebhookControlador {
       for (const eco of actividad.ecos) await this.opciones.atencion.eco(eco);
       for (const estado of actividad.entregas) await this.opciones.atencion.entrega(estado);
     }
-    for (const mensaje of mensajesDesdeWebhook(cuerpo.data)) {
+    for (const mensaje of mensajesDesdeWebhook(cuerpo.data).sort((a, b) => +a.recibidoEn - +b.recibidoEn)) {
       try {
         const ejecutar = () => this.atender.ejecutar(mensaje);
         const resultado = await (this.opciones.medicion

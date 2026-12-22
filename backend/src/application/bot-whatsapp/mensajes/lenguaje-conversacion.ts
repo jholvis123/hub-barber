@@ -29,11 +29,11 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
     return /\b(?:reserva|reservar|agendar)\b/.test(comando) ? "recomendar_reserva" : "recomendar";
   }
   if (/^(mis citas|mis reservas|ver mis citas)$/.test(comando)) return "mis_citas";
-  if (estado.opciones?.length) {
+  if (estado.opciones?.length || estado.agenda?.opciones.length && (estado.intencion === "horarios" || !estado.intencion || estado.paso === "hora")) {
     const ordinal = ORDINALES.findIndex((patron) => new RegExp(`^(?:con )?(?:(?:el|la) )?${patron}(?: opcion| horario)?$`).test(comando));
     if (ordinal >= 0) return String(ordinal + 1);
   }
-  if (/^(si|si,? confirmo|de acuerdo|si,? cancela(la)?|si,? reserva(la)?)$/.test(comando)) {
+  if (/^(si|si,? (?:confirmo|confirmame|confirmala)|de acuerdo|si,? cancela(la)?|si,? reserva(la)?)$/.test(comando)) {
     if (estado.paso === "confirmar" && !comando.includes("cancela")) return "confirmar";
     if (estado.paso === "confirmar-cancelacion" && !comando.includes("reserva")) return "confirmar";
     if (estado.paso === "confirmar-cita" && !comando.includes("cancela")) return "confirmar cita";
@@ -41,7 +41,7 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   }
   if (!/[¿?]/.test(texto) && /^si,? a esa hora(?: nomas)?$/.test(comando) && estado.inicio &&
     (estado.paso === "confirmar" || estado.paso === "confirmar-reprogramacion")) return "confirmar";
-  if (estado.intencion) return fechaDeChat(comando, hoy);
+  if (estado.intencion || estado.agenda) return fechaDeChat(comando, hoy);
   return null;
 }
 
@@ -58,7 +58,7 @@ export function fechaDeChat(comando: string, hoy: string) {
 export function minimizarTexto(texto: string, limite = 500): string {
   return redactarCredenciales(texto).replace(/https?:\/\/\S+/gi, "[enlace]")
     .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "[correo]")
-    .replace(/(?<!\w)(?:\+?\d[\s().-]*){8,}(?!\d)/g, "[número] ")
+    .replace(/(?<![\w-])(?!\d{4}-\d{2}-\d{2}(?![\w-]))(?:\+?\d[\s().-]*){8,}(?!\d)/g, "[número] ")
     .replace(/\b(?:ci|c\.i\.|carnet|cédula|documento)\s*(?:n[.º°]?\s*)?[:#]?\s*\d[\d.-]*/gi, "[documento]")
     .replace(/[a-z0-9_+/=-]{24,}/gi, "[dato privado]")
     .slice(0, limite);
@@ -81,6 +81,14 @@ export function solicitudFueraDeAlcance(texto: string): boolean {
     || /\b(?:dame|muestra|busca|cancela|mueveme)\b.{0,32}\b(?:reservas|citas?) de (?:otra barberia|otros clientes|otro cliente)\b/.test(t);
 }
 
+export function minimizarMemoria(texto: string, nombre: string | null, telefono: string, limite: number) {
+  if (redactarCredenciales(texto) !== texto || solicitudFueraDeAlcance(texto)) return "[contenido omitido]";
+  const numeros = telefono.replace(/\D/g, "");
+  let seguro = numeros ? texto.replaceAll(telefono, "[teléfono]").replaceAll(numeros, "[teléfono]") : texto;
+  if (nombre?.trim()) seguro = seguro.replace(new RegExp(nombre.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[cliente]");
+  return minimizarTexto(seguro.replace(/\s+/g, " ").trim(), limite);
+}
+
 export function contextoInterpretacion(
   texto: string, nombre: string | null, telefono: string, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date,
   catalogoVisible: boolean,
@@ -100,13 +108,8 @@ export function contextoInterpretacion(
   const servicios = seleccionar(barberia.servicios, [memoria.servicioId, intercambio?.referencia, ...(intercambio?.mostrados ?? [])]);
   const barberos = seleccionar(barberia.barberos, [memoria.barberoId]);
   const indice = (opciones: { id: string }[], id?: string) => opciones.findIndex((x) => x.id === id) + 1 || null;
-  const numeros = telefono.replace(/\D/g, "");
-  const sinTelefono = numeros ? texto.replaceAll(telefono, "[teléfono]").replaceAll(numeros, "[teléfono]") : texto;
-  const mensaje = nombre?.trim()
-    ? sinTelefono.replace(new RegExp(nombre.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[cliente]")
-    : sinTelefono;
   const entrada: EntradaInterpretacion = {
-    mensaje: minimizarTexto(mensaje, 1000),
+    mensaje: minimizarMemoria(texto, nombre, telefono, 1000),
     hoy: fechaLocal(ahora, barberia.zonaHoraria),
     zonaHoraria: barberia.zonaHoraria,
     servicios: servicios.map((s) => minimizarTexto(s.nombre, 55)),
@@ -118,6 +121,17 @@ export function contextoInterpretacion(
     }),
     barberos: barberos.map((b) => minimizarTexto(b.nombre, 55)),
     ...(estado.historial?.length && { historial: estado.historial }),
+    ...(estado.iniciada && { iniciada: true }),
+    ...(estado.agenda && { contextoAgenda: {
+      alcance: estado.agenda.alcance, equipo: estado.agenda.equipo, fecha: estado.agenda.fecha, hasta: estado.agenda.hasta,
+      hora: estado.agenda.hora, servicio: indice(servicios, estado.agenda.servicioId), barbero: indice(barberos, estado.agenda.barberoId),
+    },
+      opcionesAgenda: estado.agenda.opciones.slice(0, 3).map((h) =>
+        `${h.fecha} ${h.hora} ${minimizarTexto(`${barberia.barberos.find((b) => b.id === h.barberoId)?.nombre ?? ""} ${barberia.servicios.find((s) => s.id === h.servicioId)?.nombre ?? ""}`, 70)}`) }),
+    ...(estado.preferenciaEstilo && { preferenciaEstilo: estado.preferenciaEstilo }),
+    ...(estado.turnos?.length && { recuerdosNoConfiables: estado.turnos.slice(-2).map(({ cliente, asistente, intencion }) => ({
+      cliente: minimizarMemoria(cliente, nombre, telefono, 140), asistente: minimizarMemoria(asistente, nombre, telefono, 160), intencion,
+    })) }),
     ...(["servicio", "barbero", "hora", "lista"].includes(estado.paso) && estado.opciones?.length &&
       !(intercambio && estado.paso === "lista" && estado.listaDe === "servicios") &&
       (catalogoVisible || estado.paso !== "servicio" && estado.listaDe !== "servicios") && {

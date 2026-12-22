@@ -4,7 +4,7 @@ export const MODELOS_IA = { reglas: null, gemini: "gemini-3.5-flash-lite", opena
 export type ProveedorIa = keyof typeof MODELOS_IA;
 
 export const LIMITES_SEGURIDAD_CHAT = {
-  mensajesMinuto: 5, consultasClienteDia: 30, maxCaracteres: 1000, salidaMaxima: 300, memoriaMensajes: 10, pausaAbusoMinutos: 15,
+  mensajesMinuto: 5, consultasClienteDia: 30, maxCaracteres: 1000, salidaMaxima: 300, memoriaMensajes: 10, memoriaHoras: 24, pausaAbusoMinutos: 15,
 };
 
 export const AJUSTES_IA = {

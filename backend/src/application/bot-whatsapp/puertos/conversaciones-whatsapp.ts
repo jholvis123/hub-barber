@@ -3,8 +3,9 @@ export interface OpcionConversacion {
   texto: string;
 }
 
-import type { HechoCatalogo, IntencionCatalogo, LecturaConversacion, ResultadoInterpretacion } from "./interpretador-conversacion.js";
+import type { AlcanceAgenda, AlcanceEquipo, HechoCatalogo, IntencionCatalogo, LecturaConversacion, PreferenciaEstiloChat, ResultadoInterpretacion } from "./interpretador-conversacion.js";
 import type { ReservaDto } from "../../reservas/dto/reserva.dto.js";
+import type { Actor } from "../../compartido/seguridad/actor.js";
 
 export interface SeleccionConversacion {
   servicioId?: string;
@@ -13,6 +14,22 @@ export interface SeleccionConversacion {
   horaSolicitada?: string;
   franja?: "exacta" | "desde" | "hasta";
 }
+
+export type HorarioChat = { fecha: string; hora: string; inicio: string; servicioId: string; barberoId: string };
+export type ConsultaAgendaChat = {
+  alcance: AlcanceAgenda;
+  equipo: AlcanceEquipo;
+  servicioId?: string;
+  barberoId?: string;
+  fecha?: string;
+  hasta?: string;
+  fechaEstricta?: boolean;
+  hora?: string;
+  franja?: SeleccionConversacion["franja"];
+  opciones: HorarioChat[];
+  yaMostrados?: string[];
+  fechasMostradas?: string[];
+};
 
 export interface EstadoConversacion extends SeleccionConversacion {
   paso: "menu" | "servicio" | "barbero" | "fecha" | "hora" | "confirmar" | "confirmar-cita" | "cancelar" | "confirmar-cancelacion" | "lista" | "elegir-reprogramacion" | "confirmar-reprogramacion";
@@ -26,8 +43,21 @@ export interface EstadoConversacion extends SeleccionConversacion {
   pagina?: number;
   historial?: { rol: "cliente" | "asistente"; evento: string }[];
   ultimoEntranteEn?: string;
-  simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string };
+  turnos?: TurnoConversacional[];
+  iniciada?: boolean;
+  preferenciaEstilo?: PreferenciaEstiloChat;
+  entrega?: string;
+  propuestaVisibleEn?: number;
+  agenda?: ConsultaAgendaChat;
+  simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string; barberoId?: string };
   intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: string[]; referencia?: string; presupuestoCentavos?: number };
+}
+
+export interface TurnoConversacional {
+  cliente: string;
+  asistente: string;
+  intencion?: LecturaConversacion["intencion"];
+  en: string;
 }
 
 export interface ClaveConversacion {
@@ -45,9 +75,20 @@ export interface RespuestaConversacion {
   evento?: LecturaConversacion["intencion"];
   ms?: number;
   redaccionIa?: boolean;
-  resumenVerificado?: "horarios" | "propuesta" | "citas";
+  resumenVerificado?: "agenda" | "horarios" | "propuesta" | "citas";
+  datoVerificado?: string;
+  silenciar?: boolean;
+  turnoPorEntregar?: TurnoConversacional;
+  muestraPropuesta?: boolean;
+  intercambioPorEntregar?: EstadoConversacion["intercambioCatalogo"];
+  agendaPorEntregar?: ConsultaAgendaChat;
 }
 
 export interface ConversacionesWhatsapp {
-  procesar(clave: ClaveConversacion, ahora: Date, decidir: (estado: EstadoConversacion) => Promise<RespuestaConversacion>): Promise<RespuestaConversacion>;
+  procesar(clave: ClaveConversacion, ahora: Date, decidir: (estado: EstadoConversacion) => Promise<RespuestaConversacion>, horas?: number): Promise<RespuestaConversacion>;
+  registrarEnvio?(clave: ClaveConversacion, operacion: string, ahora: Date, datos: {
+    turno?: TurnoConversacional; limite: number; muestraPropuesta: boolean; intercambio?: EstadoConversacion["intercambioCatalogo"];
+    agenda?: ConsultaAgendaChat;
+  }): Promise<void>;
+  reiniciarHilo?(barberiaId: string, hiloId: string, actor: Actor, ahora: Date): Promise<void>;
 }
