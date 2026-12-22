@@ -36,6 +36,7 @@ const ajustes = z.strictObject({
     sellos: nombrePlantilla.optional().default(null),
   }),
   presentacion: z.strictObject({ interactivos: z.boolean(), imagenes: z.enum(["todas", "tarjeta", "ninguna"]) }).optional(),
+  /** Ya no se usa (las citas nuevas van siempre a la web); se acepta para paneles abiertos antes del cambio. */
   reservarEnChat: z.boolean().optional(),
 });
 const idMeta = z.string().trim().regex(/^\d{5,32}$/);

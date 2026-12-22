@@ -43,22 +43,26 @@ function primerNombre(nombre: string | null): string | null {
 }
 
 /**
- * Saludo con la foto del local y hasta 3 botones. Si la barbería escribió su propia bienvenida se usa
- * esa; si la IA ya redactó el saludo, se pasa como `texto`.
+ * Saludo «web primero», en dos mensajes porque WhatsApp no junta un botón de enlace con botones de
+ * respuesta: arriba la foto del local con «Reservar en la web»; debajo, opciones para seguir conversando.
  */
-export function tarjetaBienvenida(barberia: BarberiaMensajeria, nombreCliente: string | null, texto?: string, conFoto = true): MensajeSaliente {
+export function bienvenidaWebPrimero(barberia: BarberiaMensajeria, nombreCliente: string | null, url: string): [MensajeSaliente, MensajeSaliente] {
   const ajustes = barberia.ajustesWhatsapp;
   const f = ajustes?.funciones;
   const nombre = primerNombre(nombreCliente);
-  const cuerpo = texto?.trim() || `${ajustes?.bienvenida?.trim() ||
-    `¡Hola${nombre ? ` ${nombre}` : ""}! 👋 Te damos la bienvenida a *${barberia.nombre}*.`}\n\n¿Qué te gustaría hacer?`;
+  const saludo = ajustes?.bienvenida?.trim() || `¡Hola${nombre ? `, ${nombre}` : ""}! 👋 Te damos la bienvenida a *${barberia.nombre}*.`;
+  const imagen = fotoLocal(barberia);
+  const enlace: MensajeSaliente = {
+    tipo: "enlace", ...(imagen ? { imagen } : {}),
+    cuerpo: `${saludo}\n\nMira nuestros servicios y elige barbero y hora en nuestra página: toma menos de un minuto.`,
+    textoBoton: "Reservar en la web", url, ...(barberia.direccion ? { pie: barberia.direccion.slice(0, 60) } : {}),
+  };
   const botones: BotonRespuesta[] = [
-    f?.reservas !== false ? { id: "m:reservar", titulo: "Agendar cita" } : { id: "m:web", titulo: "Reservar en la web" },
     ...(f?.servicios !== false ? [{ id: "m:servicios", titulo: "Servicios y precios" }] : []),
+    ...(f?.horarios !== false ? [{ id: "m:horarios", titulo: "Horarios libres" }] : []),
     { id: BOTON_MAS_OPCIONES, titulo: "Más opciones" },
   ];
-  const imagen = conFoto ? fotoLocal(barberia) : undefined;
-  return { tipo: "botones", cuerpo, botones, pie: "También puedes escribirme", ...(imagen ? { imagen } : {}) };
+  return [enlace, { tipo: "botones", cuerpo: "¿O prefieres que te cuente algo antes? Escríbeme o toca una opción.", botones }];
 }
 
 /** Lista de "Más opciones": solo las funciones que la barbería tiene activas por chat. */

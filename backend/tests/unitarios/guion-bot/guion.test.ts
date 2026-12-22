@@ -43,7 +43,7 @@ describe("guion general del bot", () => {
     const g = resolverGuion(contenido);
     const pagos = g.find((s) => s.id === "pagos")!.variantes.find((v) => v.id === "acepta")!;
     expect(pagos.texto).toBe("Pagas con {pagos.lista}.");
-    expect(pagos.botones[0]).toEqual({ id: "m:reservar", titulo: "Reservar ya" });
+    expect(pagos.botones[0]).toEqual({ id: "m:web", titulo: "Reservar ya" });
     expect(detectarSituacion("hay parqueo", g)).toBeNull();
   });
 

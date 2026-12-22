@@ -54,6 +54,11 @@ export interface CitaConversacion {
 
 interface Dependencias {
   conversaciones: ConversacionesWhatsapp;
+  /**
+   * Producción: las citas nuevas se cierran en la web y el chat solo informa. El motor de reserva por
+   * chat sigue vivo porque «Cambiar hora» lo usa; las pruebas del motor lo encienden con true.
+   */
+  reservaEnChat?: boolean;
   catalogo: { ejecutar(slug: string, barberiaId: string, revision?: bigint): Promise<BarberiaPublicaDto> };
   disponibilidad: Pick<ConsultarDisponibilidad, "ejecutar"> & Partial<Pick<ConsultarDisponibilidad, "rango">>;
   horizonteAgenda?: number;
@@ -239,10 +244,11 @@ export class ConversarWhatsapp {
         const texto = minimizarMemoria(datos.texto, datos.nombre, datos.telefono, 200);
         if (texto !== "[contenido omitido]") await this.d.guion.noEntendida(datos.barberiaId, texto, normalizarFrase(texto)).catch(() => {});
       }
-      if (datos.ajustes.reservarEnChat === false && respuesta.estado.intencion === "reservar" && !respuesta.silenciar && !respuesta.guion) {
-        respuesta = { ...respuesta, estado: { paso: "menu", memoria: respuesta.estado.memoria }, tocables: undefined,
-          texto: "Esta barbería no toma citas nuevas por chat. Si quieres el enlace para reservar, escribe «web».",
-          aclaracion: false, resumenVerificado: undefined };
+      // Web primero: el chat informa y la cita nueva se cierra siempre en la página de reservas.
+      const e = respuesta.estado;
+      if (!this.d.reservaEnChat && !respuesta.silenciar && !respuesta.guion && !respuesta.abrirWeb && e.intencion !== "reprogramar" && !e.reservaId
+        && (e.intencion === "reservar" || !!e.agenda?.opciones.length || e.intencion === "horarios" && e.paso === "hora" && !!e.opciones?.length)) {
+        respuesta = await this.haciaLaWeb(datos, barberia, respuesta, ahora);
       }
       if (respuesta.silenciar || datos.vigente && !await datos.vigente()) return { ...respuesta, estado, silenciar: true };
       const aclaraciones = respuesta.aclaracion && respuesta.fallback !== "limite" && !requiereConfirmacion(estado.paso)
@@ -699,8 +705,8 @@ export class ConversarWhatsapp {
       imagenUrl: servicio.media?.tipo === "foto" ? servicio.media.url : servicio.media?.portadaUrl ?? null,
     };
     const tocablesFicha = servicio ? [
-      ...(datos.ajustes.funciones.reservas && datos.ajustes.reservarEnChat !== false && !estado.reservaId
-        ? [{ id: `s:reservar:${servicio.id}`, titulo: "Reservar servicio" }] : []),
+      ...(datos.ajustes.funciones.reservas && !estado.reservaId
+        ? [{ id: `s:reservar:${servicio.id}`, titulo: this.d.reservaEnChat ? "Reservar servicio" : "Reservar en la web" }] : []),
       ...(datos.ajustes.funciones.horarios ? [{ id: `s:horarios:${servicio.id}`, titulo: "Ver horarios" }] : []),
     ] : undefined;
     const descripcion = servicio?.descripcion && redactarCredenciales(servicio.descripcion).trim().slice(0, 350);
@@ -713,10 +719,47 @@ export class ConversarWhatsapp {
     };
   }
 
+  /**
+   * Web primero: convierte un paso de la reserva en el enlace a la página, con lo que el cliente ya eligió.
+   * Muestra las horas libres para que sepa qué hay (si aún no las buscó y ya se sabe el servicio, las
+   * busca), pero la hora se elige y se confirma en la web.
+   */
+  private async haciaLaWeb(datos: DatosConversacion, barberia: BarberiaPublicaDto, respuesta: RespuestaConversacion, ahora: Date): Promise<RespuestaConversacion> {
+    const e = respuesta.estado;
+    const servicioId = e.servicioId ?? e.memoria?.servicioId ?? e.agenda?.opciones[0]?.servicioId;
+    const barberoId = e.barberoId ?? e.memoria?.barberoId;
+    let libres = e.agenda?.opciones ?? [];
+    if (!libres.length && e.paso !== "hora" && servicioId && datos.ajustes.funciones.horarios) {
+      const busqueda = await this.consultarAgenda(datos, barberia, MENU, ahora, { agenda: "proximos", equipo: barberoId ? "preferido" : "cualquiera",
+        horaCualquiera: true }, { servicioId, ...(barberoId && { barberoId }) }, false).catch(() => null);
+      libres = busqueda?.estado.agenda?.opciones ?? [];
+    }
+    const nombre = (id?: string) => barberia.barberos.find((b) => b.id === id)?.nombre;
+    const horas = libres.length
+      ? libres.slice(0, 4).map((h) => `• ${h.hora} · ${h.fecha}${nombre(h.barberoId) ? ` con ${nombre(h.barberoId)}` : ""}`)
+      : e.paso === "hora" ? (e.opciones ?? []).slice(0, 4).map((o) => `• ${o.texto}`) : [];
+    const servicio = barberia.servicios.find((s) => s.id === servicioId);
+    const barbero = nombre(barberoId);
+    const eleccion = [servicio && `*${servicio.nombre}*`, barbero && `con *${barbero}*`].filter(Boolean).join(" ");
+    const cuerpo = [
+      horas.length ? `Estos son los horarios libres${barbero ? ` de ${barbero}` : ""}:\n${horas.join("\n")}` : null,
+      eleccion ? `Ya te dejé ${eleccion} elegido. Solo ${horas.length ? "toca la hora" : "elige la hora"} en nuestra página y confirma.`
+        : horas.length ? "Elige la tuya en nuestra página y queda reservada al instante."
+        : "Elige servicio, barbero y hora en nuestra página. Toma menos de un minuto.",
+    ].filter(Boolean).join("\n\n");
+    return { ...respuesta, estado: { ...MENU, memoria: e.memoria, ...(e.iniciada !== undefined && { iniciada: e.iniciada }) },
+      texto: cuerpo, tocables: undefined, aclaracion: false, resumenVerificado: undefined, abrirWeb: true,
+      web: { ...(servicioId && { servicioId }), ...(barberoId && { barberoId }), cuerpo,
+        boton: barbero && `Reservar con ${barbero}`.length <= 20 ? `Reservar con ${barbero}` : "Elegir mi hora" } };
+  }
+
   private accionFicha(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion,
     ahora: Date, servicioId: string, reservar: boolean) {
-    if (reservar && (estado.reservaId || datos.ajustes.reservarEnChat === false)) {
-      return { estado, texto: "No puedo iniciar una cita nueva desde esa opción." };
+    if (reservar && estado.reservaId) return { estado, texto: "No puedo iniciar una cita nueva desde esa opción." };
+    if (reservar && !this.d.reservaEnChat) {
+      const servicio = barberia.servicios.find((s) => s.id === servicioId);
+      return { estado: MENU, texto: "", abrirWeb: true, web: { servicioId,
+        cuerpo: `Te dejé *${servicio?.nombre ?? "ese servicio"}* elegido. Solo falta elegir barbero y hora en nuestra página.`, boton: "Reservar este" } };
     }
     return this.consultarAgenda(datos, barberia, reservar ? MENU : estado, ahora,
       { agenda: "proximos", equipo: "cualquiera", horaCualquiera: true }, { servicioId }, reservar);
@@ -922,7 +965,8 @@ export class ConversarWhatsapp {
   }
 
   private async crear(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion> {
-    if (datos.ajustes.reservarEnChat === false) return { estado, texto: "" };
+    // Las citas nuevas se cierran en la web; aquí solo llega una que viniera de un estado antiguo.
+    if (!this.d.reservaEnChat && estado.intencion !== "reprogramar") return this.haciaLaWeb(datos, barberia, { estado, texto: "" }, ahora);
     const { servicioId, barberoId, inicio, fecha } = estado;
     if (!servicioId || !barberoId || !inicio || !fecha) return { estado, texto: "Falta un dato de la reserva. ¿Qué horario quieres elegir?" };
     if (datos.vigente && !await datos.vigente()) return { estado, texto: "", silenciar: true };

@@ -41,6 +41,9 @@ export async function simularConversacionByok(barberiaId: string, ahora: Date, i
   let servicioCita = servicios.find((s) => s.id === anterior.simulacion?.servicioId) ?? servicio;
   let barberoCita = barberos.find((b) => b.id === anterior.simulacion?.barberoId) ?? barbero;
   const conversar = new ConversarWhatsapp({
+    // Prueba de la IA con datos ficticios: recorre la reserva completa para medir si el modelo entiende
+    // servicio, hora y confirmación. No es la vista previa del bot real, que manda las citas a la web.
+    reservaEnChat: true,
     reloj: { ahora: () => ahora }, interpretador,
     conversaciones: { procesar: async (_clave, _fecha, decidir) => {
       const respuesta = await decidir(estado);
@@ -80,7 +83,7 @@ export async function simularConversacionByok(barberiaId: string, ahora: Date, i
     },
   });
   const turnos = [];
-  const ajustes = { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true };
+  const ajustes = { ...AJUSTES_WHATSAPP, chatbot: true };
   for (const mensaje of mensajes) {
     const inicio = performance.now();
     const respuesta: RespuestaConversacion = solicitaPersona(mensaje)

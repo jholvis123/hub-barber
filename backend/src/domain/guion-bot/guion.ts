@@ -112,7 +112,7 @@ export const VARIABLES_GUION: Record<string, string> = {
 };
 
 const b = (id: string, titulo: string): BotonGuion => ({ id, titulo });
-const RESERVAR = b("m:reservar", "Agendar cita");
+const RESERVAR = b("m:web", "Reservar en la web");
 const SERVICIOS = b("m:servicios", "Servicios y precios");
 const MAS = b("m:opciones", "Más opciones");
 const PERSONA = b("g:persona", "Hablar con alguien");

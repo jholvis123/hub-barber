@@ -49,6 +49,7 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
       whatsappNumero: null, zonaHoraria: "America/La_Paz", moneda: "BOB", tema: { id: "base", marca: {} }, pasosReserva: [],
       estiloServicios: "desplegable", estiloBarberos: "clasico", servicios: [servicio], barberos };
     return new ConversarWhatsapp({
+      reservaEnChat: true,
       reloj: { ahora: () => reloj }, conversaciones: new ConversacionesWhatsappPrisma(conexion), catalogo: { ejecutar: async () => catalogo },
       disponibilidad: { ejecutar: async ({ fecha }) => ({ fecha, zonaHoraria: catalogo.zonaHoraria,
         horarios: [{ hora: "15:00", inicio: `${fecha}T19:00:00Z`, fin: `${fecha}T19:30:00Z`, disponible: true }] }) },
@@ -70,7 +71,7 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
       reloj = new Date(+reloj + avanzar);
       const operacion = randomUUID();
       const resultado = await bot.ejecutar({ ...clave, slug: a.slug, telefono, nombre: null, texto: mensaje,
-        ajustes: { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true }, recibidoEn: new Date(Math.floor(+reloj / 1000) * 1000),
+        ajustes: { ...AJUSTES_WHATSAPP, chatbot: true }, recibidoEn: new Date(Math.floor(+reloj / 1000) * 1000),
         cliente: { clave: { barberiaId: a.id, phoneNumberId: "555", destinatario: telefono }, operacion }, vigente: async () => true });
       if (entregar) await bot.registrarEnvio(clave, operacion, reloj, resultado, 10);
       return resultado;

@@ -21,8 +21,6 @@ export interface AjustesWhatsappAdmin {
   };
   /** Botones, listas y fotos en las respuestas del bot. Sin él, solo texto. */
   presentacion?: { interactivos: boolean; imagenes: "todas" | "tarjeta" | "ninguna" };
-  /** Por defecto admite nuevas reservas en el chat. */
-  reservarEnChat?: boolean;
 }
 
 export interface PlantillaMetaWhatsapp {

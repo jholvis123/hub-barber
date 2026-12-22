@@ -24,7 +24,7 @@ const reserva: ReservaDto = {
   servicio: { id: "s1", nombre: "Corte", duracionMin: 30 }, cliente: { nombre: "Prueba" },
 };
 
-function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia, reservarEnChat = true) {
+function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia, reservaEnChat = true) {
   const estados = new Map<string, EstadoConversacion>();
   const crear = vi.fn().mockResolvedValue(reserva);
   const confirmar = vi.fn().mockResolvedValue(undefined);
@@ -35,8 +35,9 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
   const disponibilidad = vi.fn().mockResolvedValue({
     fecha, zonaHoraria: barberia.zonaHoraria, horarios: [{ inicio, fin: reserva.fin, hora: "10:00", disponible: true }],
   });
-  const ajustes: AjustesWhatsapp = { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat, funciones: { ...AJUSTES_WHATSAPP.funciones } };
+  const ajustes: AjustesWhatsapp = { ...AJUSTES_WHATSAPP, chatbot: true, funciones: { ...AJUSTES_WHATSAPP.funciones } };
   const bot = new ConversarWhatsapp({
+    reservaEnChat,
     conversaciones: {
       async procesar(clave, _ahora, decidir) {
         const llave = JSON.stringify(clave);
@@ -75,21 +76,36 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
   });
 
-  describe("reservas nuevas dentro de WhatsApp", () => {
-    it("no envía enlaces automáticamente cuando las reservas nuevas por chat están deshabilitadas", async () => {
-      for (const texto of ["Quiero hacer un reserva", "Un corté", "reservar"]) {
+  describe("web primero: las citas nuevas se cierran en la página de reservas", () => {
+    it("«quiero una cita» manda la web con lo que el cliente ya eligió", async () => {
+      for (const texto of ["Quiero hacer un reserva", "reservar"]) {
         const r = await preparar(undefined, barberia, false).enviar(texto);
-        expect(r.abrirWeb, texto).toBeFalsy();
+        expect(r.abrirWeb, texto).toBe(true);
         expect(r.estado.paso).toBe("menu");
       }
+      const corte = await preparar(undefined, barberia, false).enviar("quiero reservar un corte");
+      expect(corte.abrirWeb).toBe(true);
+      expect(corte.web).toMatchObject({ servicioId: "s1" });
+      expect(corte.web?.cuerpo).toContain("Corte");
       expect((await preparar(undefined, barberia, false).enviar("web")).abrirWeb).toBe(true);
     });
 
-    it("los precios permiten consultar horarios sin ofrecer reservar si está deshabilitado", async () => {
-      const r = await preparar(undefined, barberia, false).enviar("cuánto cuesta el corte");
+    it("muestra las horas libres en el chat pero la hora se elige en la web", async () => {
+      const c = preparar(undefined, barberia, false);
+      const r = await c.enviar("quiero reservar un corte mañana");
+      expect(r.abrirWeb).toBe(true);
+      expect(r.tocables).toBeUndefined();
+      expect(c.crear).not.toHaveBeenCalled();
+    });
+
+    it("la ficha del servicio ofrece reservarlo en la web con el servicio elegido", async () => {
+      const c = preparar(undefined, barberia, false);
+      const r = await c.enviar("cuánto cuesta el corte");
       expect(r.texto).toMatch(/Bs\s40/);
-      expect(r.tocables?.map((opcion) => opcion.titulo)).toEqual(["Ver horarios"]);
-      expect(r.abrirWeb).toBeFalsy();
+      expect(r.tocables?.map((opcion) => opcion.titulo)).toEqual(["Reservar en la web", "Ver horarios"]);
+      const web = await c.tocar("s:reservar:s1");
+      expect(web.abrirWeb).toBe(true);
+      expect(web.web).toMatchObject({ servicioId: "s1" });
     });
 
     it("cancelar y mis citas siguen en el chat", async () => {
@@ -150,7 +166,6 @@ describe("conversación de WhatsApp", () => {
     const catalogo = { ...barberia, servicios: [{ ...barberia.servicios[0]!, descripcion: "Incluye lavado.",
       media: { tipo: "foto" as const, url: "/archivos/corte.webp", portadaUrl: null } }] };
     const c = preparar(undefined, catalogo);
-    c.ajustes.reservarEnChat = undefined;
     c.disponibilidad.mockImplementation(async ({ fecha: dia }) => ({ fecha: dia, zonaHoraria: barberia.zonaHoraria,
       horarios: dia === fecha ? [{ inicio, fin: reserva.fin, hora: "10:00", disponible: true }] : [] }));
     expect((await c.tocar("s:reservar:s1")).texto).toContain("ya no está vigente");
