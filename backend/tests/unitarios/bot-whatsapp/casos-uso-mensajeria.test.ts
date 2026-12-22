@@ -144,7 +144,7 @@ describe("bot: atender mensajes", () => {
     expect(reservas.acciones).toEqual([]);
   });
 
-  it("al barbero o al dueño no le ofrece reservar: le confirma que recibe los avisos", async () => {
+  it("a alguien del equipo no le ofrece reservar: le responde el asistente del equipo", async () => {
     equipo = [{ rol: "barbero", nombre: "Mateo", telefono: TEL_BARBERO }];
     expect(await atender().ejecutar(mensaje({ telefono: TEL_BARBERO }))).toBe("equipo-saludado");
     expect(enviados[0]).toMatchObject({ para: TEL_BARBERO, mensaje: { tipo: "texto" } });
