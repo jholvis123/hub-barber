@@ -157,6 +157,19 @@ describe("saludo con botones en la conversación", () => {
     expect(c.ejecutar).not.toHaveBeenCalled();
   });
 
+  it("con precios, envía el botón «Reservar en la web» con el enlace personal", async () => {
+    const c = preparar({ texto: "Corte: Bs 40", ofrecerWeb: true });
+    await c.recibir({ texto: "precios" });
+    expect(c.enviados[0]).toMatchObject({ tipo: "enlace", cuerpo: "Corte: Bs 40", textoBoton: "Reservar en la web",
+      url: expect.stringContaining("reservas.example.invalid/demo") });
+  });
+
+  it("«Agendar cita» manda el enlace de la web con la foto del local", async () => {
+    const c = preparar({ abrirWeb: true });
+    await c.recibir({ tipo: "boton", texto: "Agendar cita", botonId: "m:reservar" });
+    expect(c.enviados[0]).toMatchObject({ tipo: "enlace", textoBoton: "Reservar cita", imagen: { clave: barberia.fotoEntrada } });
+  });
+
   it("un botón del menú se resuelve con su comando y por reglas", async () => {
     const c = preparar({ texto: "Tenemos: Corte — Bs 40." });
     await c.recibir({ tipo: "boton", texto: "Servicios y precios", botonId: "m:servicios" });

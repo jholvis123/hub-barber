@@ -89,6 +89,8 @@ export interface RespuestaConversacion {
   vista?: "menu";
   /** Opciones que el cliente puede tocar en lugar de escribir (botones o lista). Las arma el código, nunca la IA. */
   tocables?: OpcionTocable[];
+  /** Respuesta de precios o servicios: se acompaña del botón «Reservar en la web». */
+  ofrecerWeb?: boolean;
 }
 
 export interface OpcionTocable {

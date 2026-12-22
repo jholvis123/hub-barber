@@ -23,7 +23,7 @@ const reserva: ReservaDto = {
   servicio: { id: "s1", nombre: "Corte", duracionMin: 30 }, cliente: { nombre: "Prueba" },
 };
 
-function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia) {
+function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia, reservarEnChat = true) {
   const estados = new Map<string, EstadoConversacion>();
   const crear = vi.fn().mockResolvedValue(reserva);
   const confirmar = vi.fn().mockResolvedValue(undefined);
@@ -34,7 +34,7 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
   const disponibilidad = vi.fn().mockResolvedValue({
     fecha, zonaHoraria: barberia.zonaHoraria, horarios: [{ inicio, fin: reserva.fin, hora: "10:00", disponible: true }],
   });
-  const ajustes = { ...AJUSTES_WHATSAPP, chatbot: true, funciones: { ...AJUSTES_WHATSAPP.funciones } };
+  const ajustes = { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat, funciones: { ...AJUSTES_WHATSAPP.funciones } };
   const bot = new ConversarWhatsapp({
     conversaciones: {
       async procesar(clave, _ahora, decidir) {
@@ -72,6 +72,30 @@ describe("conversación de WhatsApp", () => {
     expect(resultado.texto).toContain(fecha);
     expect(interpretar).toHaveBeenCalledOnce();
     expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  describe("por defecto la reserva nueva se hace en la web", () => {
+    it("«Quiero hacer un reserva», «Un corté» o el botón Agendar cita mandan el enlace", async () => {
+      for (const texto of ["Quiero hacer un reserva", "Un corté", "reservar"]) {
+        const r = await preparar(undefined, barberia, false).enviar(texto);
+        expect(r.abrirWeb, texto).toBe(true);
+        expect(r.estado.paso).toBe("menu");
+      }
+    });
+
+    it("los precios se responden en el chat y ofrecen la web", async () => {
+      const r = await preparar(undefined, barberia, false).enviar("cuánto cuesta el corte");
+      expect(r.texto).toMatch(/Bs\s40/);
+      expect(r.ofrecerWeb).toBe(true);
+      expect(r.abrirWeb).toBeFalsy();
+    });
+
+    it("cancelar y mis citas siguen en el chat", async () => {
+      const c = preparar(undefined, barberia, false);
+      expect((await c.enviar("quiero cancelar mi cita")).estado.paso).toBe("cancelar");
+      expect((await c.enviar("tengo una cita?")).abrirWeb).toBeFalsy();
+      expect(c.crear).not.toHaveBeenCalled();
+    });
   });
 
   it("sin IA entiende la conversación real: «Quiero hacer un reserva», «Un corté», «Ayuda con una cita»", async () => {

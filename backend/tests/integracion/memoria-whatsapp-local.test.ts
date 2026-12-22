@@ -70,7 +70,7 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
       reloj = new Date(+reloj + avanzar);
       const operacion = randomUUID();
       const resultado = await bot.ejecutar({ ...clave, slug: a.slug, telefono, nombre: null, texto: mensaje,
-        ajustes: { ...AJUSTES_WHATSAPP, chatbot: true }, recibidoEn: new Date(Math.floor(+reloj / 1000) * 1000),
+        ajustes: { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true }, recibidoEn: new Date(Math.floor(+reloj / 1000) * 1000),
         cliente: { clave: { barberiaId: a.id, phoneNumberId: "555", destinatario: telefono }, operacion }, vigente: async () => true });
       if (entregar) await bot.registrarEnvio(clave, operacion, reloj, resultado, 10);
       return resultado;

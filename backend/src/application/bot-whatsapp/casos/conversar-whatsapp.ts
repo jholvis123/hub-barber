@@ -215,7 +215,12 @@ export class ConversarWhatsapp {
           tocables: tocables(barberia, { paso: "menu" }, { ...pregunta, aclaracion: true }, requiereConfirmacion(estado.paso)) };
       }
       if (toque) datos = { ...datos, texto: toque, motor: "reglas" };
-      const respuesta = await this.decidir(datos, barberia, estado, ahora);
+      let respuesta = await this.decidir(datos, barberia, estado, ahora);
+      // Las reservas nuevas se hacen en la web: en cuanto la conversación empieza una, el bot manda el enlace.
+      if (!datos.ajustes.reservarEnChat && respuesta.estado.intencion === "reservar" && !respuesta.silenciar) {
+        respuesta = { ...respuesta, estado: { paso: "menu", memoria: respuesta.estado.memoria }, abrirWeb: true, tocables: undefined,
+          texto: "Te envío el enlace para elegir servicio, barbero y hora en nuestra agenda.", aclaracion: false, resumenVerificado: undefined };
+      }
       if (respuesta.silenciar || datos.vigente && !await datos.vigente()) return { ...respuesta, estado, silenciar: true };
       const aclaraciones = respuesta.aclaracion && respuesta.fallback !== "limite" && !requiereConfirmacion(estado.paso)
         ? Math.min(3, (estado.aclaraciones ?? 0) + 1) : undefined;
@@ -604,7 +609,7 @@ export class ConversarWhatsapp {
     return {
       estado: { ...siguiente, intercambioCatalogo: hecho.intercambio,
         ...(hecho.foco && { memoria: { ...siguiente.memoria, servicioId: hecho.foco.id } }) },
-      texto: texto ?? hecho.base, ...(texto && { redaccionIa: true }),
+      texto: texto ?? hecho.base, ...(texto && { redaccionIa: true }), ofrecerWeb: true,
     };
   }
 

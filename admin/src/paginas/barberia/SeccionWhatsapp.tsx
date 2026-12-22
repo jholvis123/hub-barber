@@ -184,6 +184,11 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
                 interactivos: true, imagenes: e.target.checked ? "todas" : "tarjeta" } })} />
             Mostrar la foto de la entrada del local
           </label>
+          <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm sm:col-span-2">
+            <input type="checkbox" name="reservarEnChat" className="size-4 accent-acento" checked={!!formulario.reservarEnChat}
+              onChange={(e) => setFormulario({ ...formulario, reservarEnChat: e.target.checked })} />
+            Reservar dentro del chat (sin marcar, el bot envía el enlace de la web de reservas)
+          </label>
           <p className="text-sm text-tinta-suave sm:col-span-2">El cliente toca un botón en lugar de escribir. La foto es la de la entrada que subiste en la ficha del local.</p>
         </fieldset>
         <fieldset className="grid gap-2 sm:grid-cols-2">

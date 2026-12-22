@@ -38,6 +38,11 @@ export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: st
   };
 }
 
+/** Precios o servicios con el botón para reservar en la web. */
+export function conEnlaceReserva(cuerpo: string, url: string): MensajeSaliente {
+  return { tipo: "enlace", cuerpo, textoBoton: "Reservar en la web", url, pie: "El enlace vale por 24 horas" };
+}
+
 export function confirmacionReserva(a: AvisoReserva, imagen?: Uint8Array): MensajeSaliente {
   return {
     tipo: "botones",
