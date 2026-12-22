@@ -6,7 +6,7 @@ import type { ConsultarDisponibilidad } from "../../disponibilidad/casos/consult
 import type { CrearReserva } from "../../reservas/casos/crear-reserva.js";
 import type { ReprogramarReservaCliente } from "../../reservas/casos/reprogramar-reserva-cliente.js";
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
-import type { ClaveConversacion, ConsultaAgendaChat, ConversacionesWhatsapp, EstadoConversacion, HorarioChat, OpcionConversacion, RespuestaConversacion, SeleccionConversacion, TurnoConversacional } from "../puertos/conversaciones-whatsapp.js";
+import type { ClaveConversacion, ConsultaAgendaChat, ConversacionesWhatsapp, EstadoConversacion, HorarioChat, OpcionConversacion, OpcionTocable, RespuestaConversacion, SeleccionConversacion, TurnoConversacional } from "../puertos/conversaciones-whatsapp.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
 import { contextoInterpretacion, fechaDeChat, minimizarMemoria, normalizarChat, OPCIONES_CHAT_POR_PAGINA, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
 import { INTENCIONES_CONVERSACION, PREFERENCIAS_ESTILO, type IntencionCatalogo, type InterpretadorConversacion, type LecturaConversacion, type MotorConversacion } from "../puertos/interpretador-conversacion.js";
@@ -32,6 +32,8 @@ interface DatosConversacion {
   cliente?: Parameters<InterpretadorConversacion["interpretar"]>[1]["cliente"];
   recibidoEn?: Date;
   revisionCatalogo?: bigint;
+  /** Botón o fila tocada (`o:`, `a:`, `c:`, `d:`). */
+  botonId?: string | null;
 }
 
 export interface CitaConversacion {
@@ -97,6 +99,70 @@ function mostrar(paso: EstadoConversacion["paso"], lista: OpcionConversacion[], 
   return opciones({ ...estado, paso, opciones: lista, pagina: 0 }, titulo);
 }
 
+const PASOS_CON_LISTA = new Set<EstadoConversacion["paso"]>(["servicio", "barbero", "hora", "cancelar", "elegir-reprogramacion", "lista"]);
+const DIAS_TOCABLES: Record<string, string> = { "d:hoy": "hoy", "d:manana": "mañana", "d:pasado": "pasado mañana" };
+
+/** Firma de la pregunta de confirmación vigente: un «Sí» viejo no confirma una propuesta nueva. */
+function firmaConfirmacion(estado: EstadoConversacion) {
+  return `${estado.paso}:${estado.inicio ?? estado.reservaId ?? ""}`;
+}
+
+/**
+ * Traduce un toque al comando escrito equivalente, comprobando que la opción sigue en pantalla.
+ * undefined: no es un toque de la conversación; null: la lista o la propuesta ya cambió.
+ */
+function leerToque(botonId: string, estado: EstadoConversacion): string | null | undefined {
+  if (botonId === "o:mas") return estado.opciones?.length ? "mas" : null;
+  if (DIAS_TOCABLES[botonId]) return estado.intencion ? DIAS_TOCABLES[botonId] : null;
+  const opcion = /^o:([1-8]):(.+)$/.exec(botonId);
+  if (opcion) {
+    const n = Number(opcion[1]);
+    return n <= POR_PAGINA && estado.opciones?.[(estado.pagina ?? 0) * POR_PAGINA + n - 1]?.id === opcion[2] ? String(n) : null;
+  }
+  const agenda = /^a:([1-8]):(.+)$/.exec(botonId);
+  if (agenda) {
+    const horario = estado.agenda?.opciones[Number(agenda[1]) - 1];
+    return !estado.opciones?.length && horario && claveHorario(horario) === agenda[2] ? agenda[1]! : null;
+  }
+  const confirmacion = /^c:(si|no):(.+)$/.exec(botonId);
+  if (confirmacion) {
+    if (!requiereConfirmacion(estado.paso) || firmaConfirmacion(estado) !== confirmacion[2]) return null;
+    return confirmacion[1] === "no" ? "no" : estado.paso === "confirmar-cita" ? "confirmar cita" : "confirmar";
+  }
+  return undefined;
+}
+
+/** Qué puede tocar el cliente después de esta respuesta; solo cuando la respuesta acaba de mostrarlo. */
+function tocables(barberia: BarberiaPublicaDto, previo: EstadoConversacion, r: RespuestaConversacion, propuesta: boolean): OpcionTocable[] | undefined {
+  if (r.silenciar || r.abrirWeb || r.fallback === "limite") return undefined;
+  const e = r.estado;
+  if (requiereConfirmacion(e.paso)) {
+    if (!propuesta && !r.aclaracion && firmaConfirmacion(e) === firmaConfirmacion(previo)) return undefined;
+    const firma = firmaConfirmacion(e);
+    const cambiarHora = e.paso === "confirmar" || e.paso === "confirmar-reprogramacion";
+    return [{ id: `c:si:${firma}`, titulo: "Sí, confirmar" }, { id: `c:no:${firma}`, titulo: cambiarHora ? "Otra hora" : "No" }];
+  }
+  if (e.opciones?.length && PASOS_CON_LISTA.has(e.paso)) {
+    if (e.opciones === previo.opciones && e.pagina === previo.pagina && !r.aclaracion) return undefined;
+    const inicio = (e.pagina ?? 0) * POR_PAGINA;
+    const visibles = e.opciones.slice(inicio, inicio + POR_PAGINA).map((o, i) => {
+      const [titulo, ...resto] = o.texto.split(" — ");
+      return { id: `o:${i + 1}:${o.id}`, titulo: titulo!, ...(resto.length ? { descripcion: resto.join(" — ") } : {}) };
+    });
+    return inicio + POR_PAGINA < e.opciones.length ? [...visibles, { id: "o:mas", titulo: "Ver más opciones" }] : visibles;
+  }
+  if (e.agenda?.opciones.length && !e.opciones?.length && e.agenda !== previo.agenda) {
+    return e.agenda.opciones.slice(0, 8).map((h, i) => {
+      const barbero = barberia.barberos.find((b) => b.id === h.barberoId)?.nombre;
+      return { id: `a:${i + 1}:${claveHorario(h)}`, titulo: `${h.hora} · ${h.fecha}`, ...(barbero ? { descripcion: `Con ${barbero}` } : {}) };
+    });
+  }
+  if (e.paso === "fecha" && e.intencion && (previo.paso !== "fecha" || r.aclaracion)) {
+    return [{ id: "d:hoy", titulo: "Hoy" }, { id: "d:manana", titulo: "Mañana" }, { id: "d:pasado", titulo: "Pasado mañana" }];
+  }
+  return undefined;
+}
+
 function menu(datos: DatosConversacion, nombre: string): RespuestaConversacion {
   const f = datos.ajustes.funciones;
   const comandos = [f.servicios && "servicios", f.barberos && "barberos", f.horarios && "horarios",
@@ -141,6 +207,14 @@ export class ConversarWhatsapp {
       const turnos = limite ? (estado.turnos ?? []).filter((t) => typeof t?.cliente === "string" && typeof t?.asistente === "string").slice(-limite) : [];
       estado = { ...estado, historial, turnos, intercambioCatalogo: limite ? estado.intercambioCatalogo : undefined,
         iniciada: estado.iniciada ?? !!historial.length };
+      // Un toque se resuelve por reglas, como si el cliente hubiera escrito el comando. Si la lista ya cambió, se vuelve a preguntar.
+      const toque = datos.botonId ? leerToque(datos.botonId, estado) : undefined;
+      if (toque === null) {
+        const pregunta = this.aclarar(estado, true);
+        return { estado, motor: "reglas", texto: `Esa opción ya no está vigente. ${pregunta.texto}`,
+          tocables: tocables(barberia, { paso: "menu" }, { ...pregunta, aclaracion: true }, requiereConfirmacion(estado.paso)) };
+      }
+      if (toque) datos = { ...datos, texto: toque, motor: "reglas" };
       const respuesta = await this.decidir(datos, barberia, estado, ahora);
       if (respuesta.silenciar || datos.vigente && !await datos.vigente()) return { ...respuesta, estado, silenciar: true };
       const aclaraciones = respuesta.aclaracion && respuesta.fallback !== "limite" && !requiereConfirmacion(estado.paso)
@@ -164,7 +238,7 @@ export class ConversarWhatsapp {
         ...historial, { rol: "cliente", evento: respuesta.evento ?? respuesta.estado.intencion ?? "mensaje" },
         { rol: "asistente", evento: respuesta.estado.paso },
       ];
-      return { motor: "reglas", ...respuesta, muestraPropuesta: !!propuesta,
+      return { motor: "reglas", ...respuesta, muestraPropuesta: !!propuesta, tocables: tocables(barberia, estado, respuesta, !!propuesta),
         ...(datos.cliente && { agendaPorEntregar: respuesta.estado.agenda }),
         ...(datos.cliente && turno && { turnoPorEntregar: turno, intercambioPorEntregar: respuesta.estado.intercambioCatalogo }), estado: {
         ...respuesta.estado, memoria, aclaraciones, historial: limite === 0 ? [] : eventos.slice(-limite),
@@ -707,11 +781,13 @@ export class ConversarWhatsapp {
       const reserva = await this.d.crear.ejecutar({
         barberiaId: datos.barberiaId, servicioId, barberoId, inicio: new Date(inicio),
         cliente: { telefono: datos.telefono, nombre: datos.nombre },
+        // El cliente acaba de aceptar la propuesta: no se le pregunta otra vez si viene.
+        confirmada: true,
         ...(datos.canal === "simulador" ? { notas: "Reserva de prueba del simulador de WhatsApp" } : {}),
       });
       return {
-        estado: { paso: "confirmar-cita", reservaId: reserva.id },
-        texto: `Cita registrada: ${reserva.servicio.nombre} con ${reserva.barbero.nombre}, ${reserva.fecha} a las ${reserva.hora}. ¿Quieres dejarla confirmada?`,
+        estado: { paso: "menu" },
+        texto: `¡Listo! Tu cita quedó confirmada: ${reserva.servicio.nombre} con ${reserva.barbero.nombre}, ${reserva.fecha} a las ${reserva.hora}. Te esperamos.`,
       };
     } catch (error) {
       if (!(error instanceof ErrorConflicto || error instanceof ErrorNoEncontrado || error instanceof ErrorReglaNegocio)) throw error;

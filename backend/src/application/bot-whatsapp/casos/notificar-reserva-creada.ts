@@ -41,16 +41,18 @@ export class NotificarReservaCreada {
         barberia.ajustesWhatsapp?.horasRecordatorio ?? this.d.config.horasRecordatorio);
     }
 
-    if (reserva.estado === "CONFIRMADA") return { resultado: "reserva-ya-confirmada" };
-    if (!barberia.phoneNumberId) return { resultado: "sin-numero-whatsapp" };
+    // Ya confirmada (la reserva se cerró en el chat): la tarjeta solo informa, sin volver a preguntar.
+    const confirmada = reserva.estado === "CONFIRMADA";
+    if (!barberia.phoneNumberId) return { resultado: confirmada ? "reserva-ya-confirmada" : "sin-numero-whatsapp" };
     const ultimo = await this.d.registro.ultimoEntrante(barberiaId, reserva.telefono, numeroParaVentana(barberia));
-    if (!ultimo) return { resultado: "cliente-nunca-escribio" };
+    if (!ultimo) return { resultado: confirmada ? "reserva-ya-confirmada" : "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
     const plantillas = plantillasDe(barberia, this.d.config);
     const plantilla = plantillas.confirmacion;
 
     if (!dentroDeVentana(ultimo, this.d.reloj.ahora())) {
+      if (confirmada) return { resultado: "reserva-ya-confirmada" };
       if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
       await this.d.enviador.enviar(barberia, reserva.telefono, {
         tipo: "plantilla",
@@ -69,7 +71,8 @@ export class NotificarReservaCreada {
     } catch (error) {
       errorImagen = error;
     }
-    await this.d.enviador.enviar(barberia, reserva.telefono, textos.confirmacionReserva(aviso, imagen));
+    await this.d.enviador.enviar(barberia, reserva.telefono,
+      confirmada ? textos.citaConfirmada(aviso, imagen) : textos.confirmacionReserva(aviso, imagen));
     return imagen ? { resultado: "enviado" } : { resultado: "enviado-sin-imagen", detalle: errorImagen };
   }
 

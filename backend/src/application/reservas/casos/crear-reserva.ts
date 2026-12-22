@@ -57,6 +57,7 @@ export class CrearReserva {
       },
       this.d.reloj.ahora(),
     );
+    if (datos.confirmada) reserva.confirmar(this.d.reloj.ahora());
 
     await this.d.reservas.guardarNuevaSiLibre(reserva);
     await this.d.notificador.reservaCreada({ barberiaId, reservaId: reserva.id });

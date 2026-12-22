@@ -223,12 +223,23 @@ describe("aviso de reserva creada", () => {
     expect(programados).toHaveLength(0);
   });
 
-  it("no pide confirmar otra vez si el cliente confirmó antes de que se procese la tarea", async () => {
+  it("con la cita ya confirmada (desde el chat) envía la tarjeta sin volver a preguntar", async () => {
     reservas.reserva!.estado = "CONFIRMADA";
     registro.ultimo = AHORA;
+    expect((await notificar().ejecutar(datos)).resultado).toMatch(/^enviado/);
+    expect(enviados).toHaveLength(1);
+    const tarjeta = JSON.stringify(enviados[0]);
+    expect(tarjeta).toContain("está confirmada");
+    expect(tarjeta).not.toContain("¿Nos confirmas");
+    expect(tarjeta).not.toContain('"confirmar:');
+    expect(programados).toHaveLength(1);
+  });
+
+  it("con la cita ya confirmada y fuera de las 24 h no gasta una plantilla", async () => {
+    reservas.reserva!.estado = "CONFIRMADA";
+    registro.ultimo = new Date(+AHORA - 48 * 3_600_000);
     expect(await notificar().ejecutar(datos)).toEqual({ resultado: "reserva-ya-confirmada" });
     expect(enviados).toHaveLength(0);
-    expect(programados).toHaveLength(1);
   });
 
   it("no programa recordatorio si la cita es en menos de 2 h", async () => {
@@ -333,11 +344,13 @@ describe("avisos al equipo (barbero y dueño)", () => {
     expect(r.resultado).toBe("enviado");
     expect(enviados.map((e) => e.para)).toEqual([TEL_BARBERO, TEL_DUENO]);
     const m = enviados[0]!.mensaje;
-    expect(m.tipo).toBe("texto");
-    if (m.tipo !== "texto") return;
-    expect(m.texto).toContain("Nueva cita");
-    expect(m.texto).toContain(`Andrés · ${TEL}`);
-    expect(m.texto).toContain("Corte con Mateo");
+    expect(m.tipo).toBe("botones");
+    if (m.tipo !== "botones") return;
+    expect(m.cuerpo).toContain("Nueva cita");
+    expect(m.cuerpo).toContain(`Andrés · ${TEL}`);
+    expect(m.cuerpo).toContain("Corte con Mateo");
+    // El barbero y el dueño pueden confirmar o cancelar desde el aviso.
+    expect(m.botones.map((b) => b.id)).toEqual([`eq-confirmar:${reservas.reserva!.id}`, `eq-cancelar:${reservas.reserva!.id}`]);
   });
 
   it("cuenta si el cliente confirmó o canceló", async () => {

@@ -87,6 +87,15 @@ export interface RespuestaConversacion {
   agendaPorEntregar?: ConsultaAgendaChat;
   /** La respuesta es el saludo o el menú: el canal puede mostrarlo como tarjeta con botones. */
   vista?: "menu";
+  /** Opciones que el cliente puede tocar en lugar de escribir (botones o lista). Las arma el código, nunca la IA. */
+  tocables?: OpcionTocable[];
+}
+
+export interface OpcionTocable {
+  /** Id del botón; al tocarlo vuelve como `botonId` y se comprueba contra el estado vigente. */
+  id: string;
+  titulo: string;
+  descripcion?: string;
 }
 
 export interface ConversacionesWhatsapp {

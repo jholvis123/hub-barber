@@ -77,7 +77,7 @@ export class AvisarEquipo {
     const ultimo = await this.d.registro.ultimoEntrante(barberia.id, contacto.telefono, numeroParaVentana(barberia));
 
     if (dentroDeVentana(ultimo, this.d.reloj.ahora())) {
-      await this.d.enviador.enviar(barberia, contacto.telefono, textos.avisoEquipo(evento, aviso, reserva.telefono));
+      await this.d.enviador.enviar(barberia, contacto.telefono, textos.avisoEquipo(evento, aviso, reserva.telefono, reserva.estado));
       return "enviado";
     }
 

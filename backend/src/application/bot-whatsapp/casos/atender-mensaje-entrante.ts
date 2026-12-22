@@ -1,7 +1,10 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
-import { interpretarMensaje } from "../mensajes/interpretar-mensaje.js";
-import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, presentacionInteractiva, tarjetaBienvenida } from "../mensajes/presentacion.js";
+import { botonEquipo, interpretarMensaje } from "../mensajes/interpretar-mensaje.js";
+import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import type { AccionesEquipo } from "../puertos/acciones-equipo.js";
+import { numeroParaVentana } from "../puertos/directorio-barberias.js";
+import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, presentacionInteractiva, respuestaConOpciones, tarjetaBienvenida } from "../mensajes/presentacion.js";
 import * as textos from "../mensajes/textos.js";
 import type { MensajeEntrante } from "../mensajes/mensaje-entrante.js";
 import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
@@ -35,7 +38,8 @@ export type ResultadoAtencion =
   | "confirmada"
   | "cancelada"
   | "reserva-no-encontrada"
-  | "reserva-no-modificable";
+  | "reserva-no-modificable"
+  | "accion-equipo";
 
 export interface DependenciasAtender {
   directorio: DirectorioBarberias;
@@ -48,6 +52,8 @@ export interface DependenciasAtender {
   atencion?: AtencionWhatsapp;
   proteccion?: { control: ProteccionChatWhatsapp; reloj: Reloj };
   medicion?: MedicionChat;
+  /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
+  equipo?: AccionesEquipo;
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -119,6 +125,9 @@ export class AtenderMensajeEntrante {
       return await responder({ tipo: "texto", texto }) ? "invitacion-enviada" : "atencion-humana";
     }
 
+    const deEquipo = this.d.equipo && botonEquipo(mensaje);
+    if (deEquipo) return this.accionEquipo(barberia, mensaje, deEquipo, responder, vigente);
+
     const intencion = interpretarMensaje(mensaje);
     if (intencion.tipo === "reservar") {
       if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
@@ -140,6 +149,7 @@ export class AtenderMensajeEntrante {
           slug: barberia.slug, telefono: clave.destinatario, nombre: mensaje.nombrePerfil,
           texto: comando ?? mensaje.texto ?? "", ajustes, memoriaMensajes, memoriaHoras, recibidoEn: mensaje.recibidoEn, vigente,
           ...(comando && { motor: "reglas" as const }),
+          ...(!comando && mensaje.tipo === "boton" && { botonId: mensaje.botonId }),
           revisionCatalogo: barberia.revisionCatalogo,
           ...(operacion && { cliente: { clave, operacion } }),
         });
@@ -167,6 +177,7 @@ export class AtenderMensajeEntrante {
         }
         const saliente: MensajeSaliente = interactiva && respuesta.vista === "menu"
           ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.motor && respuesta.motor !== "reglas" ? respuesta.texto : undefined)
+          : interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables)
           : { tipo: "texto", texto: respuesta.texto };
         if (!await responder(saliente)) return "atencion-humana";
         if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
@@ -186,6 +197,41 @@ export class AtenderMensajeEntrante {
     const imagen = presentacionInteractiva(barberia.ajustesWhatsapp) ? fotoLocal(barberia) : undefined;
     return await responder(textos.invitacionReserva({ nombreBarberia: barberia.nombre, nombreCliente: mensaje.nombrePerfil, url, imagen }))
       ? "invitacion-enviada" : "atencion-humana";
+  }
+
+  /** El barbero o el dueño tocó «Confirmar cita» o «Cancelar cita» en su aviso. */
+  private async accionEquipo(barberia: BarberiaMensajeria, mensaje: MensajeEntrante,
+    { accion, reservaId }: { accion: "confirmar" | "cancelar"; reservaId: string }, responder: ResponderChat,
+    vigente: () => Promise<boolean>): Promise<ResultadoAtencion> {
+    const reserva = await this.d.reservas.obtener(barberia.id, reservaId);
+    if (!reserva) {
+      await responder({ tipo: "texto", texto: "No encontré esa cita." });
+      return "reserva-no-encontrada";
+    }
+    const aviso = armarAviso(barberia, reserva);
+    // Solo quien recibe el aviso de esa cita: su barbero o el dueño. El teléfono lo garantiza WhatsApp.
+    const contacto = (await this.d.directorio.contactosEquipo(barberia.id, reserva.barberoId)).find((c) => c.telefono === mensaje.telefono);
+    if (!contacto) {
+      await responder(textos.respuestaAccionEquipo(accion, aviso, "sin-permiso"));
+      return "accion-equipo";
+    }
+    try {
+      if (!await vigente()) return "limitada";
+      await this.d.equipo!.cambiar(barberia.id, reservaId, accion, { rol: contacto.rol });
+    } catch (error) {
+      if (!(error instanceof ErrorReglaNegocio)) throw error;
+      await responder(textos.respuestaAccionEquipo(accion, aviso, "no-modificable"));
+      return "reserva-no-modificable";
+    }
+    await responder(textos.respuestaAccionEquipo(accion, aviso, "hecho"));
+    // Si el cliente escribió en las últimas 24 h, se le cuenta que la barbería confirmó (la cancelación ya se le avisa aparte).
+    if (accion === "confirmar" && reserva.estado === "PENDIENTE") {
+      const ultimo = await this.d.registro.ultimoEntrante(barberia.id, reserva.telefono, numeroParaVentana(barberia));
+      if (dentroDeVentana(ultimo, this.d.proteccion?.reloj.ahora() ?? new Date())) {
+        await this.d.enviador.enviar(barberia, reserva.telefono, textos.citaConfirmadaPorBarberia(aviso)).catch(() => {});
+      }
+    }
+    return "accion-equipo";
   }
 
   private async cambiarReserva(

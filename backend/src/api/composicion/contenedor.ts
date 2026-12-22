@@ -355,6 +355,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
     new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
+      // Se declara más abajo; solo se usa al llegar un mensaje, con todo ya compuesto.
+      equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
@@ -513,9 +515,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const auditoriaControlador = new AuditoriaControlador(new ListarAuditoria(new ConsultasAuditoriaPrisma(db)));
   const consultasAgenda = new ConsultasAgendaPrisma(db);
   const agendaBarbero = new ConsultarAgendaBarbero(consultasAgenda, reloj);
-  const agendaAdminControlador = new AgendaAdminControlador(
-    new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj, permisos: reglas }),
-  );
+  const administrarAgenda = new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj, permisos: reglas });
+  const agendaAdminControlador = new AgendaAdminControlador(administrarAgenda);
   const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj, tarjetaSellos));
   const sellosAdminControlador = new SellosAdminControlador(tarjetaSellos);
   const solicitudesPrivacidad = new SolicitudesPrivacidadPrisma(db);

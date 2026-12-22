@@ -1,10 +1,11 @@
 import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErrorReglaNegocio } from "../../../src/domain/compartido/error-dominio.js";
 import { AtenderMensajeEntrante } from "../../../src/application/bot-whatsapp/casos/atender-mensaje-entrante.js";
 import type { ConversarWhatsapp } from "../../../src/application/bot-whatsapp/casos/conversar-whatsapp.js";
 import type { MensajeEntrante } from "../../../src/application/bot-whatsapp/mensajes/mensaje-entrante.js";
 import { ajustarLimites, type MensajeSaliente } from "../../../src/application/bot-whatsapp/mensajes/mensaje-saliente.js";
-import { comandoDeBoton, listaMasOpciones, tarjetaBienvenida } from "../../../src/application/bot-whatsapp/mensajes/presentacion.js";
+import { comandoDeBoton, listaMasOpciones, respuestaConOpciones, tarjetaBienvenida } from "../../../src/application/bot-whatsapp/mensajes/presentacion.js";
 import { AJUSTES_WHATSAPP, type AjustesWhatsapp } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import type { BarberiaMensajeria } from "../../../src/application/bot-whatsapp/puertos/directorio-barberias.js";
 import type { RespuestaConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
@@ -158,5 +159,76 @@ describe("saludo con botones en la conversación", () => {
     expect(tarjeta.botones[0]).toEqual({ id: "m:web", titulo: "Reservar en la web" });
     expect(comandoDeBoton("m:citas")).toBe("mis citas");
     expect(comandoDeBoton("confirmar:x")).toBeNull();
+  });
+});
+
+describe("opciones para tocar", () => {
+  it("hasta 3 opciones van como botones y más como lista", () => {
+    const pocas = respuestaConOpciones("¿Confirmas?", [{ id: "c:si:x", titulo: "Sí, confirmar" }, { id: "c:no:x", titulo: "Otra hora" }]);
+    expect(pocas).toMatchObject({ tipo: "botones", cuerpo: "¿Confirmas?" });
+    const muchas = respuestaConOpciones("Elige", Array.from({ length: 5 }, (_, i) => ({ id: `o:${i}`, titulo: `Corte ${i}`, descripcion: "Bs 40" })));
+    expect(muchas).toMatchObject({ tipo: "lista", textoBoton: "Elegir", secciones: [{ filas: expect.arrayContaining([{ id: "o:0", titulo: "Corte 0", descripcion: "Bs 40" }]) }] });
+  });
+});
+
+describe("el barbero y el dueño confirman o cancelan desde WhatsApp", () => {
+  const RESERVA = "11111111-2222-4333-8444-555555555555";
+  const BARBERO = "+59170000001";
+  const DUENO = "+59170000002";
+  const CLIENTE = "+59170000009";
+  function preparar(cambiar = vi.fn(async () => {}), ultimoCliente: Date | null = new Date()) {
+    const enviados: { para: string; m: MensajeSaliente }[] = [];
+    const reserva = { id: RESERVA, estado: "PENDIENTE", inicio: new Date(Date.now() + 86_400_000), telefono: CLIENTE, nombreCliente: "Ana",
+      servicio: "Corte", servicioId: "s1", barberoId: "m1", barbero: "Mateo", precioTexto: "Bs 40", duracionMin: 30 };
+    const atender = new AtenderMensajeEntrante({
+      directorio: { porPhoneNumberId: async () => barberia, porId: async () => barberia,
+        contactosEquipo: async () => [{ rol: "barbero", nombre: "Mateo", telefono: BARBERO }, { rol: "dueno", nombre: null, telefono: DUENO }],
+        telefonoDueno: async () => DUENO, esDelEquipo: async (_b: string, t: string) => t === BARBERO || t === DUENO },
+      registro: { registrarEntrante: async () => true, registrarSaliente: async () => {}, ultimoEntrante: async () => ultimoCliente },
+      reservas: { obtener: async () => reserva as never, confirmar: async () => {}, cancelar: async () => {} },
+      firmador: { firmarInvitacion: async () => "token" } as never,
+      enviador: { enviar: async (_b: unknown, para: string, m: MensajeSaliente) => { enviados.push({ para, m }); return true; } } as never,
+      config: { urlFrontend: "https://reservas.example.invalid" },
+      equipo: { cambiar },
+    });
+    const tocar = (telefono: string, botonId: string) => atender.ejecutar({
+      phoneNumberId: PHONE_NUMBER_ID, telefono, nombrePerfil: null, waMessageId: `wamid.${Math.random()}`,
+      tipo: "boton", texto: "Confirmar cita", botonId, recibidoEn: new Date(),
+    } as MensajeEntrante);
+    return { enviados, cambiar, tocar };
+  }
+
+  it("el barbero de la cita la confirma y el cliente recibe el aviso", async () => {
+    const c = preparar();
+    expect(await c.tocar(BARBERO, `eq-confirmar:${RESERVA}`)).toBe("accion-equipo");
+    expect(c.cambiar).toHaveBeenCalledWith("b1", RESERVA, "confirmar", { rol: "barbero" });
+    expect(c.enviados[0]).toMatchObject({ para: BARBERO, m: { texto: expect.stringContaining("Confirmaste la cita de Ana") } });
+    expect(c.enviados[1]).toMatchObject({ para: CLIENTE, m: { texto: expect.stringContaining("confirmó tu cita") } });
+  });
+
+  it("el dueño la cancela", async () => {
+    const c = preparar();
+    await c.tocar(DUENO, `eq-cancelar:${RESERVA}`);
+    expect(c.cambiar).toHaveBeenCalledWith("b1", RESERVA, "cancelar", { rol: "dueno" });
+    expect(c.enviados).toHaveLength(1);
+  });
+
+  it("un número ajeno a la cita no puede cambiarla", async () => {
+    const c = preparar();
+    await c.tocar("+59170000077", `eq-confirmar:${RESERVA}`);
+    expect(c.cambiar).not.toHaveBeenCalled();
+    expect(c.enviados[0]?.m).toMatchObject({ texto: "Este número no puede cambiar esa cita." });
+  });
+
+  it("si la cita ya no admite el cambio, lo explica", async () => {
+    const c = preparar(vi.fn(async () => { throw new ErrorReglaNegocio("ya empezó"); }));
+    expect(await c.tocar(BARBERO, `eq-cancelar:${RESERVA}`)).toBe("reserva-no-modificable");
+    expect(c.enviados[0]?.m).toMatchObject({ texto: expect.stringContaining("ya no se puede cancelar") });
+  });
+
+  it("no escribe al cliente fuera de su ventana de 24 h", async () => {
+    const c = preparar(undefined, null);
+    await c.tocar(BARBERO, `eq-confirmar:${RESERVA}`);
+    expect(c.enviados.map((e) => e.para)).toEqual([BARBERO]);
   });
 });

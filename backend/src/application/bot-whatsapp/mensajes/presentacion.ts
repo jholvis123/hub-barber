@@ -1,5 +1,6 @@
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { BarberiaMensajeria } from "../puertos/directorio-barberias.js";
+import type { OpcionTocable } from "../puertos/conversaciones-whatsapp.js";
 import type { BotonRespuesta, FilaLista, ImagenAlmacen, MensajeSaliente } from "./mensaje-saliente.js";
 
 /**
@@ -80,5 +81,19 @@ export function listaMasOpciones(barberia: BarberiaMensajeria): MensajeSaliente 
     textoBoton: "Ver opciones",
     secciones: [{ titulo: "Tus citas", filas: citas }, { titulo: "El local", filas: local }],
     pie: "O escribe tu consulta",
+  };
+}
+
+/**
+ * Respuesta de la conversación con sus opciones para tocar: hasta 3 como botones, más como lista.
+ * El texto se conserva igual (sirve también a quien prefiere escribir).
+ */
+export function respuestaConOpciones(texto: string, opciones: OpcionTocable[]): MensajeSaliente {
+  if (opciones.length <= 3) {
+    return { tipo: "botones", cuerpo: texto, botones: opciones.map((o) => ({ id: o.id, titulo: o.titulo })) };
+  }
+  return {
+    tipo: "lista", cuerpo: texto, textoBoton: "Elegir",
+    secciones: [{ filas: opciones.slice(0, 10).map((o) => ({ id: o.id, titulo: o.titulo, ...(o.descripcion ? { descripcion: o.descripcion } : {}) })) }],
   };
 }
