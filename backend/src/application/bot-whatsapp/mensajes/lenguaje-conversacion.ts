@@ -45,6 +45,31 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   return null;
 }
 
+const PALABRAS_VACIAS = new Set(["quiero", "quisiera", "un", "una", "unos", "el", "la", "los", "las", "de", "del", "con", "para", "por",
+  "me", "mi", "hacer", "hacerme", "sacar", "favor", "hola", "buenas", "porfa", "y", "o", "a", "al", "en", "que", "es"]);
+
+/** Palabras con significado de un mensaje normalizado (sin artículos ni cortesías). */
+export function palabrasClave(texto: string): string[] {
+  return normalizarChat(texto).split(/[^a-z0-9ñ]+/).filter((p) => p.length >= 3 && !PALABRAS_VACIAS.has(p));
+}
+
+/**
+ * Lo que pide el cliente cuando escribe con sus palabras y no hay IA que interprete:
+ * «quiero hacer una reserva», «cuánto cuesta», «ayuda con una cita», «cancelar mi cita».
+ */
+export function intencionPorPalabras(texto: string): string | null {
+  const t = normalizarChat(texto);
+  if (/\b(cancel\w*|anul\w*)\b/.test(t)) return "cancelar";
+  if (/\b(reprogram\w*|cambiar (?:la |mi )?(?:cita|hora|turno)|mover (?:la |mi )?(?:cita|turno))\b/.test(t)) return "reprogramar";
+  if (/\b(mis citas|mis reservas|mi cita|mi reserva|tengo (?:una )?(?:cita|reserva))\b/.test(t)) return "mis_citas";
+  if (/\b(ayuda|opciones|menu|informacion|info)\b/.test(t)) return "menu";
+  if (/\b(precios?|cuanto (?:cuesta|sale|vale|cobran)|servicios|catalogo|que hacen)\b/.test(t)) return "servicios";
+  if (/\b(reserv\w*|agend\w*|turno|cita|citas|sacar hora)\b/.test(t)) return "reservar";
+  if (/\b(horarios?|disponib\w*|libres?|atienden|abren)\b/.test(t)) return "horarios";
+  if (/\b(barberos?|estilistas?|equipo|quien atiende)\b/.test(t)) return "barberos";
+  return null;
+}
+
 export function fechaDeChat(comando: string, hoy: string) {
   const texto = comando.replace(/^mejor /, "");
   if (/^\d{4}-\d\d-\d\d$/.test(texto)) return texto;

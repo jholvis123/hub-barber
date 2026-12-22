@@ -250,7 +250,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     const url = new URL(String(entrada));
     if (url.hostname === "graph.facebook.com") {
       const cuerpo = JSON.parse(String(init?.body));
-      salidas.push(cuerpo.text.body);
+      salidas.push(cuerpo.text?.body ?? cuerpo.interactive?.body?.text);
       return Response.json({ messages: [{ id: `wamid.saliente.${randomUUID()}` }] });
     }
     if (url.hostname !== "generativelanguage.googleapis.com") throw new Error("Destino ajeno al proveedor BYOK");

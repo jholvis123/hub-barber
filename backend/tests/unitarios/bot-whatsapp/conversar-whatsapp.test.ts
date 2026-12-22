@@ -74,6 +74,25 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
   });
 
+  it("sin IA entiende la conversación real: «Quiero hacer un reserva», «Un corté», «Ayuda con una cita»", async () => {
+    const c = preparar();
+    expect((await c.enviar("Hola")).vista).toBe("menu");
+    const reserva = await c.enviar("Quiero hacer un reserva");
+    expect(reserva.aclaracion).toBeFalsy();
+    expect(reserva.estado).toMatchObject({ intencion: "reservar" });
+    const corte = await c.enviar("Un corté");
+    expect(corte.estado).toMatchObject({ intencion: "reservar", servicioId: "s1" });
+    expect(corte.texto).not.toContain("¿Buscas un corte");
+    const ayuda = await preparar().enviar("Ayuda con una cita");
+    expect(ayuda.vista).toBe("menu");
+  });
+
+  it("entiende precios, cancelar y mis citas escritos con sus palabras", async () => {
+    expect((await preparar().enviar("cuánto cuesta el corte")).texto).toMatch(/Bs\s40/);
+    expect((await preparar().enviar("quiero cancelar mi cita")).estado.paso).toBe("cancelar");
+    expect((await preparar().enviar("tengo una cita?")).texto).toContain("Tus citas");
+  });
+
   it("permite reservar tocando: servicio, barbero, día, hora y confirmación", async () => {
     const c = preparar();
     const servicios = await c.enviar("reservar");
