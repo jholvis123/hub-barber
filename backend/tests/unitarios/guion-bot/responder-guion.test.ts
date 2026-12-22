@@ -98,9 +98,14 @@ describe("responder con el guion", () => {
     expect(foto).toMatchObject({ variante: "guardada", accion: "guardar-foto", reservaId: "r1" });
   });
 
-  it("ubicación con mapa", async () => {
-    expect((await responder("donde estan?"))?.mensaje).toMatchObject({ tipo: "enlace", textoBoton: "Abrir en Google Maps",
-      url: "https://www.google.com/maps/search/?api=1&query=-16.5,-68.12" });
+  it("ubicación: abre la página «Cómo llegar» de la web, la misma que se ve al reservar", async () => {
+    const web = { ...fuentes(), enlaceComoLlegar: "https://web/filo/como-llegar" };
+    for (const frase of ["donde estan?", "cual es su ubicacion ?"]) {
+      expect((await responder(frase, web))?.mensaje, frase).toMatchObject({ tipo: "enlace", textoBoton: "Ver cómo llegar",
+        url: "https://web/filo/como-llegar", cuerpo: expect.stringContaining("la ruta hasta la puerta") });
+    }
+    // Sin la web (vista previa del panel), el botón todavía lleva al mapa.
+    expect((await responder("donde estan?"))?.mensaje).toMatchObject({ url: "https://www.google.com/maps/search/?api=1&query=-16.5,-68.12" });
   });
 
   it("pregunta propia de la barbería", async () => {

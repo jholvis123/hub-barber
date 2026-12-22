@@ -350,7 +350,8 @@ export const GUION_BASE: SituacionGuion[] = [
     variables: ["direccion", "referencias"],
     variantes: [
       { id: "con_mapa", nombre: "Con mapa", cuando: "La barbería marcó su ubicación en el mapa", foto: "local",
-        texto: "*{direccion}*{referencias}", botones: [], enlace: { tipo: "mapa", titulo: "Abrir en Google Maps" } },
+        texto: "*{direccion}*{referencias}\n\nToca el botón: te mostramos el mapa y la ruta hasta la puerta.", botones: [],
+        enlace: { tipo: "mapa", titulo: "Ver cómo llegar" } },
       { id: "sin_mapa", nombre: "Sin mapa", cuando: "Hay dirección pero no punto en el mapa", foto: "local",
         texto: "*{direccion}*{referencias}", botones: [RESERVAR] },
       SIN_DATO("la dirección del local"),

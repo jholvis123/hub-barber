@@ -241,6 +241,7 @@ export class AtenderMensajeEntrante {
           ...(operacion && { cliente: { clave, operacion } }),
           ...(mensaje.noTexto && { noTexto: mensaje.noTexto }),
           enlaceReserva: (pre?: PreseleccionReserva) => this.urlInvitacion(barberia, mensaje, pre),
+          enlaceComoLlegar: `${this.d.config.urlFrontend.replace(/\/+$/, "")}/${barberia.slug}/como-llegar`,
           colorPrimario: barberia.colorPrimario,
         });
         const respuesta = await (this.d.medicion ? this.d.medicion.medir("motor", ejecutar) : ejecutar());
