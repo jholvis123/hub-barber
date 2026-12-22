@@ -14,6 +14,9 @@ import { RegistroAuditoriaPrisma } from "../../infrastructure/persistencia/audit
 import { GeneradorUuid } from "../../infrastructure/sistema/generador-uuid.js";
 import { registrarArchivosPublicos } from "../http/compartido/archivos-publicos.js";
 import { RelojSistema } from "../../infrastructure/sistema/reloj-sistema.js";
+import { ConsultasEquipo } from "../../application/bot-whatsapp/casos/consultas-equipo.js";
+import { enlaceReserva } from "../../application/bot-whatsapp/casos/armar-aviso.js";
+import { ConsultasEquipoPrisma } from "../../infrastructure/persistencia/bot-whatsapp/consultas-equipo-prisma.js";
 import { FirmadorEnlacesJose } from "../../infrastructure/seguridad/firmador-enlaces-jose.js";
 
 import { AdministrarBarberias } from "../../application/barberias/casos/administrar-barberias.js";
@@ -301,7 +304,9 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const registroMensajes = new RegistroMensajesPrisma(db);
   const mediaServicios = new RepositorioMediaServicioPrisma(db);
   const enviador = new EnviadorMensajes(canal, registroMensajes);
-  const atencionWhatsapp = new AtencionWhatsapp(new BandejaWhatsappPrisma(db), directorio, registroMensajes, canal, reloj);
+  const atencionWhatsapp = new AtencionWhatsapp(new BandejaWhatsappPrisma(db), directorio, registroMensajes, canal, reloj, {
+    cola, enlace: async (barberia, telefono) => enlaceReserva(configMensajeria.urlFrontend, barberia.slug,
+      await firmador.firmarInvitacion({ barberiaId: barberia.id, telefono, nombre: null })) });
   const obtenerContacto = new ObtenerContactoReserva(consultasReserva);
   const programadorAvisos = new ProgramadorAvisosCola(cola);
   const reprogramarReserva = new ReprogramarReservaCliente({
@@ -323,6 +328,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const guionBot = new GuionBotPrisma(db, new TarjetasClientesAdaptador(tarjetaSellos));
   const avisosGuion = new AvisosGuion({ directorio, registro: registroMensajes, enviador, reloj, config: configMensajeria });
   const agendaEquipo = new AgendaEquipoPrisma(db);
+  const consultasEquipo = new ConsultasEquipo({ repo: new ConsultasEquipoPrisma(db), directorio, registro: registroMensajes, enviador,
+    avisos: avisosGuion, fichas: guionBot, atencion: atencionWhatsapp, cola, reloj,
+    enlaceReserva: async (barberia, telefono, nombre) => enlaceReserva(configMensajeria.urlFrontend, barberia.slug,
+      await firmador.firmarInvitacion({ barberiaId: barberia.id, telefono, nombre })) });
   const equipoGuion = new EquipoGuion({ agenda: agendaEquipo, directorio, reservas: reservasCliente, avisos: avisosGuion, datos: guionBot, cola, reloj,
     urlPanel: entorno.URL_PANEL_ADMIN });
   // Las acciones usan casos de uso compuestos más abajo; solo se llaman al llegar un mensaje.
@@ -411,6 +420,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       },
       // Se declara más abajo; solo se usa al llegar un mensaje, con todo ya compuesto.
       equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
+      consultas: consultasEquipo,
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion,
        guion: { avisos: avisosGuion, datos: guionBot, fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() },
          agenda: { consultas: agendaEquipo, acciones: accionesAgendaEquipo, equipo: equipoGuion } } }),
@@ -509,6 +519,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         config: configMensajeria,
       }),
       equipoGuion,
+      consultasEquipo,
+      atencion: atencionWhatsapp,
     },
     logger,
   );

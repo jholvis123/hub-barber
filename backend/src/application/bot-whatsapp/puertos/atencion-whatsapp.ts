@@ -12,6 +12,10 @@ export interface HiloWhatsapp extends ClaveAtencion {
   humana: boolean;
   solicitada: boolean;
   pausaHasta: Date | null;
+  /** Última decisión del equipo (pedir, tomar, responder): desde ahí corre el vencimiento de la atención humana. */
+  decisionEn?: Date | null;
+  /** Cuándo se le dijo al cliente que sigue en espera de una persona (una vez por espera). */
+  avisoEsperaEn?: Date | null;
   actividadEn: Date;
   nombre?: string | null;
 }
@@ -42,6 +46,8 @@ export interface BandejaWhatsappRepo {
   entrega(clave: Omit<ClaveAtencion, "destinatario">, evento: EventoEntrega): Promise<void>;
   conHilo<T>(clave: ClaveAtencion, ejecutar: (hilo: HiloWhatsapp) => Promise<T>): Promise<T | undefined>;
   decidir(clave: ClaveAtencion, accion: "pedir" | "pausar" | "reanudar", ahora: Date, minutos?: MinutosPausa): Promise<void>;
+  /** Anota que se le avisó al cliente que sigue en espera; false si ya se le avisó en esta espera. */
+  anotarEspera(clave: ClaveAtencion, ahora: Date): Promise<boolean>;
   /** Marca la conversación como «pidió atención» sin pausar al bot. */
   avisar(clave: ClaveAtencion, ahora: Date): Promise<void>;
   porId(ambito: Omit<ClaveAtencion, "destinatario">, id: string): Promise<HiloWhatsapp | null>;

@@ -11,6 +11,11 @@ export class EnviadorMensajes {
   ) {}
 
   async enviar(barberia: BarberiaMensajeria, telefono: string, mensaje: MensajeSaliente): Promise<boolean> {
+    return await this.enviarConId(barberia, telefono, mensaje) !== false;
+  }
+
+  /** Como `enviar`, pero devuelve el id de Meta del mensaje (null si Meta no lo dio; false si no se envió). */
+  async enviarConId(barberia: BarberiaMensajeria, telefono: string, mensaje: MensajeSaliente): Promise<string | null | false> {
     const { phoneNumberId } = barberia;
     if (!phoneNumberId) return false;
     const { waMessageId } = await this.canal.enviar(phoneNumberId, telefono, mensaje, barberia.id).catch(async (error: unknown) => {
@@ -19,6 +24,6 @@ export class EnviadorMensajes {
       throw error;
     });
     await this.registro.registrarSaliente(barberia.id, telefono, waMessageId, mensaje, phoneNumberId);
-    return true;
+    return waMessageId;
   }
 }

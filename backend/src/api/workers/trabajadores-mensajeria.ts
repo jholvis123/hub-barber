@@ -19,6 +19,8 @@ import type { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-e
 import type { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
 import type { NotificarReservaCreada } from "../../application/bot-whatsapp/casos/notificar-reserva-creada.js";
 import type { ResultadoAviso } from "../../application/bot-whatsapp/dto/resultado-aviso.dto.js";
+import { TAREA_ESPERA_PERSONA, type AtencionWhatsapp, type DatosEsperaPersona } from "../../application/bot-whatsapp/casos/atencion-whatsapp.js";
+import { TAREA_DEMORA_CONSULTA, type ConsultasEquipo, type DatosDemoraConsulta } from "../../application/bot-whatsapp/casos/consultas-equipo.js";
 import { TAREA_PREGUNTA_LLEGADA, TAREA_RESUMEN_DIA, type DatosPreguntaLlegada, type DatosResumenDia, type EquipoGuion } from "../../application/bot-whatsapp/casos/equipo-guion.js";
 
 /** Puerta de entrada de las tareas en segundo plano (como las rutas lo son de HTTP). */
@@ -33,6 +35,9 @@ export async function registrarTrabajadoresMensajeria(
     avisarSello: AvisarSello;
     /** Resumen del día y «¿llegó?» al barbero. */
     equipoGuion?: EquipoGuion;
+    consultasEquipo?: Pick<ConsultasEquipo, "avisarDemora">;
+    /** Fin de la espera de una persona: el bot vuelve con la web. */
+    atencion?: Pick<AtencionWhatsapp, "vencerEspera">;
   },
   logger: Logger,
 ): Promise<void> {
@@ -61,6 +66,18 @@ export async function registrarTrabajadoresMensajeria(
   await cola.procesar<DatosTareaSelloSumado>(TAREA_SELLO_SUMADO, async (datos) => {
     registrar(TAREA_SELLO_SUMADO, datos, await casos.avisarSello.ejecutar(datos));
   });
+  const consultas = casos.consultasEquipo;
+  if (consultas) {
+    await cola.procesar<DatosDemoraConsulta>(TAREA_DEMORA_CONSULTA, async (datos) => {
+      logger.info({ tarea: TAREA_DEMORA_CONSULTA, ...datos, enviada: await consultas.avisarDemora(datos) }, "Demora de consulta revisada");
+    });
+  }
+  const atencion = casos.atencion;
+  if (atencion) {
+    await cola.procesar<DatosEsperaPersona>(TAREA_ESPERA_PERSONA, async (datos) => {
+      logger.info({ tarea: TAREA_ESPERA_PERSONA, barberiaId: datos.clave.barberiaId, enviada: await atencion.vencerEspera(datos) }, "Espera de persona revisada");
+    });
+  }
   const equipo = casos.equipoGuion;
   if (equipo) {
     await cola.procesar<DatosResumenDia>(TAREA_RESUMEN_DIA, async (datos) => {

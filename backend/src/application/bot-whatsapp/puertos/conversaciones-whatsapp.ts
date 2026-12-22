@@ -96,6 +96,10 @@ export interface RespuestaConversacion {
   ms?: number;
   redaccionIa?: boolean;
   aclaracion?: boolean;
+  /** No se entendió y vale la pena preguntarle al dueño: la pregunta ya minimizada. */
+  consultable?: string;
+  /** La IA eligió un tema del guion: lo responde el guion con los datos reales. */
+  temaGuion?: string;
   resumenVerificado?: "agenda" | "horarios" | "propuesta" | "citas";
   datoVerificado?: string;
   silenciar?: boolean;

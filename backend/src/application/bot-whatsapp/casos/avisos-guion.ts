@@ -6,6 +6,7 @@ import { numeroParaVentana, type BarberiaMensajeria, type DirectorioBarberias } 
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
 import type { ReservaParaAviso } from "../puertos/reservas-cliente.js";
 import { armarAviso } from "./armar-aviso.js";
+import { MINUTOS_ESPERA_PERSONA } from "./atencion-whatsapp.js";
 import type { EnviadorMensajes } from "./enviador-mensajes.js";
 
 export interface DependenciasAvisosGuion {
@@ -42,6 +43,15 @@ export class AvisosGuion {
       ["Queja de un cliente (prioridad)", cliente(c), resumen.slice(0, 120) || "Sin detalle", "Respóndele desde la bandeja del panel"]);
   }
 
+  /** El cliente pidió hablar con una persona: el bot calla hasta que el equipo responda o pasen MINUTOS_ESPERA_PERSONA. */
+  async persona(barberia: BarberiaMensajeria, c: ClienteAviso): Promise<boolean> {
+    const dueno = await this.d.directorio.telefonoDueno(barberia.id);
+    if (!dueno || dueno === c.telefono) return false;
+    return this.enviar(barberia, dueno,
+      `*Un cliente quiere hablar con alguien*\n${cliente(c)} pidió atención de una persona.\n\nEscríbele en los próximos ${MINUTOS_ESPERA_PERSONA} minutos desde la bandeja del panel. Si nadie le escribe, el bot le enviará la web para que reserve y volverá a atenderlo.`,
+      ["Cliente pide hablar con alguien", cliente(c), "El bot le dejó de responder", "Respóndele desde la bandeja del panel"]);
+  }
+
   async insultos(barberia: BarberiaMensajeria, c: ClienteAviso): Promise<boolean> {
     const dueno = await this.d.directorio.telefonoDueno(barberia.id);
     if (!dueno || dueno === c.telefono) return false;
@@ -66,14 +76,27 @@ export class AvisosGuion {
     return this.enviar(barberia, telefono, mensaje, parametros);
   }
 
+  /**
+   * Consulta de un cliente al dueño. Devuelve el id de Meta del aviso (su respuesta citándolo lo trae),
+   * null si Meta no lo dio y false si no se pudo enviar.
+   */
+  async consulta(barberia: BarberiaMensajeria, telefono: string, mensaje: MensajeSaliente, parametros: ParametrosEquipo): Promise<string | null | false> {
+    return this.enviarConId(barberia, telefono, mensaje, parametros);
+  }
+
   private async enviar(barberia: BarberiaMensajeria, telefono: string, mensaje: string | MensajeSaliente, parametros: ParametrosEquipo): Promise<boolean> {
+    return await this.enviarConId(barberia, telefono, mensaje, parametros) !== false;
+  }
+
+  private async enviarConId(barberia: BarberiaMensajeria, telefono: string, mensaje: string | MensajeSaliente,
+    parametros: ParametrosEquipo): Promise<string | null | false> {
     const ultimo = await this.d.registro.ultimoEntrante(barberia.id, telefono, numeroParaVentana(barberia));
     if (dentroDeVentana(ultimo, this.d.reloj.ahora())) {
-      return this.d.enviador.enviar(barberia, telefono, typeof mensaje === "string" ? { tipo: "texto", texto: mensaje } : mensaje);
+      return this.d.enviador.enviarConId(barberia, telefono, typeof mensaje === "string" ? { tipo: "texto", texto: mensaje } : mensaje);
     }
     const plantillas = plantillasDe(barberia, this.d.config);
     if (!plantillas.equipo) return false;
-    return this.d.enviador.enviar(barberia, telefono, { tipo: "plantilla", nombre: plantillas.equipo, idioma: plantillas.idioma,
+    return this.d.enviador.enviarConId(barberia, telefono, { tipo: "plantilla", nombre: plantillas.equipo, idioma: plantillas.idioma,
       parametros: parametros.map((p) => p.replace(/\s+/g, " ").slice(0, 200)) });
   }
 }

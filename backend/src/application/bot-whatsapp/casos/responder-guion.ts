@@ -154,14 +154,40 @@ export class ResponderGuion {
     else if (e.botonId?.startsWith("g:")) situacion = situacionPorId(guion, e.botonId.slice(2));
     else if (e.texto) {
       const propia = preguntaPropia(e.texto, e.fuentes.contexto.ficha.preguntas);
-      if (propia) {
-        return this.componer(e, { id: "pregunta_propia", variables: [] } as unknown as SituacionResuelta,
-          { id: "propia", nombre: "", cuando: "", texto: propia.respuesta, botones: [{ id: "m:web", titulo: "Reservar en la web" }] }, { variante: "propia" });
-      }
+      if (propia) return this.propia(e, propia.respuesta);
       situacion = detectarSituacion(e.texto, guion);
     }
     if (!situacion) return null;
     return this.situacion(e, situacion);
+  }
+
+  /**
+   * Temas que la IA puede elegir cuando el guion no reconoce la frase: las situaciones del cliente
+   * y las preguntas propias de la barbería. `id` es lo que se pasa a `responderTema`.
+   */
+  temas(contenido: ContenidoGuion, ficha: FichaBot): { id: string; titulo: string }[] {
+    // Las preguntas propias van primero: si la entrada de la IA se recorta, se pierden las generales.
+    return [
+      ...ficha.preguntas.map((p, i) => ({ id: `propia:${i}`, titulo: `Pregunta del local: ${p.pregunta}` })),
+      ...resolverGuion(contenido).filter((s) => s.activa && !s.motor && !s.soloBoton && !s.equipo)
+        .map((s) => ({ id: s.id, titulo: s.titulo })),
+    ];
+  }
+
+  /** Responde el tema que eligió la IA. */
+  async responderTema(e: EntradaGuion, tema: string): Promise<SalidaGuion | null> {
+    const propia = /^propia:(\d+)$/.exec(tema);
+    if (propia) {
+      const p = e.fuentes.contexto.ficha.preguntas[Number(propia[1])];
+      return p ? this.propia(e, p.respuesta) : null;
+    }
+    const s = situacionPorId(resolverGuion(e.fuentes.contenido), tema);
+    return s && !s.soloBoton && !s.equipo ? this.situacion(e, s) : null;
+  }
+
+  private propia(e: EntradaGuion, respuesta: string): Promise<SalidaGuion | null> {
+    return this.componer(e, { id: "pregunta_propia", variables: [] } as unknown as SituacionResuelta,
+      { id: "propia", nombre: "", cuando: "", texto: respuesta, botones: [{ id: "m:web", titulo: "Reservar en la web" }] }, { variante: "propia" });
   }
 
   /** Responde una situación concreta (también la usa la vista previa del superadmin con `forzar`). */

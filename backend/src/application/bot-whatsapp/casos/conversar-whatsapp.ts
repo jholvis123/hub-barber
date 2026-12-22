@@ -1,3 +1,4 @@
+import { esConsultable } from "../../../domain/guion-bot/consulta-equipo.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { etiquetaHora, fechaLocal, leerFecha, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
 import type { BarberiaPublicaDto } from "../../barberias/dto/barberia-publica.dto.js";
@@ -8,7 +9,7 @@ import type { ReprogramarReservaCliente } from "../../reservas/casos/reprogramar
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { ClaveConversacion, ConsultaAgendaChat, ConversacionesWhatsapp, EstadoConversacion, HorarioChat, OpcionConversacion, OpcionTocable, RespuestaConversacion, SeleccionConversacion, TurnoConversacional } from "../puertos/conversaciones-whatsapp.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
-import { contextoInterpretacion, fechaDeChat, intencionPorPalabras, minimizarMemoria, normalizarChat, palabrasClave, OPCIONES_CHAT_POR_PAGINA, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
+import { contextoInterpretacion, fechaDeChat, intencionPorPalabras, minimizarMemoria, minimizarTexto, normalizarChat, palabrasClave, OPCIONES_CHAT_POR_PAGINA, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
 import { INTENCIONES_CONVERSACION, PREFERENCIAS_ESTILO, type IntencionCatalogo, type InterpretadorConversacion, type LecturaConversacion, type MotorConversacion } from "../puertos/interpretador-conversacion.js";
 import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import { fundamentarCatalogo } from "../mensajes/fundamentar-catalogo.js";
@@ -17,7 +18,7 @@ import { BuscarAgendaChat, claveHorario } from "./buscar-agenda-chat.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import { normalizarFrase } from "../../../domain/guion-bot/guion.js";
 import type { DatosGuion } from "../puertos/datos-guion.js";
-import { ResponderGuion, fuentesReales, type MensajeNoTexto, type PreseleccionReserva } from "./responder-guion.js";
+import { ResponderGuion, fuentesReales, type EntradaGuion, type MensajeNoTexto, type PreseleccionReserva } from "./responder-guion.js";
 
 interface DatosConversacion {
   barberiaId: string;
@@ -251,10 +252,19 @@ export class ConversarWhatsapp {
       const delGuion = toque ? null : await this.guion(datos, barberia, estado, ahora);
       if (toque) datos = { ...datos, texto: toque, motor: "reglas" };
       let respuesta = delGuion ?? await this.decidir(datos, barberia, estado, ahora);
+      // La IA reconoció un tema del guion que las frases no cubrían («ubi porfa»): responde el guion.
+      if (respuesta.temaGuion) {
+        const tema = await this.guion(datos, barberia, estado, ahora, respuesta.temaGuion);
+        respuesta = tema ? { ...tema, motor: respuesta.motor, modelo: respuesta.modelo } : { ...this.aclarar(estado), motor: "reglas" };
+      }
       // Lo que no entendió en el menú va a la bandeja del superadmin, para sumarlo al guion.
       if (respuesta.aclaracion && estado.paso === "menu" && !toque && !datos.botonId && datos.texto.trim() && this.d.guion) {
         const texto = minimizarMemoria(datos.texto, datos.nombre, datos.telefono, 200);
-        if (texto !== "[contenido omitido]") await this.d.guion.noEntendida(datos.barberiaId, texto, normalizarFrase(texto)).catch(() => {});
+        if (texto !== "[contenido omitido]") {
+          await this.d.guion.noEntendida(datos.barberiaId, texto, normalizarFrase(texto)).catch(() => {});
+          // Una pregunta con contenido se le puede pasar al dueño (lo decide quien envía la respuesta).
+          if (respuesta.fallback !== "limite" && esConsultable(texto)) respuesta = { ...respuesta, consultable: texto };
+        }
       }
       // Web primero: el chat informa y la cita nueva se cierra siempre en la página de reservas.
       const e = respuesta.estado;
@@ -306,20 +316,22 @@ export class ConversarWhatsapp {
   }
 
   /** Situaciones del guion general; null si el mensaje lo resuelve el motor de citas. */
-  private async guion(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion | null> {
+  private async guion(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date,
+    tema?: string): Promise<RespuestaConversacion | null> {
     const datosGuion = this.d.guion;
     if (!datosGuion) return null;
-    const boton = datos.botonId?.startsWith("g:") ? datos.botonId : null;
-    if (!boton && !datos.noTexto && (!datos.texto.trim() || datos.botonId)) return null;
+    const boton = !tema && datos.botonId?.startsWith("g:") ? datos.botonId : null;
+    if (!tema && !boton && !datos.noTexto && (!datos.texto.trim() || datos.botonId)) return null;
     const [contenido, contexto] = await Promise.all([datosGuion.publicado(), datosGuion.contexto(barberia.id)]);
     const enlace = datos.enlaceReserva ?? (async () => `/${barberia.slug}`);
-    const salida = await this.responderGuion.responder({
+    const entrada: EntradaGuion = {
       barberia, ajustes: datos.ajustes, ahora, nombre: datos.nombre, texto: boton || datos.noTexto ? null : datos.texto,
-      botonId: boton, noTexto: datos.noTexto, respeto: estado.respeto, nueva: !estado.iniciada && !estado.historial?.length,
+      botonId: boton, noTexto: tema ? undefined : datos.noTexto, respeto: estado.respeto, nueva: !estado.iniciada && !estado.historial?.length,
       colorPrimario: datos.colorPrimario,
       fuentes: fuentesReales({ datos: datosGuion, disponibilidad: this.d.disponibilidad, listar: this.d.listar }, barberia, datos.telefono, ahora,
         contenido, contexto, enlace, datos.enlaceComoLlegar),
-    });
+    };
+    const salida = tema ? await this.responderGuion.responderTema(entrada, tema) : await this.responderGuion.responder(entrada);
     // Un botón viejo del guion (la situación se apagó): vuelve al menú.
     if (!salida) return boton ? { estado: { ...estado, paso: "menu", opciones: undefined, intencion: undefined }, texto: "", vista: "menu" } : null;
     // A mitad de una confirmación solo interrumpe lo urgente (persona, queja, llego tarde, insultos).
@@ -330,6 +342,13 @@ export class ConversarWhatsapp {
       guion: { situacion: salida.situacion, variante: salida.variante, mensaje: salida.mensaje,
         ...(salida.accion && { accion: salida.accion }), ...(salida.reservaId && { reservaId: salida.reservaId }) },
     };
+  }
+
+  /** Temas del guion y preguntas propias que la IA puede elegir. */
+  private async temasGuion(barberiaId: string): Promise<{ id: string; titulo: string }[]> {
+    if (!this.d.guion) return [];
+    const [contenido, { ficha }] = await Promise.all([this.d.guion.publicado(), this.d.guion.contexto(barberiaId)]);
+    return this.responderGuion.temas(contenido, ficha).slice(0, 80);
   }
 
   private async decidir(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion> {
@@ -410,6 +429,8 @@ export class ConversarWhatsapp {
       await this.d.proteccion?.registrar(datos.barberiaId, "reglas:sin-texto", ahora).catch(() => {});
       return local();
     }
+    const temas = await this.temasGuion(barberia.id).catch(() => []);
+    if (temas.length) contexto.entrada.temas = temas.map((t) => minimizarTexto(t.titulo, 90));
     const r = await this.d.interpretador.interpretar(contexto.entrada, { barberiaId: datos.barberiaId, motor: datos.motor, cliente: datos.cliente })
       .catch(async () => {
         await this.d.proteccion?.registrar(datos.barberiaId, "reglas:error-interno", ahora).catch(() => {});
@@ -426,6 +447,11 @@ export class ConversarWhatsapp {
         lectura.compararCon != null && !contexto.servicios[lectura.compararCon - 1]) {
       await this.d.proteccion?.registrar(datos.barberiaId, "reglas:sin-interpretacion", ahora).catch(() => {});
       return { ...await local(), fallback: "sin-interpretacion" };
+    }
+    if (lectura.intencion === "tema") {
+      const tema = lectura.tema ? temas[lectura.tema - 1] : undefined;
+      if (!tema) return { ...await local(), fallback: "sin-interpretacion" };
+      return { estado, texto: "", temaGuion: tema.id, motor: r.motor, modelo: r.modelo, evento: "tema" };
     }
     const seleccion = {
       servicioId: lectura.servicio ? contexto.servicios[lectura.servicio - 1]?.id : undefined,

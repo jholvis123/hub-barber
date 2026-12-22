@@ -19,4 +19,6 @@ export interface MensajeEntrante {
   noTexto?: "audio" | "imagen" | "otro";
   /** Id de Meta de la foto, para descargarla. */
   mediaId?: string;
+  /** Id de Meta del mensaje que cita (el usuario respondió a ese mensaje). */
+  citaId?: string;
 }
