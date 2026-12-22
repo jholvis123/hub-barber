@@ -155,10 +155,11 @@ export function revocacionesDesdeWebhook(cuerpo: CuerpoWebhook, appId: string) {
   return revocaciones;
 }
 
-function contenido(m: MensajeWebhook): Pick<MensajeEntrante, "tipo" | "texto" | "botonId"> {
+function contenido(m: MensajeWebhook): Pick<MensajeEntrante, "tipo" | "texto" | "botonId" | "noTexto" | "mediaId"> {
   if (m.type === "text" && m.text) return { tipo: "texto", texto: m.text.body, botonId: null };
   const respuesta = m.interactive?.button_reply ?? m.interactive?.list_reply;
   if (m.type === "interactive" && respuesta) return { tipo: "boton", texto: respuesta.title, botonId: respuesta.id };
   if (m.type === "button" && m.button) return { tipo: "boton", texto: m.button.text, botonId: m.button.payload };
-  return { tipo: "otro", texto: null, botonId: null };
+  if (m.type === "image" && m.image) return { tipo: "otro", texto: null, botonId: null, noTexto: "imagen", mediaId: m.image.id };
+  return { tipo: "otro", texto: null, botonId: null, noTexto: m.type === "audio" || m.type === "voice" ? "audio" : "otro" };
 }

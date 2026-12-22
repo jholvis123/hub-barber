@@ -27,6 +27,8 @@ export class ErrorWhatsapp extends Error {
 }
 
 /** WhatsApp Cloud API de Meta. */
+const MAXIMO_DESCARGA = 5 * 1024 * 1024;
+
 export class CanalWhatsappCloud implements CanalWhatsapp {
   private readonly base: string;
 
@@ -150,6 +152,20 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
       ? await this.config.medios?.idPara(phoneNumberId, imagen, (jpeg) => this.subirImagen(phoneNumberId, jpeg, "image/jpeg")) ?? null
       : await this.subirImagen(phoneNumberId, imagen, "image/png");
     return id ? { header: { type: "image", image: { id } } } : {};
+  }
+
+  /** Descarga una foto que mandó el cliente (hasta 5 MB, solo imágenes y solo desde los servidores de Meta). */
+  async descargar(phoneNumberId: string, mediaId: string): Promise<{ datos: Uint8Array; tipo: string } | null> {
+    if (!/^\d{1,40}$/.test(mediaId)) return null;
+    const info = await this.pedir<{ url?: string; mime_type?: string; file_size?: number }>(
+      `${mediaId}?phone_number_id=${encodeURIComponent(phoneNumberId)}`, { method: "GET" });
+    if (!info.url || !info.mime_type?.startsWith("image/") || (info.file_size ?? 0) > MAXIMO_DESCARGA) return null;
+    const url = new URL(info.url);
+    if (url.protocol !== "https:" || !/(^|\.)(fbsbx\.com|whatsapp\.net|facebook\.com|fbcdn\.net)$/.test(url.hostname)) return null;
+    const respuesta = await fetch(url, { headers: { Authorization: `Bearer ${this.config.token}` }, signal: AbortSignal.timeout(15_000), redirect: "error" });
+    if (!respuesta.ok) return null;
+    const datos = new Uint8Array(await respuesta.arrayBuffer());
+    return datos.length && datos.length <= MAXIMO_DESCARGA ? { datos, tipo: info.mime_type } : null;
   }
 
   /** Sube la imagen a Meta y devuelve su id (así no hace falta publicarla en una URL). */
