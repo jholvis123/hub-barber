@@ -93,7 +93,6 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
     expect(entradas.mock.lastCall?.[0].recuerdosNoConfiables).toEqual(expect.arrayContaining([
       expect.objectContaining({ cliente: "Mañana por la tarde.", asistente: expect.stringContaining("15:00") }),
     ]));
-    expect((await mandar("hola")).texto).not.toMatch(/buenas|bienvenida|soy /i);
     expect((await mandar("Con otro barbero.")).estado).toMatchObject({ servicioId: "s", barberoId: "Dani", fecha: "2027-01-09" });
     await mandar("Sí, confirmame.");
     expect(crear).not.toHaveBeenCalled(); // no se eligió hora en el rango
@@ -121,6 +120,9 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
     expect(fila.expiraEn).toEqual(new Date(+reloj + 24 * 3_600_000));
     await new ConversacionesWhatsappPrisma(db).depurar(new Date(+reloj + 24 * 3_600_000 + 1));
     expect(await db.conversacionWhatsapp.count({ where: clave })).toBe(0);
+    // Un saludo empieza una conversación nueva, con la bienvenida, aunque haya una conversación reciente.
+    await mandar("Quiero un corte.");
+    expect((await mandar("hola")).texto).toMatch(/bienvenida/i);
   } finally {
     await db.barberia.deleteMany({ where: { id: { in: ids } } });
     await db.$disconnect();

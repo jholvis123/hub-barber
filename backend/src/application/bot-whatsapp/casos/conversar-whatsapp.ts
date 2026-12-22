@@ -1,4 +1,5 @@
 import { esConsultable } from "../../../domain/guion-bot/consulta-equipo.js";
+import { esSaludo } from "./atencion-whatsapp.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { etiquetaHora, fechaLocal, leerFecha, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
 import type { BarberiaPublicaDto } from "../../barberias/dto/barberia-publica.dto.js";
@@ -226,6 +227,11 @@ export class ConversarWhatsapp {
       if (!this.d.reservaEnChat && estado.intencion === "reservar" && !estado.reservaId && estado.paso !== "menu") {
         estado = { ...MENU, memoria: estado.memoria, iniciada: estado.iniciada, ultimoEntranteEn: estado.ultimoEntranteEn };
       }
+      // Un saludo («hola», «buenos días») empieza siempre una conversación nueva, con la bienvenida:
+      // no se queda en una lista o un paso anterior. Se conserva solo la memoria del cliente.
+      if (!datos.botonId && esSaludo(datos.texto)) {
+        estado = { ...MENU, memoria: estado.memoria, ultimoEntranteEn: estado.ultimoEntranteEn };
+      }
       if (datos.recibidoEn && estado.ultimoEntranteEn && +datos.recibidoEn < Date.parse(estado.ultimoEntranteEn)) {
         return { estado, motor: "reglas", texto: "Ese mensaje llegó fuera de orden. Responde al último mensaje para continuar.",
           ...(datos.cliente && { silenciar: true }) };
@@ -257,8 +263,9 @@ export class ConversarWhatsapp {
         const tema = await this.guion(datos, barberia, estado, ahora, respuesta.temaGuion);
         respuesta = tema ? { ...tema, motor: respuesta.motor, modelo: respuesta.modelo } : { ...this.aclarar(estado), motor: "reglas" };
       }
-      // Lo que no entendió en el menú va a la bandeja del superadmin, para sumarlo al guion.
-      if (respuesta.aclaracion && estado.paso === "menu" && !toque && !datos.botonId && datos.texto.trim() && this.d.guion) {
+      // Lo que no entendió va a la bandeja del superadmin, para sumarlo al guion, y se le consulta al dueño.
+      // No mientras espera un «sí» o «no» del cliente: ahí la aclaración es pedirle que confirme.
+      if (respuesta.aclaracion && !requiereConfirmacion(estado.paso) && !toque && !datos.botonId && datos.texto.trim() && this.d.guion) {
         const texto = minimizarMemoria(datos.texto, datos.nombre, datos.telefono, 200);
         if (texto !== "[contenido omitido]") {
           await this.d.guion.noEntendida(datos.barberiaId, texto, normalizarFrase(texto)).catch(() => {});
