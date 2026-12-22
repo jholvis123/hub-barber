@@ -8,6 +8,7 @@ import type { MotivoReglasIa } from "./proteccion-chat-whatsapp.js";
 export const LIMITES_SEGURIDAD_CHAT = {
   mensajesMinuto: 5, consultasClienteDia: 30, maxCaracteres: 1000, salidaMaxima: 300, memoriaMensajes: 10, memoriaHoras: 24, pausaAbusoMinutos: 15,
 };
+export const LIMITES_ESTILO_IA = { personalidad: 1000, promptPersonalizado: 2000 } as const;
 
 export const AJUSTES_IA = {
   activa: false, proveedor: "reglas" as ProveedorIa,
@@ -16,6 +17,7 @@ export const AJUSTES_IA = {
   ...LIMITES_SEGURIDAD_CHAT,
 };
 export type AjustesIa = typeof AJUSTES_IA;
+export type AjustesSinProveedorIa = Partial<Omit<AjustesIa, "proveedor" | "activa">>;
 
 export interface CredencialIa {
   modelo: string | null;
@@ -37,6 +39,7 @@ export interface ConfiguracionIa extends AjustesIa, CredencialIa {
 export interface ConfiguracionesIa {
   leer(barberiaId: string, proveedor?: ProveedorIa): Promise<ConfiguracionIa | null>;
   listarCredenciales(barberiaId: string): Promise<(CredencialIa & { proveedor: ProveedorConversacion })[]>;
+  seleccionar(barberiaId: string, version: number, proveedor: ProveedorIa, modelo: string | null, actor: Actor): Promise<void>;
   actualizar(barberiaId: string, version: number, datos: Partial<Omit<ConfiguracionIa, "version">>,
     actor: Actor, accion: string, destino?: ProveedorConversacion): Promise<void>;
   reservarPrueba(barberiaId: string, version: number, fecha: Date, actor: Actor, proveedor: ProveedorConversacion): Promise<void>;

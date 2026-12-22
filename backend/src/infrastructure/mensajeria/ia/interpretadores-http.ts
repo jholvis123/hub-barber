@@ -181,10 +181,18 @@ function preparar(url: string, contexto: EntradaInterpretacion, armar: (entrada:
     while (resultado.length && resultado.at(-1) === omision) resultado.pop();
     return resultado;
   };
+  const compactarEstilo = (limite: number) => {
+    const estilo = contexto.estilo;
+    if (!estilo) return;
+    const prefijo = (texto: string) => Array.from(texto).slice(0, limite).join("").trimEnd();
+    entradaCompacta.estilo = { ...estilo, personalidad: prefijo(estilo.personalidad),
+      guiaDeCortesia: limite && estilo.guiaDeCortesia ? prefijo(estilo.guiaDeCortesia) : undefined };
+  };
   const pasos = [
     () => { entradaCompacta.recuerdosNoConfiables = contexto.recuerdosNoConfiables?.slice(-1); },
-    () => { if (entradaCompacta.estilo) entradaCompacta.estilo = { ...entradaCompacta.estilo, personalidad: "", guiaDeCortesia: undefined }; },
+    () => compactarEstilo(600),
     () => { entradaCompacta.historial = contexto.historial?.slice(-4); },
+    () => compactarEstilo(200),
     ...[8, 3, 0].map((cantidad) => () => {
       entradaCompacta.servicios = recortar(contexto.servicios, serviciosClave, cantidad, "");
       entradaCompacta.barberos = recortar(contexto.barberos, barberosClave, cantidad, "");
@@ -192,6 +200,7 @@ function preparar(url: string, contexto: EntradaInterpretacion, armar: (entrada:
         .map((precio, i) => entradaCompacta.servicios[i] ? precio : null);
     }),
     () => { entradaCompacta.historial = contexto.historial?.slice(-2); entradaCompacta.recuerdosNoConfiables = undefined; },
+    () => compactarEstilo(0),
     () => { entradaCompacta.estilo = undefined; entradaCompacta.historial = undefined; },
   ];
   for (const paso of pasos) {

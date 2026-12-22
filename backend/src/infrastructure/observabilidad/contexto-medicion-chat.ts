@@ -4,6 +4,7 @@ export interface TurnoMedido {
   id?: string;
   motor?: string;
   modelo?: string | null;
+  respuestaEn?: Date;
   ms: Map<string, number>;
   esperas: [inicio: number, fin: number][];
 }

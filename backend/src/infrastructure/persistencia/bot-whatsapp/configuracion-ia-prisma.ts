@@ -12,18 +12,36 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
     const fila = await this.db.configuracionIaWhatsapp.findUnique({ where: { barberiaId },
       include: { credenciales: { where: solicitado ? { proveedor: solicitado } : {} } } });
     if (!fila || !Object.hasOwn(MODELOS_IA, fila.proveedor)) return null;
-    const { barberiaId: _id, credenciales, proveedor, ...datos } = fila;
+    const { barberiaId: _id, credenciales, proveedor, modeloActivo, ...datos } = fila;
     const elegido = solicitado ?? proveedor as ProveedorIa;
     const c = credenciales.find((credencial) => credencial.proveedor === elegido);
-    return { ...datos, ...CREDENCIAL_VACIA, proveedor: elegido, modelo: c?.modelo ?? MODELOS_IA[elegido],
-      ...(c && { claveCifrada: c.claveCifrada, cuentaId: c.cuentaId, verificada: c.verificada,
-        datosReales: c.datosReales, bloqueoHasta: c.bloqueoHasta, ultimoError: c.ultimoError }) };
+    const modelo = (solicitado ? null : modeloActivo) ?? c?.modelo ?? MODELOS_IA[elegido];
+    const coincide = c?.modelo === modelo;
+    return { ...datos, ...CREDENCIAL_VACIA, proveedor: elegido, modelo,
+      ...(c && { claveCifrada: c.claveCifrada, cuentaId: c.cuentaId, verificada: coincide && c.verificada,
+        datosReales: coincide && c.datosReales, bloqueoHasta: c.bloqueoHasta, ultimoError: c.ultimoError }) };
   }
 
   async listarCredenciales(barberiaId: string) {
     const filas = await this.db.credencialIaWhatsapp.findMany({ where: { barberiaId } });
     return filas.filter(({ proveedor }) => proveedor !== "reglas" && Object.hasOwn(MODELOS_IA, proveedor))
       .map((c) => ({ ...c, proveedor: c.proveedor as ProveedorConversacion }));
+  }
+
+  async seleccionar(barberiaId: string, version: number, proveedor: ProveedorIa, modelo: string | null, actor: Actor) {
+    await this.db.$transaction(async (tx) => {
+      const actualizado = await tx.configuracionIaWhatsapp.updateMany({
+        where: { barberiaId, version, ...(proveedor !== "reglas" && {
+          credenciales: { some: { proveedor, modelo: modelo!, verificada: true, claveCifrada: { not: null } } },
+        }) },
+        data: { proveedor, modeloActivo: modelo, activa: proveedor !== "reglas", version: { increment: 1 } },
+      });
+      if (!actualizado.count) throw new ErrorConflicto("Cambió la configuración o la verificación de la conexión. Recarga antes de seleccionar.");
+      await tx.registroAuditoria.create({ data: {
+        administradorId: actor.administradorId, ip: actor.ip, accion: "ia.seleccionar-whatsapp",
+        entidad: "barberia", entidadId: barberiaId, barberiaId,
+      } });
+    });
   }
 
   async actualizar(barberiaId: string, version: number, datos: Partial<Omit<ConfiguracionIa, "version">>, actor: Actor, accion: string,
@@ -34,7 +52,8 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
       if (!existe) throw new ErrorNoEncontrado("Barbería no encontrada");
       await tx.configuracionIaWhatsapp.createMany({ data: { barberiaId }, skipDuplicates: true });
       const resultado = await tx.configuracionIaWhatsapp.updateMany({
-        where: { barberiaId, version }, data: { ...ajustes, version: { increment: 1 } },
+        where: { barberiaId, version }, data: { ...ajustes,
+          ...(datos.proveedor !== undefined && { modeloActivo: modelo }), version: { increment: 1 } },
       });
       if (!resultado.count) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
       const proveedor = destino ?? datos.proveedor ?? (await tx.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId } })).proveedor as ProveedorIa;

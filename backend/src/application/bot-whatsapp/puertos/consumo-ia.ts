@@ -1,6 +1,8 @@
 import type { ProveedorConversacion, TokensInterpretacion } from "./interpretador-conversacion.js";
 import type { ClaveAtencion } from "./atencion-whatsapp.js";
 
+export type OrigenConsumoIa = "whatsapp" | "verificacion" | "simulacion" | "historico";
+
 export interface LimitesIa {
   solicitudes: number;
   tokens: number;
@@ -20,6 +22,7 @@ export interface TurnoIa {
   dia: Date;
   proveedor: ProveedorConversacion;
   modelo?: string;
+  origen?: OrigenConsumoIa;
   reservaTokens: number;
   cliente?: { clave: ClaveAtencion; operacion: string; limite: number };
 }

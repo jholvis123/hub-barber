@@ -94,8 +94,8 @@ it.skipIf(!urlPrueba)("aplica la migración 26 sobre BYOK antiguo y recupera el 
     const registro = logs.at(-1)!;
     expect(JSON.parse(registro)).toMatchObject({
       requestId, ruta: "/api/admin/barberias/:barberiaId/whatsapp/ia",
-      excepcion: { tipo: "PrismaClientKnownRequestError", codigo: "P2021",
-        mensaje: "Falta una tabla del esquema esperado de PostgreSQL.", stack: expect.stringContaining("    at ") },
+      excepcion: { tipo: "PrismaClientKnownRequestError", codigo: "P2022",
+        mensaje: "Falta una columna del esquema esperado de PostgreSQL.", stack: expect.stringContaining("    at ") },
     });
     for (const dato of [correo, contrasena, fixtures[0]!.id, fixtures[0]!.cifrada, "identificador-enviado-por-cliente"]) {
       expect(registro).not.toContain(dato);
@@ -111,7 +111,7 @@ it.skipIf(!urlPrueba)("aplica la migración 26 sobre BYOK antiguo y recupera el 
       expect(despues.json()).toMatchObject({
         configuracion: { proveedor, version: 7, activa: true, modelo: MODELOS_IA[proveedor],
           credencial: "verificada", datosReales: true, impedimento: null },
-        consumo: { modelos: [{ proveedor, modelo: null, solicitudes: 3, entrada: 42 }] },
+        consumo: { modelos: [{ proveedor, modelo: null, origen: "historico", solicitudes: 3, entrada: 42 }] },
       });
       expect(despues.json().configuracion.proveedores).toHaveLength(8);
       expect(despues.body).not.toContain(clave);
@@ -119,6 +119,8 @@ it.skipIf(!urlPrueba)("aplica la migración 26 sobre BYOK antiguo y recupera el 
       expect(despues.body).not.toContain("claveCifrada");
       const credencial = await db.credencialIaWhatsapp.findUniqueOrThrow({ where: { barberiaId_proveedor: { barberiaId: id, proveedor } } });
       expect(credencial).toMatchObject({ claveCifrada: cifrada, verificada: true, datosReales: true, ultimaPrueba: expect.any(Date), bloqueoHasta: expect.any(Date) });
+      expect(await db.configuracionIaWhatsapp.findUnique({ where: { barberiaId: id } }))
+        .toMatchObject({ proveedor, modeloActivo: MODELOS_IA[proveedor] });
     }
   } finally {
     await app.close();

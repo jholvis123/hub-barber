@@ -19,6 +19,7 @@ export class MedicionChatPrisma implements MedicionChat {
     if (contexto) {
       contexto.motor = motor;
       contexto.modelo = modelo;
+      contexto.respuestaEn = new Date();
     }
   }
 
@@ -57,25 +58,34 @@ export class MedicionChatPrisma implements MedicionChat {
     }
   }
 
-  private guardar(id: string, { ms, motor, modelo }: TurnoMedido) {
-    if (motor) ms.set(`respuesta:${motor}:${modelo ?? ""}`, 0);
+  private guardar(id: string, { ms, motor, modelo, respuestaEn }: TurnoMedido) {
+    const etapaRespuesta = motor ? `respuesta:${motor}:${modelo ?? ""}` : null;
+    if (etapaRespuesta) ms.set(etapaRespuesta, 0);
     const dia = diaConsumoIa(new Date());
     // Orden fijo de adquisición de filas incluso cuando distintos turnos miden distintas etapas.
     const filas = [...ms].sort(([a], [b]) => a.localeCompare(b)).map(([etapa, duracion]) => {
       const rango = rangos.find((tope) => duracion <= tope) ?? -1;
-      return Prisma.sql`(${id}::uuid, ${dia}::date, ${etapa}, ${rango}, 1, ${Math.round(duracion)})`;
+      const ultima = etapa === etapaRespuesta ? respuestaEn ?? null : null;
+      return Prisma.sql`(${id}::uuid, ${dia}::date, ${etapa}, ${rango}, 1, ${Math.round(duracion)}, ${ultima}::timestamptz AT TIME ZONE 'UTC')`;
     });
     return this.db.$executeRaw`
-      INSERT INTO latencia_chat_whatsapp (barberia_id, dia, etapa, rango, total, suma_ms)
+      INSERT INTO latencia_chat_whatsapp (barberia_id, dia, etapa, rango, total, suma_ms, ultima_respuesta_en)
       VALUES ${Prisma.join(filas)}
       ON CONFLICT (barberia_id, dia, etapa, rango) DO UPDATE SET
         total = latencia_chat_whatsapp.total + EXCLUDED.total,
-        suma_ms = latencia_chat_whatsapp.suma_ms + EXCLUDED.suma_ms`;
+        suma_ms = latencia_chat_whatsapp.suma_ms + EXCLUDED.suma_ms,
+        ultima_respuesta_en = GREATEST(latencia_chat_whatsapp.ultima_respuesta_en, EXCLUDED.ultima_respuesta_en)`;
   }
 
   async resumen(barberiaId: string, desde: Date) {
-    const filas = await this.db.latenciaChatWhatsapp.groupBy({ by: ["etapa", "rango"],
-      where: { barberiaId, dia: { gte: desde } }, _sum: { total: true, sumaMs: true } });
+    const [filas, ultima] = await Promise.all([
+      this.db.latenciaChatWhatsapp.groupBy({ by: ["etapa", "rango"],
+        where: { barberiaId, dia: { gte: desde } }, _sum: { total: true, sumaMs: true } }),
+      this.db.latenciaChatWhatsapp.findFirst({
+        where: { barberiaId, etapa: { startsWith: "respuesta:" }, ultimaRespuestaEn: { not: null } },
+        orderBy: [{ ultimaRespuestaEn: "desc" }, { etapa: "asc" }], select: { etapa: true, ultimaRespuestaEn: true },
+      }),
+    ]);
     const grupos = new Map<string, typeof filas>();
     for (const fila of filas) {
       const grupo = grupos.get(fila.etapa);
@@ -116,6 +126,9 @@ export class MedicionChatPrisma implements MedicionChat {
       latencia.push({ etapa, muestras, promedio: Math.round(datos.reduce((suma, fila) => suma + Number(fila._sum.sumaMs ?? 0), 0) / muestras),
         p50: percentil(0.5), p95: percentil(0.95), p99: percentil(0.99) });
     }
-    return { latencia, respuestas, contexto, erroresIa };
+    const [, motor, ...modelo] = ultima?.etapa.split(":") ?? [];
+    const ultimaRespuesta = motor && ultima?.ultimaRespuestaEn
+      ? { motor, modelo: modelo.join(":") || null, en: ultima.ultimaRespuestaEn.toISOString() } : null;
+    return { latencia, respuestas, contexto, erroresIa, ultimaRespuesta };
   }
 }

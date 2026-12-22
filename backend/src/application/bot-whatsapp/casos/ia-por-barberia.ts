@@ -1,9 +1,9 @@
 import { ErrorConflicto, ErrorNoAutorizado, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
-import { AJUSTES_IA, CREDENCIAL_VACIA, LIMITES_SEGURIDAD_CHAT, MODELOS_IA, type AjustesIa, type CifradoCredencialIa, type ConfiguracionIa, type ConfiguracionesIa, type ProveedorIa } from "../puertos/configuracion-ia.js";
+import { AJUSTES_IA, CREDENCIAL_VACIA, LIMITES_ESTILO_IA, LIMITES_SEGURIDAD_CHAT, MODELOS_IA, type AjustesIa, type AjustesSinProveedorIa, type CifradoCredencialIa, type ConfiguracionIa, type ConfiguracionesIa, type ProveedorIa } from "../puertos/configuracion-ia.js";
 import { CATALOGO_IA, modeloPermitido } from "../puertos/catalogo-modelos-ia.js";
-import type { ConsumoIa, LimitesIa, RechazoCupoIa, TurnoIa } from "../puertos/consumo-ia.js";
+import type { ConsumoIa, LimitesIa, OrigenConsumoIa, RechazoCupoIa, TurnoIa } from "../puertos/consumo-ia.js";
 import type { ImpedimentoIa, MotivoReglasIa, ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import type { ConversacionesWhatsapp } from "../puertos/conversaciones-whatsapp.js";
@@ -59,6 +59,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     });
     return {
       ...ajustes, proveedores, datosReales, pausada, disponible: !!this.cifrado,
+      limitesEstilo: LIMITES_ESTILO_IA,
       nombre: redactarCredenciales(ajustes.nombre), saludo: redactarCredenciales(ajustes.saludo),
       personalidad: redactarCredenciales(ajustes.personalidad), promptPersonalizado: redactarCredenciales(ajustes.promptPersonalizado),
       datosRealesDisponibles: this.permitirDatosReales,
@@ -77,13 +78,32 @@ export class IaPorBarberia implements InterpretadorConversacion {
     const previa = await this.repo.leer(id, proveedor) ?? inicial;
     if (previa.version !== version) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
     if (proveedor === "reglas" && (clave || ajustes.activa)) throw new ErrorReglaNegocio("Selecciona un proveedor para activar IA o guardar una clave.");
-    if ([ajustes.nombre, ajustes.saludo, ajustes.personalidad, ajustes.promptPersonalizado ?? ""]
-      .some((texto) => redactarCredenciales(texto) !== texto)) {
-      throw new ErrorReglaNegocio("El estilo y el prompt no deben contener credenciales.");
-    }
+    this.validarEstilo(ajustes);
     const cambios = this.cambiosCredencial(id, proveedor, previa, modelo, clave, cuentaId);
     Object.assign(cambios, ajustes);
     await this.repo.actualizar(id, version, cambios, admin.actor, clave ? "ia.guardar-clave" : "ia.configurar");
+  }
+
+  async guardarAjustes(admin: ContextoAdmin, id: string, version: number, ajustes: AjustesSinProveedorIa) {
+    this.autorizar(admin);
+    this.validarEstilo(ajustes);
+    await this.repo.actualizar(id, version, ajustes, admin.actor, "ia.configurar");
+  }
+
+  async seleccionarWhatsapp(admin: ContextoAdmin, id: string, version: number, proveedor: ProveedorIa, modelo: string | null) {
+    this.autorizar(admin);
+    const cfg = await this.repo.leer(id, proveedor);
+    if (!cfg || cfg.version !== version) throw new ErrorConflicto("La configuración cambió. Recarga antes de seleccionar.");
+    if (proveedor !== "reglas" && (!cfg.verificada || cfg.modelo !== modelo || !modeloPermitido(proveedor, modelo) || !this.descifrar(id, cfg))) {
+      throw new ErrorReglaNegocio("Guarda y verifica el modelo de esta conexión antes de seleccionarlo para WhatsApp.");
+    }
+    await this.repo.seleccionar(id, version, proveedor, modelo, admin.actor);
+  }
+
+  private validarEstilo({ nombre, saludo, personalidad, promptPersonalizado }: AjustesSinProveedorIa) {
+    if ([nombre, saludo, personalidad, promptPersonalizado].some((texto) => texto && redactarCredenciales(texto) !== texto)) {
+      throw new ErrorReglaNegocio("El estilo y el prompt no deben contener credenciales.");
+    }
   }
 
   async guardarCredencial(admin: ContextoAdmin, id: string, version: number, proveedor: ProveedorConversacion,
@@ -123,11 +143,12 @@ export class IaPorBarberia implements InterpretadorConversacion {
 
   async probar(admin: ContextoAdmin, id: string, version: number, proveedor?: ProveedorConversacion) {
     this.autorizar(admin);
-    const cfg = await this.repo.leer(id, proveedor);
+    const seleccionado = proveedor ?? (await this.repo.leer(id))?.proveedor;
+    const cfg = seleccionado ? await this.repo.leer(id, seleccionado) : null;
     if (!cfg || cfg.version !== version) throw new ErrorConflicto("Guarda o recarga la configuración antes de probar.");
     if (!cfg.claveCifrada || !this.cifrado || cfg.proveedor === "reglas") throw new ErrorReglaNegocio("Primero guarda una clave de proveedor.");
     await this.repo.reservarPrueba(id, version, this.reloj.ahora(), admin.actor, cfg.proveedor);
-    const resultado = await this.ejecutar(id, cfg, FICTICIA);
+    const resultado = await this.ejecutar(id, cfg, FICTICIA, "verificacion");
     await this.repo.resultadoPrueba(id, version, cfg.proveedor, { error: resultado.error,
       verificada: resultado.lectura ? true : ["credencial", "descifrado"].includes(resultado.error ?? "") ? false : undefined });
     return { ok: !!resultado.lectura, error: resultado.error };
@@ -160,9 +181,9 @@ export class IaPorBarberia implements InterpretadorConversacion {
     }
     const { nombre, tono, personalidad, longitud, emojis } = cfg;
     const r = await this.ejecutar(barberiaId, cfg, { ...entrada, estilo: {
-      nombre: minimizarTexto(nombre), tono, personalidad: minimizarTexto(personalidad), longitud, emojis,
-      ...(cfg.promptPersonalizado && { guiaDeCortesia: minimizarTexto(cfg.promptPersonalizado) }),
-    } }, cliente && { ...cliente, limite: cfg.consultasClienteDia }, true);
+      nombre: minimizarTexto(nombre), tono, personalidad: minimizarTexto(personalidad, LIMITES_ESTILO_IA.personalidad), longitud, emojis,
+      ...(cfg.promptPersonalizado && { guiaDeCortesia: minimizarTexto(cfg.promptPersonalizado, LIMITES_ESTILO_IA.promptPersonalizado) }),
+    } }, "whatsapp", cliente && { ...cliente, limite: cfg.consultasClienteDia });
     if (r.error) await this.registrarReglas(barberiaId, r.error);
     if (r.lectura?.intencion === "desconocida") await this.registrarReglas(barberiaId, "sin-interpretacion");
     return {
@@ -226,7 +247,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
       prioritario: true,
       // Solo recibe la entrada elaborada con el catálogo y guion ficticios. No adjunta el estilo de la barbería.
       interpretar: async (entrada) => {
-        const r = await this.ejecutar(id, cfg, entrada);
+        const r = await this.ejecutar(id, cfg, entrada, "simulacion");
         observar?.(r);
         return {
           lectura: r.lectura, motor: r.lectura ? cfg.proveedor : "reglas",
@@ -236,7 +257,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     };
   }
 
-  private async ejecutar(id: string, cfg: ConfiguracionIa, entrada: EntradaInterpretacion, cliente?: TurnoIa["cliente"], enWhatsapp = false):
+  private async ejecutar(id: string, cfg: ConfiguracionIa, entrada: EntradaInterpretacion, origen: Exclude<OrigenConsumoIa, "historico">, cliente?: TurnoIa["cliente"]):
     Promise<{ lectura: ResultadoInterpretacion["lectura"]; error?: MotivoReglasIa; tokens?: TokensInterpretacion | null; proveedorMs?: number }> {
     const ahora = this.reloj.ahora();
     if (!this.cifrado || !cfg.claveCifrada || cfg.proveedor === "reglas") return { lectura: null, error: "credencial" };
@@ -250,7 +271,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
       this.medicion?.consultaIa?.(cfg.proveedor, cfg.modelo, undefined, "contexto");
       return { lectura: null, error: "contexto" };
     }
-    const turno = { barberiaId: id, proveedor: cfg.proveedor, modelo: cfg.modelo, dia: diaConsumoIa(ahora), reservaTokens: preparada.tokensEstimados, cliente };
+    const turno = { barberiaId: id, proveedor: cfg.proveedor, modelo: cfg.modelo, origen, dia: diaConsumoIa(ahora), reservaTokens: preparada.tokensEstimados, cliente };
     const rechazo = await this.consumo.reservarConMotivo(turno, {
       solicitudes: cfg.solicitudesDia, tokens: cfg.tokensDia, mes: { solicitudes: cfg.solicitudesMes, tokens: cfg.tokensMes },
     });
@@ -260,8 +281,8 @@ export class IaPorBarberia implements InterpretadorConversacion {
     let duracionProveedor: number | undefined;
     let pruebaModeloDistinto = false;
     try {
-      const actual = await this.repo.leer(id, enWhatsapp ? undefined : cfg.proveedor);
-      const impedimento = enWhatsapp && actual ? this.impedimento(actual) : null;
+      const actual = await this.repo.leer(id, origen === "whatsapp" ? undefined : cfg.proveedor);
+      const impedimento = origen === "whatsapp" && actual ? this.impedimento(actual) : null;
       if (actual?.version !== cfg.version || impedimento) {
         tokens = { entrada: 0, salida: 0 };
         error = impedimento ?? "configuracion-cambio";

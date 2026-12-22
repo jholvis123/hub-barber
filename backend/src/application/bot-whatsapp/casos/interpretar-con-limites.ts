@@ -25,7 +25,7 @@ export class InterpretarConLimites implements InterpretadorConversacion {
     try {
       const llamada = proveedor.adaptador.preparar(entrada);
       if (!llamada) return { ...reglas, fallback: "limite" };
-      const turno: TurnoIa = { barberiaId, dia: diaConsumoIa(this.reloj.ahora()), proveedor: motor, reservaTokens: llamada.tokensEstimados };
+      const turno: TurnoIa = { barberiaId, dia: diaConsumoIa(this.reloj.ahora()), proveedor: motor, origen: "simulacion", reservaTokens: llamada.tokensEstimados };
       if (!await this.consumo.reservar(turno, this.limites)) return { ...reglas, fallback: "limite" };
       const resultado = await llamada.ejecutar().catch(() => ({ lectura: null, tokens: null }));
       const { tokens, lectura } = resultado;

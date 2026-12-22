@@ -237,7 +237,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
   const db = crearBaseDatos(url.href);
   const logger = pino({ level: "silent" });
   const origen = "https://panel.example.invalid";
-  const app = await crearServidor({ logger, origenesPermitidos: [origen], verificarBaseDatos: async () => true });
+  const crearApp = () => crearServidor({ logger, origenesPermitidos: [origen], verificarBaseDatos: async () => true });
+  let app = await crearApp();
   const barberias: string[] = [];
   const cuentas: string[] = [];
   const secretos = ["credencial-ficticia-barberia-a", "credencial-ficticia-barberia-b"];
@@ -246,12 +247,22 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
   const salidas: string[] = [];
   const appSecret = "firma-ficticia-de-integracion";
   let respuestaProveedor = 200;
+  let fallaGroq = false;
+  const llamadasCambio: { host: string; modelo: string; clave: string | null }[] = [];
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (entrada, init) => {
     const url = new URL(String(entrada));
     if (url.hostname === "graph.facebook.com") {
       const cuerpo = JSON.parse(String(init?.body));
       salidas.push(cuerpo.text?.body ?? cuerpo.interactive?.body?.text);
       return Response.json({ messages: [{ id: `wamid.saliente.${randomUUID()}` }] });
+    }
+    if (url.hostname === "api.groq.com" || url.hostname === "api.deepseek.com") {
+      llamadasCambio.push({ host: url.hostname, modelo: JSON.parse(String(init?.body)).model, clave: new Headers(init?.headers).get("authorization") });
+      if (fallaGroq && url.hostname === "api.groq.com") return Response.json({}, { status: 503 });
+      return Response.json({
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ intencion: "servicios", servicio: null, barbero: null, fecha: null, hora: null }) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 30 },
+      });
     }
     if (url.hostname !== "generativelanguage.googleapis.com") throw new Error("Destino ajeno al proveedor BYOK");
     credencialesVistas.push(new Headers(init?.headers).get("x-goog-api-key")!);
@@ -285,7 +296,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       expect(r.statusCode, r.body).toBe(200);
       return { "x-panel": "1", origin: origen, cookie: String(r.headers["set-cookie"]).split(";")[0]! };
     };
-    await registrarModulos(app, {
+    const dependencias = {
       db, logger, cola: { encolar: async () => {}, procesar: async () => {} },
       entorno: cargarEntorno({
         DATABASE_URL: url.href, URL_PANEL_ADMIN: origen, URL_FRONTEND: "https://web.example.invalid",
@@ -294,7 +305,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
         WHATSAPP_APP_SECRET: appSecret, WHATSAPP_TOKEN_VERIFICACION: "verificacion-ficticia",
         SECRETO_ENLACES: "secreto-ficticio-only-para-pruebas-locales",
       }),
-    });
+    };
+    await registrarModulos(app, dependencias);
     for (const i of [0, 1]) {
       const b = await db.barberia.create({ data: { nombre: `Salón ficticio ${i}`, slug: `ia-${randomUUID()}` } });
       barberias.push(b.id);
@@ -403,7 +415,10 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       configuracion: { pausada: true, impedimento: "pausa-proveedor" },
       consumo: {
         mes: { solicitudes: 3, exitos: 2, fallos: 1, ultimoError: "429", reservados: 0 },
-        modelos: expect.arrayContaining([expect.objectContaining({ proveedor: "gemini", modelo: MODELOS_IA.gemini, exitos: 2, fallos: 1 })]),
+        modelos: expect.arrayContaining([
+          expect.objectContaining({ proveedor: "gemini", modelo: MODELOS_IA.gemini, origen: "verificacion", exitos: 1, fallos: 0 }),
+          expect.objectContaining({ proveedor: "gemini", modelo: MODELOS_IA.gemini, origen: "whatsapp", exitos: 1, fallos: 1 }),
+        ]),
       },
     });
     expect(vista.json().consumo.motivosReglas).toEqual(expect.arrayContaining([
@@ -499,6 +514,67 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(await db.reserva.count({ where: { barberiaId: paridad.id } })).toBe(0);
     const resumenAgenda = await app.inject({ url: base(paridad.id), headers: superadmin });
     expect(resumenAgenda.json().consumo.rendimiento.latencia).toContainEqual(expect.objectContaining({ etapa: "agenda", muestras: 1 }));
+
+    const id = paridad.id;
+    const qwen = "qwen/qwen3.8-27b";
+    const credencialGroq = "credencial-groq-ficticia-paridad";
+    const credencialDeepSeek = "credencial-deepseek-ficticia-paridad";
+    expect((await post(id, "", superadmin, { ...conf, version: 2, proveedor: "deepseek", modelo: MODELOS_IA.deepseek, clave: credencialDeepSeek })).statusCode).toBe(204);
+    expect((await post(id, "/credencial", superadmin, { version: 3, proveedor: "groq", modelo: qwen, clave: credencialGroq })).statusCode).toBe(204);
+    const seleccion = { version: 4, proveedor: "groq", modelo: qwen };
+    expect((await post(id, "/seleccion", superadmin, seleccion)).statusCode).toBe(422);
+    expect((await post(id, "/probar", superadmin, { version: 4, proveedor: "groq" })).json()).toMatchObject({ ok: true });
+    expect((await app.inject({ url: base(id), headers: superadmin })).json()).toMatchObject({
+      configuracion: { proveedor: "deepseek", modelo: MODELOS_IA.deepseek },
+      consumo: { modelos: expect.arrayContaining([{ proveedor: "groq", modelo: qwen, origen: "verificacion", solicitudes: 1,
+        exitos: 1, fallos: 0, entrada: 100, salida: 30, reservados: 0, costoEstimadoUsd: 0 }]) },
+    });
+    expect((await post(id, "/seleccion", superadmin, { ...seleccion, modelo: MODELOS_IA.groq })).statusCode).toBe(422);
+    expect((await post(id, "/seleccion", superadmin, seleccion)).json()).toMatchObject({
+      configuracion: { proveedor: "groq", modelo: qwen, version: 5, impedimento: "sin-aprobacion" },
+    });
+    expect((await post(id, "/ajustes", superadmin, { version: 5, proveedor: "deepseek" })).statusCode).toBe(400);
+    expect((await post(id, "/ajustes", superadmin, { version: 5, personalidad: "a".repeat(1001) })).statusCode).toBe(400);
+    expect((await post(id, "/ajustes", superadmin, { version: 5, promptPersonalizado: "á".repeat(2001) })).statusCode).toBe(400);
+    const estilo = { personalidad: "á".repeat(1000), promptPersonalizado: "ñ".repeat(2000) };
+    expect((await post(id, "/ajustes", superadmin, { version: 5, ...estilo })).json()).toMatchObject({
+      configuracion: { proveedor: "groq", modelo: qwen, version: 6, ...estilo },
+    });
+    expect((await post(id, "/ajustes", superadmin, { version: 6, memoriaHoras: 12, solicitudesDia: 20 })).statusCode).toBe(200);
+    expect((await post(id, "/aprobar", superadmin, { version: 7, proveedor: "groq", aprobar: true })).statusCode).toBe(204);
+    expect(await db.configuracionIaWhatsapp.findUnique({ where: { barberiaId: id } })).toMatchObject({
+      proveedor: "groq", modeloActivo: qwen, ...estilo, memoriaHoras: 12, solicitudesDia: 20,
+    });
+
+    await app.close();
+    app = await crearApp();
+    await registrarModulos(app, dependencias);
+    const nuevaSesion = await cuenta("SUPERADMIN");
+    expect((await app.inject({ url: base(id), headers: nuevaSesion })).json()).toMatchObject({
+      configuracion: { proveedor: "groq", modelo: qwen, version: 8, impedimento: null, ...estilo },
+    });
+    const mensajeGroq = "¿Me puedes contar bien qué cortes ofrecen?";
+    await hola(2, "15915550149", mensajeGroq);
+    expect(llamadasCambio.at(-1)).toEqual({ host: "api.groq.com", modelo: qwen, clave: `Bearer ${credencialGroq}` });
+    expect((await app.inject({ url: base(id), headers: nuevaSesion })).json()).toMatchObject({
+      consumo: { rendimiento: { ultimaRespuesta: { motor: "groq", modelo: qwen } },
+        modelos: expect.arrayContaining([expect.objectContaining({ proveedor: "groq", modelo: qwen, origen: "whatsapp", exitos: 1 })]) },
+    });
+    fallaGroq = true;
+    await hola(2, "15915550150", mensajeGroq);
+    expect(llamadasCambio.map((r) => r.host)).toEqual(["api.groq.com", "api.groq.com", "api.groq.com"]);
+    expect((await app.inject({ url: base(id), headers: nuevaSesion })).json()).toMatchObject({
+      configuracion: { proveedor: "groq", modelo: qwen },
+      consumo: { rendimiento: { ultimaRespuesta: { motor: "reglas", modelo: null } },
+        modelos: expect.arrayContaining([expect.objectContaining({ proveedor: "groq", modelo: qwen, origen: "whatsapp", exitos: 1, fallos: 1 })]) },
+    });
+    expect((await post(id, "/credencial", nuevaSesion, { version: 8, proveedor: "groq", modelo: MODELOS_IA.groq })).statusCode).toBe(204);
+    expect((await app.inject({ url: base(id), headers: nuevaSesion })).json()).toMatchObject({
+      configuracion: { proveedor: "groq", modelo: qwen, impedimento: "sin-verificar",
+        proveedores: expect.arrayContaining([expect.objectContaining({ proveedor: "groq", modelo: MODELOS_IA.groq })]) },
+    });
+    expect(await db.credencialIaWhatsapp.findUnique({ where: { barberiaId_proveedor: { barberiaId: id, proveedor: "deepseek" } } }))
+      .toMatchObject({ modelo: MODELOS_IA.deepseek, claveCifrada: expect.any(String) });
   } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

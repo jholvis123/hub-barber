@@ -22,7 +22,6 @@ import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import type { ResultadoInterpretacion } from "../puertos/interpretador-conversacion.js";
-import { MODELOS_IA } from "../puertos/configuracion-ia.js";
 
 type ResponderChat = (mensaje: MensajeSaliente) => Promise<boolean>;
 
@@ -116,7 +115,7 @@ export class AtenderMensajeEntrante {
       };
       const enviada = await (this.d.atencion && revision !== undefined
         ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar());
-      if (enviada) this.d.medicion?.respuesta(motor, modelo ?? MODELOS_IA[motor]);
+      if (enviada) this.d.medicion?.respuesta(motor, motor === "reglas" ? null : modelo);
       return enviada;
     };
     if (!mensaje.telefono.startsWith("+")) {

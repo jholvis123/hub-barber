@@ -1,8 +1,8 @@
 import type { IaWhatsappAdmin, ProveedorCatalogoIa, ProveedorIaWhatsapp, ResultadoComparacionIa, SimulacionIaWhatsapp } from "@bar/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
-import { pedirAdmin } from "../../core/api/cliente";
-import { avisar, avisarError } from "../../ui/avisos/avisos";
+import { ErrorApiPanel, pedirAdmin } from "../../core/api/cliente";
+import { avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto, Campo } from "../../ui/componentes/Campo";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
@@ -84,9 +84,12 @@ const etapas: Record<string, string> = {
   proveedor: "Proveedor de IA", envio: "Envío a WhatsApp", total: "Turno completo",
 };
 const milisegundos = (ms: number) => ms < 0 ? "> 60.000" : Math.round(ms).toLocaleString("es-BO");
+const origenes = { whatsapp: "WhatsApp real", verificacion: "Prueba de conexión", simulacion: "Simulación", historico: "Histórico sin origen" };
 
 export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
   const [seccion, setSeccion] = useState<Seccion>("proveedores");
+  const [administrado, setAdministrado] = useState<ProveedorIaWhatsapp>();
+  const [mensaje, setMensaje] = useState("");
   const ruta = `/barberias/${barberiaId}/whatsapp/ia`;
   const cache = useQueryClient();
   const clave = ["ia-whatsapp", barberiaId];
@@ -94,21 +97,30 @@ export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
 
   return <Tarjeta titulo="Inteligencia artificial" descripcion="Usa una API Key de esta barbería y controla cuándo el asistente puede usarla.">
     {consulta.isPending ? <Cargando texto="Cargando inteligencia artificial…" /> :
-      consulta.isError ? <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} /> :
+      !consulta.data ? <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} /> :
         <FormularioIa key={`${barberiaId}:${consulta.data.configuracion.version}`} datos={consulta.data} seccion={seccion} seleccionarSeccion={setSeccion}
-          ruta={ruta} actualizar={() => cache.invalidateQueries({ queryKey: clave })} />}
+          proveedor={administrado ?? consulta.data.configuracion.proveedor} setProveedor={setAdministrado} setMensaje={setMensaje}
+          ruta={ruta} actualizar={async (nueva) => {
+            if (nueva) {
+              await cache.cancelQueries({ queryKey: clave });
+              cache.setQueryData<IaWhatsappAdmin>(clave, (anterior) =>
+                anterior && nueva.version >= anterior.configuracion.version ? { ...anterior, configuracion: nueva } : anterior);
+            }
+            await cache.invalidateQueries({ queryKey: clave });
+          }} />}
+    {consulta.isRefetchError && <p className="text-sm">No se pudo actualizar la vista. Se muestra la última configuración confirmada.</p>}
+    <p role="status" className="text-sm">{mensaje}</p>
   </Tarjeta>;
 }
 
-function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: {
-  datos: IaWhatsappAdmin; ruta: string; actualizar: () => Promise<void>;
+function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, proveedor, setProveedor, setMensaje }: {
+  datos: IaWhatsappAdmin; ruta: string; actualizar: (nueva?: IaWhatsappAdmin["configuracion"]) => Promise<void>;
   seccion: Seccion; seleccionarSeccion: (seccion: Seccion) => void;
+  proveedor: ProveedorIaWhatsapp; setProveedor: (proveedor: ProveedorIaWhatsapp) => void; setMensaje: (mensaje: string) => void;
 }) {
   const { configuracion: cfg, consumo } = datos;
   const titulo = useId();
-  const [proveedor, setProveedor] = useState(cfg.proveedor);
   const [ocupado, setOcupado] = useState(false);
-  const [mensaje, setMensaje] = useState("");
   const [simulacion, setSimulacion] = useState<SimulacionIaWhatsapp | null>(null);
   const [eliminar, setEliminar] = useState(false);
   const [revision, setRevision] = useState(false);
@@ -119,47 +131,42 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
   const catalogo = cfg.proveedores ?? [];
   const seleccionado = catalogo.find((p) => p.proveedor === proveedor);
   const modelo = seleccionado?.modelo ?? null;
-  const [resultadoConexion, setResultadoConexion] = useState("");
+  const ultima = consumo.rendimiento?.ultimaRespuesta;
   const [ollamaInstalados, setOllamaInstalados] = useState<string[] | null>(null);
 
   async function enviar(sufijo: string, cuerpo: Record<string, unknown>, exito: string) {
     setOcupado(true);
     setMensaje("");
     try {
-      const r = await pedirAdmin<{ ok: boolean; error?: string } | undefined>(`${ruta}${sufijo}`, {
+      const r = await pedirAdmin<{ ok: boolean; error?: string } | { configuracion: IaWhatsappAdmin["configuracion"] } | undefined>(`${ruta}${sufijo}`, {
         metodo: "POST", cuerpo: { ...cuerpo, version: cfg.version },
       });
-      const detalle = r && !r.ok ? errores[r.error ?? ""] ?? "No se pudo verificar la conexión." : exito;
+      const nueva = r && "configuracion" in r ? r.configuracion : undefined;
+      const detalle = r && "ok" in r && !r.ok ? errores[r.error ?? ""] ?? "No se pudo verificar la conexión."
+        : sufijo === "/seleccion" && nueva?.proveedor !== "reglas" && nueva?.impedimento
+          ? `${exito} ${errores[nueva.impedimento] ?? "Queda un requisito pendiente para usar IA con clientes."}` : exito;
       setMensaje(detalle);
-      if (sufijo === "/probar") setResultadoConexion(detalle);
-      else avisar(exito);
-      await actualizar();
+      await actualizar(nueva);
     } catch (error) {
       avisarError(error);
-      setMensaje("No se pudo completar la operación.");
+      setMensaje(error instanceof Error ? error.message : "No se pudo completar la operación.");
+      if (error instanceof ErrorApiPanel && error.estado === 409) await actualizar();
     } finally { setOcupado(false); }
   }
 
   function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    const texto = (nombre: string) => String(form.get(nombre) ?? "");
-    void enviar("", {
-      proveedor: cfg.proveedor, modelo: cfg.modelo, activa: cfg.activa, nombre: texto("nombre"),
-      tono: texto("tono"), saludo: texto("saludo"), personalidad: texto("personalidad"),
-      promptPersonalizado: texto("promptPersonalizado"),
-      longitud: texto("longitud"), emojis: form.has("emojis"),
-      solicitudesDia: Number(form.get("solicitudesDia")), solicitudesMes: Number(form.get("solicitudesMes")),
-      tokensDia: Number(form.get("tokensDia")), tokensMes: Number(form.get("tokensMes")),
-      ...Object.fromEntries(limitesChat.map(([campo]) => [campo, Number(form.get(campo))])),
-    }, "Configuración guardada.");
+    if (seccion === "personalidad") {
+      void enviar("/ajustes", { ...Object.fromEntries(form), emojis: form.has("emojis") }, "Personalidad guardada.");
+    } else {
+      void enviar("/ajustes", Object.fromEntries([...form].map(([campo, valor]) => [campo, Number(valor)])),
+        seccion === "memoria" ? "Memoria guardada." : "Límites guardados.");
+    }
   }
 
   function seleccionarActivo() {
-    const { version: _version, proveedores: _catalogo, credencial: _credencial, datosReales: _aprobacion,
-      datosRealesDisponibles: _permitido, disponible: _disponible, impedimento: _impedimento, pausada: _pausada,
-      pausaHasta: _pausaHasta, ultimoError: _error, ...ajustes } = cfg;
-    void enviar("", { ...ajustes, proveedor, modelo, activa: proveedor !== "reglas" }, "Proveedor activo actualizado.");
+    void enviar("/seleccion", { proveedor, modelo }, `${proveedores[proveedor].nombre} quedó seleccionado para WhatsApp.`);
   }
 
   function guardarCredencial(e: FormEvent<HTMLFormElement>) {
@@ -168,7 +175,8 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
     const form = new FormData(e.currentTarget);
     const clave = String(form.get("clave") ?? "").trim();
     const cuentaId = String(form.get("cuentaId") ?? "").trim();
-    e.currentTarget.reset();
+    const campoClave = e.currentTarget.elements.namedItem("clave");
+    if (campoClave instanceof HTMLInputElement) campoClave.value = "";
     void enviar("/credencial", { proveedor, modelo: form.get("modelo"), ...(clave && { clave }), ...(cuentaId && { cuentaId }) },
       "Credencial y modelo guardados.");
   }
@@ -235,6 +243,11 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
     </nav>
     <div className="grid gap-1 rounded-lg border border-linea p-3 text-sm">
       <p><strong>Proveedor seleccionado para WhatsApp:</strong> {proveedores[cfg.proveedor].nombre}{cfg.modelo && ` · ${cfg.modelo}`}</p>
+      <p><strong>Administrando:</strong> {proveedores[proveedor].nombre}{modelo && ` · ${modelo}`}</p>
+      <p><strong>Última respuesta por WhatsApp:</strong> {ultima ? <>
+        {proveedores[ultima.motor as ProveedorIaWhatsapp]?.nombre ?? ultima.motor}{ultima.modelo && ` · ${ultima.modelo}`} ·{" "}
+        <time dateTime={ultima.en}>{new Date(ultima.en).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}</time>
+      </> : "Sin respuesta registrada todavía."}</p>
       <p><strong>Credencial:</strong> {estados[cfg.credencial]}. <strong>Uso con clientes:</strong> {cfg.datosReales ? "aprobado" : "pendiente de aprobación"}.</p>
       <p><strong>Estado en WhatsApp:</strong> {datos.impedimentoWhatsapp || cfg.impedimento
         ? "La IA no está disponible para este flujo."
@@ -247,6 +260,7 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
     {seccion === "proveedores" && <section className="grid gap-4" aria-label="Proveedores y credenciales">
       <fieldset disabled={ocupado}>
         <legend className="mb-3 font-semibold">Selecciona una conexión para administrarla</legend>
+        <p className="mb-3 text-sm text-tinta-suave">Elegir una tarjeta, verificar la conexión o simular no cambia WhatsApp. Usa «Seleccionar para WhatsApp» para guardar ese cambio.</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {(["reglas", ...catalogo.map((p) => p.proveedor)] as ProveedorIaWhatsapp[]).map((id) => {
             const ficha = catalogo.find((p) => p.proveedor === id);
@@ -259,18 +273,21 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
                   {marca.nombre}
                 </span>
                 <input type="radio" name="proveedor" value={id} checked={proveedor === id} onChange={() => {
-                  setProveedor(id); setEliminar(false); setRevision(false); setResultadoConexion("");
+                  setProveedor(id); setEliminar(false); setRevision(false); setMensaje("");
                 }} />
               </span>
               <span className="text-tinta-suave">{marca.descripcion}</span>
               <span className="break-words text-xs">{ficha ? `${ficha.modelos[0]?.plan} · ${ficha.modelos[0]?.id}` : "Incluido · disponible"}</span>
-              <span className="font-medium">{id === cfg.proveedor && (cfg.activa || id === "reglas") ? "En uso · " : ""}
+              <span className="font-medium">{id === cfg.proveedor ? "Seleccionado para WhatsApp · " : ""}
                 {ficha ? !ficha.disponible ? "No disponible en el servidor" : ficha.ultimoError ? errores[ficha.ultimoError] ?? estados[ficha.credencial] :
                   estados[ficha.credencial] : "Sin credenciales"}</span>
             </label>;
           })}
         </div>
       </fieldset>
+      {proveedor === cfg.proveedor && seleccionado && cfg.modelo !== modelo && <p className="text-sm">
+        El modelo de esta conexión cambió. Verifícalo y selecciónalo para WhatsApp. Mientras no coincidan, el asistente usa reglas.
+      </p>}
       {seleccionado && <form key={proveedor} method="post" action={`/api/admin${ruta}/credencial`} onSubmit={guardarCredencial} className="grid gap-3 rounded-lg border border-linea p-4">
         <h3 className="font-semibold">Conexión · {proveedores[proveedor].nombre}</h3>
         <fieldset className="grid gap-3 sm:grid-cols-2" disabled={ocupado || !seleccionado.disponible}>
@@ -308,7 +325,7 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
         </details>
       </form>}
       <div className="flex flex-wrap gap-2">
-        <Boton type="button" disabled={ocupado || (proveedor === "reglas" ? cfg.proveedor === "reglas" : !seleccionado?.disponible || seleccionado.credencial !== "verificada" || cfg.proveedor === proveedor && cfg.activa)}
+        <Boton type="button" disabled={ocupado || (proveedor === "reglas" ? cfg.proveedor === "reglas" : !seleccionado?.disponible || seleccionado.credencial !== "verificada" || cfg.proveedor === proveedor && cfg.modelo === modelo && cfg.activa)}
           onClick={seleccionarActivo}>{proveedor === "reglas" ? "Usar atención por reglas" : "Seleccionar para WhatsApp"}</Boton>
         {seleccionado && seleccionado.credencial !== "sin-clave" && <>
           {proveedor === "ollama" && <Boton type="button" variante="secundario" disabled={ocupado || !seleccionado.disponible}
@@ -321,7 +338,6 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
           {eliminar && <Boton type="button" disabled={ocupado} onClick={() => void enviar("/eliminar", { proveedor }, "Credencial eliminada.")}>Confirmar eliminación</Boton>}
         </>}
       </div>
-      {resultadoConexion && <p className="text-sm">{resultadoConexion}</p>}
       {seleccionado && (seleccionado.datosReales || cfg.datosRealesDisponibles && seleccionado.credencial === "verificada") && <div className="grid gap-2">
         {proveedor === "openrouter" && <p className="text-sm">Antes de aprobar, configura la cuenta o su guardrail en modo ZDR only, sin Safety Retention.</p>}
         {!seleccionado.datosReales && <label className="text-sm"><input type="checkbox" checked={revision} onChange={(e) => setRevision(e.currentTarget.checked)} /> Revisé la privacidad, retención, región y facturación de este proveedor, cuenta y modelo para tratar datos de clientes.</label>}
@@ -331,10 +347,10 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
         </Boton>
       </div>}
     </section>}
-    <form method="post" action={`/api/admin${ruta}`} aria-labelledby={titulo} onSubmit={guardar}
+    <form method="post" action={`/api/admin${ruta}/ajustes`} aria-labelledby={titulo} onSubmit={guardar}
       className={["personalidad", "memoria", "consumo"].includes(seccion) ? "grid gap-4" : "hidden"}>
       <h3 id={titulo} className="text-sm font-semibold">Configuración del asistente</h3>
-      <fieldset className={seccion === "personalidad" ? "grid gap-2" : "hidden"} disabled={ocupado}>
+      <fieldset className={seccion === "personalidad" ? "grid gap-2" : "hidden"} disabled={ocupado || seccion !== "personalidad"}>
         <legend className="text-sm font-semibold">Estilo de conversación</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo etiqueta="Nombre del asistente" name="nombre" maxLength={40} defaultValue={cfg.nombre} />
@@ -350,26 +366,27 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
             </select>
           </label>
         </div>
-        <AreaTexto etiqueta="Personalidad (sin datos de clientes ni credenciales)" name="personalidad" maxLength={400} defaultValue={cfg.personalidad} />
-        <AreaTexto etiqueta="Prompt personalizado" name="promptPersonalizado" maxLength={500} defaultValue={cfg.promptPersonalizado}
+        <AreaTextoContada etiqueta="Personalidad (sin datos de clientes ni credenciales)" name="personalidad" inicial={cfg.personalidad}
+          limite={cfg.limitesEstilo?.personalidad ?? 400} />
+        <AreaTextoContada etiqueta="Prompt personalizado" name="promptPersonalizado" inicial={cfg.promptPersonalizado}
+          limite={cfg.limitesEstilo?.promptPersonalizado ?? 500}
           ayuda="Orienta la cortesía del asistente. Las reglas, acciones permitidas y confirmaciones de reservas las aplica el servidor." />
         <label className="text-sm"><input type="checkbox" name="emojis" defaultChecked={cfg.emojis} /> Permitir emojis</label>
       </fieldset>
-      <fieldset className={seccion === "consumo" ? "grid gap-3 sm:grid-cols-2" : "hidden"} disabled={ocupado}>
+      <fieldset className={seccion === "consumo" ? "grid gap-3 sm:grid-cols-2" : "hidden"} disabled={ocupado || seccion !== "consumo"}>
         <legend className="text-sm font-semibold">Límites de consumo (UTC; 0 bloquea el consumo)</legend>
         <Campo etiqueta="Solicitudes por día" name="solicitudesDia" type="number" min={0} max={1000} defaultValue={cfg.solicitudesDia} required />
         <Campo etiqueta="Solicitudes por mes" name="solicitudesMes" type="number" min={0} max={20000} defaultValue={cfg.solicitudesMes} required />
         <Campo etiqueta="Tokens por día" name="tokensDia" type="number" min={0} max={2000000} defaultValue={cfg.tokensDia} required />
         <Campo etiqueta="Tokens por mes" name="tokensMes" type="number" min={0} max={30000000} defaultValue={cfg.tokensMes} required />
       </fieldset>
-      {(["memoria", "consumo"] as const).map((grupo) => <fieldset key={grupo} className={seccion === grupo ? "grid gap-3 sm:grid-cols-2" : "hidden"} disabled={ocupado}>
+      {(["memoria", "consumo"] as const).map((grupo) => <fieldset key={grupo} className={seccion === grupo ? "grid gap-3 sm:grid-cols-2" : "hidden"} disabled={ocupado || seccion !== grupo}>
         <legend className="text-sm font-semibold">{grupo === "memoria" ? "Retención de la conversación" : "Protección por cliente"}</legend>
         {limitesChat.filter(([campo]) => campo.startsWith("memoria") === (grupo === "memoria")).map(([campo, etiqueta, min, max]) =>
           <Campo key={campo} etiqueta={etiqueta} name={campo} type="number" min={min} max={max} step={1} defaultValue={cfg[campo]} required />)}
       </fieldset>)}
       <Boton type="submit" className="justify-self-start" cargando={ocupado}>Guardar ajustes</Boton>
     </form>
-    <p role="status" className="text-sm">{mensaje}</p>
     {seccion === "simulador" && <ComparadorIa catalogo={catalogo} ruta={ruta} version={cfg.version} max={cfg.maxCaracteres} />}
     <section className={seccion === "simulador" ? "grid gap-2" : "hidden"} aria-label="Conversación ficticia BYOK">
       <h3 className="font-semibold">Conversación ficticia BYOK</h3>
@@ -436,15 +453,15 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
         {!!consumo.rendimiento?.erroresIa?.length && <ul>{consumo.rendimiento.erroresIa.map(({ motivo, proveedor, modelo, total }) =>
           <li key={`${proveedor}:${modelo}:${motivo}`}>{proveedor} · {modelo} · {errores[motivo] ?? motivo}: {total}</li>)}</ul>}
       </div>}
-      {consumo.modelos?.map((m) => <div key={`${m.proveedor}:${m.modelo}`} className="rounded-lg border border-linea p-3 text-sm">
-        <h4 className="break-words font-semibold">{m.proveedor} · {m.modelo ?? "Histórico sin modelo"}</h4>
+      {consumo.modelos?.map((m) => <div key={`${m.origen}:${m.proveedor}:${m.modelo}`} className="rounded-lg border border-linea p-3 text-sm">
+        <h4 className="break-words font-semibold">{origenes[m.origen] ?? origenes.historico} · {m.proveedor} · {m.modelo ?? "Sin modelo registrado"}</h4>
         <p>{m.solicitudes} solicitudes · {m.exitos} exitosas registradas · {m.fallos} fallos · {m.entrada + m.salida} tokens medidos</p>
         {m.costoEstimadoUsd > 0 && <p>Estimación: USD {m.costoEstimadoUsd.toLocaleString("es-BO", { maximumFractionDigits: 6 })}</p>}
       </div>)}
       {(["dia", "mes"] as const).map((periodo) => {
         const c = consumo[periodo];
         return <div key={periodo} className="rounded-lg border border-linea p-3 text-sm">
-          <h3 className="font-semibold">{periodo === "dia" ? "Hoy (UTC)" : "Mes en curso (UTC)"}</h3>
+          <h3 className="font-semibold">{periodo === "dia" ? "Uso total de cupo hoy (UTC)" : "Uso total de cupo del mes (UTC)"}</h3>
           <p>{c.solicitudes} solicitudes · {c.exitos} exitosas registradas · {c.fallos} errores · {c.entrada + c.salida} tokens medidos · {c.reservados} comprometidos o sin medición</p>
           {c.ultimoError && <p>{errores[c.ultimoError] ?? "Error del proveedor"}</p>}
         </div>;
@@ -467,6 +484,16 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion }: 
       </div>
     </section>}
   </div>;
+}
+
+function AreaTextoContada({ etiqueta, name, inicial, limite, ayuda }: {
+  etiqueta: string; name: string; inicial: string; limite: number; ayuda?: string;
+}) {
+  const [valor, setValor] = useState(inicial);
+  const descripcion = useId();
+  return <AreaTexto etiqueta={etiqueta} name={name} value={valor} maxLength={limite}
+    aria-describedby={descripcion} onChange={(e) => setValor(e.currentTarget.value)}
+    ayuda={<span id={descripcion}>{ayuda && `${ayuda} `}{valor.length} / {limite} caracteres</span>} />;
 }
 
 function ComparadorIa({ catalogo, ruta, version, max }: { catalogo: ProveedorCatalogoIa[]; ruta: string; version: number; max: number }) {

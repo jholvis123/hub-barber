@@ -511,6 +511,7 @@ model ConfiguracionIaWhatsapp {
   barberiaId String @id @map("barberia_id") @db.Uuid
   version Int @default(0)
   activa Boolean @default(false)
+  modeloActivo String? @map("modelo_activo")
   proveedor String @default("reglas")
   nombre String @default("")
   tono String @default("cercano")
@@ -558,6 +559,7 @@ model ConsumoIaWhatsapp {
   dia            DateTime @db.Date
   proveedor      String
   modelo         String @default("")
+  origen         String @default("historico")
   solicitudes    Int      @default(0)
   exitos         Int      @default(0)
   fallos         Int      @default(0)
@@ -569,7 +571,7 @@ model ConsumoIaWhatsapp {
   costoMicrousd  BigInt   @default(0) @map("costo_microusd")
   barberia       Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
-  @@id([barberiaId, dia, proveedor, modelo])
+  @@id([barberiaId, dia, proveedor, modelo, origen])
   @@map("consumo_ia_whatsapp")
 }
 
@@ -659,6 +661,7 @@ model LatenciaChatWhatsapp {
   rango Int
   total Int
   sumaMs BigInt @map("suma_ms")
+  ultimaRespuestaEn DateTime? @map("ultima_respuesta_en")
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, dia, etapa, rango])

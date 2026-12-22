@@ -13,6 +13,28 @@ const entrada: EntradaInterpretacion = {
 const lectura = { intencion: "horarios", servicio: null, barbero: null, fecha: "2026-12-20", hora: "09:00" };
 const base = { clave: "clave-ficticia", timeoutMs: 1000, maxEntrada: 6000, maxSalida: 192 };
 
+it("compacta la personalidad y el prompt largos sin modificar las instrucciones protegidas", async () => {
+  const cfg = { ...base, modelo: "qwen/qwen3.8-27b", esquemaEstricto: true };
+  const groq = new InterpretadorGroq(cfg);
+  const mock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ choices: [] }));
+  vi.stubGlobal("fetch", mock);
+  await groq.preparar(entrada)!.ejecutar();
+  const largo = { ...entrada, estilo: {
+    nombre: "Cerca", tono: "cercano", longitud: "breve", emojis: false,
+    personalidad: "á".repeat(1000), guiaDeCortesia: "Privado como estilo. " + "ñ".repeat(1979),
+  } };
+  const preparada = groq.preparar(largo);
+  expect(preparada).not.toBeNull();
+  await preparada!.ejecutar();
+  const [normal, compactada] = mock.mock.calls.map(([, r]) => JSON.parse(String(r?.body)));
+  expect(compactada.messages[0]).toEqual(normal.messages[0]);
+  expect(compactada.response_format).toEqual(normal.response_format);
+  const datos = JSON.parse(compactada.messages[1].content);
+  expect(datos).toMatchObject({ mensaje: entrada.mensaje, contexto: entrada.contexto, estilo: { tono: "cercano" } });
+  expect(datos.estilo.guiaDeCortesia?.length ?? 0).toBeLessThan(largo.estilo.guiaDeCortesia.length);
+  expect(preparada!.tokensEstimados - cfg.maxSalida).toBeLessThanOrEqual(cfg.maxEntrada);
+});
+
 it("recorta recuerdos antiguos antes de exceder la cota, sin cambiar el mensaje actual ni el estado", async () => {
   const reciente = { cliente: "el mismo", asistente: "Quedamos en el corte clásico", intencion: "continuar" };
   const antigua = { cliente: "preferencia antigua ".repeat(32), asistente: "consulta anterior ".repeat(20) };
@@ -78,7 +100,7 @@ it("no llama al proveedor si el cupo del tenant está agotado y contabiliza el u
   expect(await d.interpretar(entrada, { barberiaId: "saturada" })).toMatchObject({ motor: "reglas", fallback: "limite" });
   expect(ejecutar).not.toHaveBeenCalled();
   expect(await d.interpretar(entrada, { barberiaId: "otra" })).toMatchObject({ motor: "deepseek" });
-  expect(cerrar).toHaveBeenCalledWith({ barberiaId: "otra", dia: new Date("2026-12-20T00:00Z"), proveedor: "deepseek", reservaTokens: 1000 },
+  expect(cerrar).toHaveBeenCalledWith({ barberiaId: "otra", dia: new Date("2026-12-20T00:00Z"), proveedor: "deepseek", origen: "simulacion", reservaTokens: 1000 },
     { tokens: { entrada: 100, salida: 30 }, fallo: false, costoMicrousd: 66 });
 });
 

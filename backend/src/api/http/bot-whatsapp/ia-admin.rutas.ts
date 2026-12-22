@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { IaPorBarberia } from "../../../application/bot-whatsapp/casos/ia-por-barberia.js";
-import { LIMITES_SEGURIDAD_CHAT } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { LIMITES_ESTILO_IA, LIMITES_SEGURIDAD_CHAT } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
 import { CATALOGO_IA, modeloPermitido, type ProveedorConversacion } from "../../../application/bot-whatsapp/puertos/catalogo-modelos-ia.js";
 import { ErrorConflicto, ErrorDemasiadosIntentos, ErrorNoAutorizado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
@@ -12,15 +12,14 @@ import type { ConversacionesWhatsapp } from "../../../application/bot-whatsapp/p
 const version = z.number().int().nonnegative().max(2_000_000_000);
 const proveedores = Object.keys(CATALOGO_IA) as ProveedorConversacion[];
 const proveedorIa = z.enum(proveedores);
+const proveedorWhatsapp = z.enum(["reglas", ...proveedores]);
 const modelo = z.string().min(1).max(120);
 const claveIa = z.string().trim().min(16).max(512).regex(/^[A-Za-z0-9._~-]+$/);
 const cuentaId = z.string().regex(/^[a-f0-9]{32}$/i);
-const ajustesIa = z.strictObject({
-  version, activa: z.boolean(), proveedor: z.enum(["reglas", ...proveedores]),
-  modelo: modelo.nullable(), clave: claveIa.optional(), cuentaId: cuentaId.optional(),
+const preferenciasIa = z.strictObject({
   nombre: z.string().trim().max(40), tono: z.enum(["cercano", "formal", "casual"]),
-  saludo: z.string().trim().max(160), personalidad: z.string().trim().max(400),
-  promptPersonalizado: z.string().trim().max(800).optional(),
+  saludo: z.string().trim().max(160), personalidad: z.string().max(LIMITES_ESTILO_IA.personalidad).trim(),
+  promptPersonalizado: z.string().max(LIMITES_ESTILO_IA.promptPersonalizado).trim().optional(),
   longitud: z.enum(["breve", "normal"]), emojis: z.boolean(),
   solicitudesDia: z.number().int().min(0).max(1000), solicitudesMes: z.number().int().min(0).max(20_000),
   tokensDia: z.number().int().min(0).max(2_000_000), tokensMes: z.number().int().min(0).max(30_000_000),
@@ -31,6 +30,10 @@ const ajustesIa = z.strictObject({
   memoriaMensajes: z.number().int().min(0).max(LIMITES_SEGURIDAD_CHAT.memoriaMensajes).optional(),
   memoriaHoras: z.number().int().min(1).max(72).optional(),
   pausaAbusoMinutos: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.pausaAbusoMinutos).optional(),
+});
+const ajustesIa = preferenciasIa.extend({
+  version, activa: z.boolean(), proveedor: proveedorWhatsapp, modelo: modelo.nullable(),
+  clave: claveIa.optional(), cuentaId: cuentaId.optional(),
 }).refine((a) => modeloPermitido(a.proveedor, a.modelo), { message: "El modelo no corresponde al proveedor.", path: ["modelo"] });
 
 export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen: string, resumen: (id: string) => Promise<unknown>,
@@ -54,13 +57,36 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
       : !vinculada.ajustesWhatsapp?.chatbot || vinculada.ajustesWhatsapp.botHabilitado === false ? "chatbot-desactivado" : null;
     return r.header("Cache-Control", "no-store").send({ configuracion, impedimentoWhatsapp, consumo: await resumen(id) });
   });
-  api.post(base, mutacion, async (p, r) => {
+  const mutacionAjustes = { ...mutacion, bodyLimit: 24 * 1024 };
+  api.post(base, mutacionAjustes, async (p, r) => {
     const { admin, id } = ambito(p);
     const valido = ajustesIa.safeParse(p.body);
     if (!valido.success) throw new ErrorValidacion("Revisa el proveedor, el formato de la clave y los límites.");
     const { version, clave, modelo, cuentaId, ...ajustes } = valido.data;
     await ia.guardar(admin, id, version, ajustes, clave, modelo, cuentaId);
     return r.code(204).send();
+  });
+  api.post(`${base}/ajustes`, mutacionAjustes, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const valido = preferenciasIa.partial().extend({ version }).safeParse(p.body);
+    if (!valido.success) {
+      const campo = valido.error.issues[0]?.path[0];
+      if (campo === "personalidad" || campo === "promptPersonalizado") {
+        const etiqueta = campo === "personalidad" ? "La personalidad" : "El prompt personalizado";
+        throw new ErrorValidacion(`${etiqueta} debe ser texto de hasta ${LIMITES_ESTILO_IA[campo]} caracteres.`);
+      }
+      throw new ErrorValidacion("Revisa los valores de configuración antes de guardar.");
+    }
+    const { version: revision, ...ajustes } = valido.data;
+    await ia.guardarAjustes(admin, id, revision, ajustes);
+    return r.header("Cache-Control", "no-store").send({ configuracion: await ia.consultar(admin, id) });
+  });
+  api.post(`${base}/seleccion`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const datos = z.strictObject({ version, proveedor: proveedorWhatsapp, modelo: modelo.nullable() }).parse(p.body);
+    if (!modeloPermitido(datos.proveedor, datos.modelo)) throw new ErrorValidacion("El modelo no corresponde al proveedor.");
+    await ia.seleccionarWhatsapp(admin, id, datos.version, datos.proveedor, datos.modelo);
+    return r.header("Cache-Control", "no-store").send({ configuracion: await ia.consultar(admin, id) });
   });
   api.post(`${base}/credencial`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
