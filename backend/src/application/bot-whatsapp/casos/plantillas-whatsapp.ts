@@ -29,7 +29,9 @@ const formatos: Record<UsoPlantilla, { texto: string; ejemplos: string[] }> = {
   confirmacion: { texto: "Hola, {{1}}. Confirma por este chat tu cita de {{2}} del {{3}} a las {{4}}.", ejemplos: ["Cliente de prueba", "Corte con Alex", "sábado 12 de marzo", "15:30"] },
   recordatorio: { texto: "Hola, {{1}}. Te recordamos tu cita de {{2}} del {{3}} a las {{4}}.", ejemplos: ["Cliente de prueba", "Corte con Alex", "sábado 12 de marzo", "15:30"] },
   cancelacion: { texto: "Hola, {{1}}. Se canceló tu cita de {{2}} del {{3}} a las {{4}}. Escríbenos si necesitas ayuda.", ejemplos: ["Cliente de prueba", "Corte con Alex", "sábado 12 de marzo", "15:30"] },
-  equipo: { texto: "Aviso de agenda: {{1}}. Cliente: {{2}}. Servicio: {{3}}. Turno: {{4}}. Revisa tu agenda.", ejemplos: ["Nueva cita", "Cliente de prueba", "Corte con Alex", "sábado 12 a las 15:30"] },
+  // Un solo formato para todo lo que el bot le avisa al equipo: citas, consultas de clientes, quejas, pedidos de persona.
+  equipo: { texto: "Aviso del asistente de WhatsApp: {{1}}. Cliente: {{2}}. Detalle: {{3}}. Qué hacer: {{4}}. Gracias.",
+    ejemplos: ["Consulta #12 de un cliente", "Juan (+591 7•• ••• 42)", "hacen depilación con hilo?", "Responde a este mensaje y se lo envío al cliente"] },
   cierreCaja: { texto: "Cierre de caja de {{1}}. Fecha: {{2}}. Esperado: {{3}}. Contado: {{4}}. Diferencia: {{5}}. Consulta el panel para ver detalles.", ejemplos: ["Salón de prueba", "12 de marzo", "Bs 40", "Bs 40", "Bs 0"] },
   sellos: { texto: "Hola, {{1}}. Se actualizó tu tarjeta de {{2}}. Sellos: {{3}}. Detalle: {{4}}. Puedes consultar tu tarjeta.", ejemplos: ["Cliente de prueba", "Salón de prueba", "2/5", "Se registró un sello"] },
 };
