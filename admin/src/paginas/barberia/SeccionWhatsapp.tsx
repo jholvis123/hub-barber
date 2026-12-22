@@ -172,14 +172,14 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Presentación en WhatsApp</legend>
           <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm">
-            <input type="checkbox" name="interactivos" className="size-4 accent-acento" checked={!!formulario.presentacion?.interactivos}
+            <input type="checkbox" name="interactivos" className="size-4 accent-acento" checked={formulario.presentacion?.interactivos ?? true}
               onChange={(e) => setFormulario({ ...formulario, presentacion: {
                 imagenes: formulario.presentacion?.imagenes ?? "todas", interactivos: e.target.checked } })} />
             Saludo con botones y lista de opciones
           </label>
           <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm">
-            <input type="checkbox" name="imagenes" className="size-4 accent-acento" disabled={!formulario.presentacion?.interactivos}
-              checked={!!formulario.presentacion?.interactivos && formulario.presentacion.imagenes === "todas"}
+            <input type="checkbox" name="imagenes" className="size-4 accent-acento" disabled={!(formulario.presentacion?.interactivos ?? true)}
+              checked={(formulario.presentacion?.interactivos ?? true) && (formulario.presentacion?.imagenes ?? "todas") === "todas"}
               onChange={(e) => setFormulario({ ...formulario, presentacion: {
                 interactivos: true, imagenes: e.target.checked ? "todas" : "tarjeta" } })} />
             Mostrar la foto de la entrada del local

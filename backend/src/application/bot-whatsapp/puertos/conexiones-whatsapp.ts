@@ -15,7 +15,7 @@ export interface AjustesWhatsapp {
   bienvenida: string;
   funciones: Record<FuncionWhatsapp, boolean>;
   plantillas: ConfigMensajeria["plantillas"];
-  /** Cómo se ven las respuestas del bot. Sin este ajuste, el bot responde solo con texto como antes. */
+  /** Cómo se ven las respuestas del bot. Sin este ajuste, se usan botones y fotos (el valor por defecto). */
   presentacion?: PresentacionWhatsapp;
 }
 
@@ -73,6 +73,8 @@ export const AJUSTES_WHATSAPP: AjustesWhatsapp = {
     avisarCliente: true, avisarBarbero: true, avisarDueno: true,
   },
   plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null },
+  // El diseño con botones y fotos viene encendido; cada barbería puede apagarlo en el panel.
+  presentacion: { interactivos: true, imagenes: "todas" },
 };
 
 export function conexionVigente(conexion: Pick<ConexionWhatsapp, "phoneNumberId" | "verificadaEn" | "revocadaEn" | "expiraEn" | "suspendidaMetaEn">, ahora: Date): boolean {

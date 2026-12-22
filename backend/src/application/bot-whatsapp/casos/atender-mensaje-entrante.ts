@@ -178,6 +178,9 @@ export class AtenderMensajeEntrante {
         const saliente: MensajeSaliente = interactiva && respuesta.vista === "menu"
           ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.motor && respuesta.motor !== "reglas" ? respuesta.texto : undefined)
           : interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables)
+          // Si el bot no entendió y no hay nada en curso, ofrece los botones del menú en vez de dejar al cliente adivinando.
+          : interactiva && respuesta.aclaracion && respuesta.estado.paso === "menu"
+            ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.texto, false)
           : { tipo: "texto", texto: respuesta.texto };
         if (!await responder(saliente)) return "atencion-humana";
         if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);

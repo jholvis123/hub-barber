@@ -8,7 +8,7 @@ import type { ReprogramarReservaCliente } from "../../reservas/casos/reprogramar
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { ClaveConversacion, ConsultaAgendaChat, ConversacionesWhatsapp, EstadoConversacion, HorarioChat, OpcionConversacion, OpcionTocable, RespuestaConversacion, SeleccionConversacion, TurnoConversacional } from "../puertos/conversaciones-whatsapp.js";
 import type { ReservasCliente } from "../puertos/reservas-cliente.js";
-import { contextoInterpretacion, fechaDeChat, minimizarMemoria, normalizarChat, OPCIONES_CHAT_POR_PAGINA, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
+import { contextoInterpretacion, fechaDeChat, intencionPorPalabras, minimizarMemoria, normalizarChat, palabrasClave, OPCIONES_CHAT_POR_PAGINA, redactarCredenciales, reglaChat, solicitudFueraDeAlcance } from "../mensajes/lenguaje-conversacion.js";
 import { INTENCIONES_CONVERSACION, PREFERENCIAS_ESTILO, type IntencionCatalogo, type InterpretadorConversacion, type LecturaConversacion, type MotorConversacion } from "../puertos/interpretador-conversacion.js";
 import type { ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import { fundamentarCatalogo } from "../mensajes/fundamentar-catalogo.js";
@@ -297,7 +297,7 @@ export class ConversarWhatsapp {
       if (/^(?:ese|esa|el|la) mism[oa]$/.test(texto) && estado.paso === "servicio" && estado.memoria?.servicioId && estado.intencion) {
         return this.continuar(barberia, estado, { servicioId: estado.memoria.servicioId }, ahora);
       }
-      return this.aclarar(estado);
+      return this.porPalabras(datos, barberia, estado, ahora) ?? this.aclarar(estado);
     };
     if (!this.d.interpretador || datos.motor === "reglas" || (!this.d.interpretador.prioritario && comando)) return local();
     if (!this.d.interpretador.prioritario && ["hora", "servicio", "barbero"].includes(estado.paso)
@@ -546,6 +546,35 @@ export class ConversarWhatsapp {
     }
     if (!siguiente.fecha) return { estado: { ...siguiente, paso: "fecha", opciones: [] }, texto: "¿Para qué día? Puedes decir «mañana» o indicar la fecha." };
     return this.horarios(barberia, siguiente, siguiente.fecha, ahora);
+  }
+
+  /**
+   * Sin IA (o cuando la IA no entendió), entiende lo que el cliente escribe con sus palabras:
+   * el nombre de un servicio o de un barbero, aunque sea parcial, y pedidos como «quiero reservar».
+   */
+  private porPalabras(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion> | null {
+    if (requiereConfirmacion(estado.paso)) return null;
+    const palabras = palabrasClave(datos.texto);
+    const coincide = (nombre: string) => {
+      const n = normalizarChat(nombre);
+      return palabras.some((p) => n.split(/[^a-z0-9ñ]+/).some((w) => w === p || (p.length >= 4 && w.startsWith(p))));
+    };
+    if (estado.paso === "barbero" && estado.opciones?.length) {
+      const barberos = estado.opciones.filter((o) => coincide(o.texto));
+      if (barberos.length === 1) return this.continuar(barberia, estado, { barberoId: barberos[0]!.id }, ahora);
+    }
+    const comando = intencionPorPalabras(datos.texto);
+    const servicios = datos.ajustes.funciones.servicios || datos.ajustes.funciones.reservas ? barberia.servicios.filter((s) => coincide(s.nombre)) : [];
+    if (servicios.length && (!comando || comando === "reservar" || comando === "servicios")) {
+      if (comando === "servicios" || !datos.ajustes.funciones.reservas) {
+        return Promise.resolve(this.responderServicios(datos, barberia, estado, "precio", { servicio: servicios[0]!.id }));
+      }
+      const base: EstadoConversacion = estado.intencion === "reservar" || estado.intencion === "reprogramar" ? estado : { ...MENU, intencion: "reservar" };
+      if (servicios.length === 1) return this.continuar(barberia, base, { servicioId: servicios[0]!.id, barberoId: undefined }, ahora);
+      return Promise.resolve(mostrar("servicio", servicios.map((s) => ({ id: s.id, texto: `${s.nombre} — ${s.precioTexto} · ${s.duracionMin} min` })),
+        "Tenemos", { ...base, paso: "servicio" }));
+    }
+    return comando ? this.reglas(datos, barberia, estado, ahora, comando) : null;
   }
 
   private aclarar(estado: EstadoConversacion, saludo = false): RespuestaConversacion {

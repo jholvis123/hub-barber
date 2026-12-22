@@ -51,7 +51,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     if (u.pathname.endsWith("/messages")) {
       const id = `wamid.salida.${envios.length}`;
       envios.push({ token: new Headers(opts?.headers).get("Authorization"), to: datos.to ?? datos.recipient,
-        texto: datos.text?.body ?? "", id });
+        texto: datos.text?.body ?? datos.interactive?.body?.text ?? "", id });
       return Response.json({ messages: [{ id }] });
     }
     if (u.pathname.endsWith("/debug_token")) return Response.json({ data: {

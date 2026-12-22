@@ -28,12 +28,12 @@ export function comandoDeBoton(botonId: string | null | undefined): string | nul
 }
 
 export function presentacionInteractiva(ajustes: AjustesWhatsapp | undefined): boolean {
-  return !!ajustes?.presentacion?.interactivos;
+  return !!ajustes && (ajustes.presentacion?.interactivos ?? true);
 }
 
 /** Foto de la entrada del local, si la barbería la tiene y quiere fotos en el chat. */
 export function fotoLocal(barberia: Pick<BarberiaMensajeria, "fotoEntrada" | "colorPrimario" | "ajustesWhatsapp">): ImagenAlmacen | undefined {
-  if (!barberia.fotoEntrada || barberia.ajustesWhatsapp?.presentacion?.imagenes !== "todas") return undefined;
+  if (!barberia.fotoEntrada || (barberia.ajustesWhatsapp?.presentacion?.imagenes ?? "todas") !== "todas") return undefined;
   return { clave: barberia.fotoEntrada, ...(barberia.colorPrimario ? { fondo: barberia.colorPrimario } : {}) };
 }
 
@@ -45,7 +45,7 @@ function primerNombre(nombre: string | null): string | null {
  * Saludo con la foto del local y hasta 3 botones. Si la barbería escribió su propia bienvenida se usa
  * esa; si la IA ya redactó el saludo, se pasa como `texto`.
  */
-export function tarjetaBienvenida(barberia: BarberiaMensajeria, nombreCliente: string | null, texto?: string): MensajeSaliente {
+export function tarjetaBienvenida(barberia: BarberiaMensajeria, nombreCliente: string | null, texto?: string, conFoto = true): MensajeSaliente {
   const ajustes = barberia.ajustesWhatsapp;
   const f = ajustes?.funciones;
   const nombre = primerNombre(nombreCliente);
@@ -56,7 +56,7 @@ export function tarjetaBienvenida(barberia: BarberiaMensajeria, nombreCliente: s
     ...(f?.servicios !== false ? [{ id: "m:servicios", titulo: "Servicios y precios" }] : []),
     { id: BOTON_MAS_OPCIONES, titulo: "Más opciones" },
   ];
-  const imagen = fotoLocal(barberia);
+  const imagen = conFoto ? fotoLocal(barberia) : undefined;
   return { tipo: "botones", cuerpo, botones, pie: "También puedes escribirme", ...(imagen ? { imagen } : {}) };
 }
 

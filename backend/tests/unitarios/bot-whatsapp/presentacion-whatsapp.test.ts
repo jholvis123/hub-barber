@@ -131,8 +131,21 @@ describe("saludo con botones en la conversación", () => {
     expect((c.enviados[0] as Extract<MensajeSaliente, { tipo: "botones" }>).cuerpo).toContain("*Barbería Demo*");
   });
 
-  it("sin la presentación activada, sigue respondiendo con texto", async () => {
+  it("sin ajuste guardado, usa los botones y la foto (encendido por defecto)", async () => {
     const c = preparar({ vista: "menu" }, { ...ajustes, presentacion: undefined });
+    await c.recibir({});
+    expect(c.enviados[0]).toMatchObject({ tipo: "botones", imagen: { clave: barberia.fotoEntrada } });
+  });
+
+  it("si no entendió, ofrece los botones del menú sin repetir la foto", async () => {
+    const c = preparar({ aclaracion: true, texto: "¿Buscas un corte, un horario o ayuda con una cita?" });
+    await c.recibir({ texto: "xyz" });
+    expect(c.enviados[0]).toMatchObject({ tipo: "botones", cuerpo: "¿Buscas un corte, un horario o ayuda con una cita?" });
+    expect(c.enviados[0]).not.toHaveProperty("imagen");
+  });
+
+  it("con la presentación apagada en el panel, responde con texto", async () => {
+    const c = preparar({ vista: "menu" }, { ...ajustes, presentacion: { interactivos: false, imagenes: "ninguna" } });
     await c.recibir({});
     expect(c.enviados[0]).toEqual({ tipo: "texto", texto: "¡Buenas! ¿En qué te puedo ayudar?" });
   });
