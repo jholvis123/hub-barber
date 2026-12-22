@@ -176,6 +176,8 @@ export class AtenderMensajeEntrante {
         }
         const saliente: MensajeSaliente = interactiva && respuesta.vista === "menu"
           ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.motor && respuesta.motor !== "reglas" ? respuesta.texto : undefined)
+          : respuesta.ofrecerWeb && !ajustes.reservarEnChat && ajustes.funciones.reservas
+            ? textos.conEnlaceReserva(respuesta.texto, await this.urlInvitacion(barberia, mensaje))
           : interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables)
           // Si el bot no entendió y no hay nada en curso, ofrece los botones del menú en vez de dejar al cliente adivinando.
           : interactiva && respuesta.aclaracion && respuesta.estado.paso === "menu"

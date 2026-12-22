@@ -17,6 +17,11 @@ export interface AjustesWhatsapp {
   plantillas: ConfigMensajeria["plantillas"];
   /** Cómo se ven las respuestas del bot. Sin este ajuste, se usan botones y fotos (el valor por defecto). */
   presentacion?: PresentacionWhatsapp;
+  /**
+   * Por defecto las reservas nuevas se hacen en la web: el bot manda el enlace personal.
+   * Con true, el bot guía la reserva completa dentro del chat.
+   */
+  reservarEnChat?: boolean;
 }
 
 export type PresentacionWhatsapp = {

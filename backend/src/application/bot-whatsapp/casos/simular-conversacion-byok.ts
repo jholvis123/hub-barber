@@ -85,7 +85,8 @@ export async function simularConversacionByok(barberiaId: string, ahora: Date, i
       ? { estado, texto: "En WhatsApp, el equipo recibiría tu solicitud de atención.", motor: "reglas" as const, fallback: undefined }
       : await conversar.ejecutar({
       barberiaId, slug: catalogo.slug, canal: "prueba-byok", interlocutor: "cliente-ficticio", telefono, nombre: null,
-      texto: mensaje, ajustes: { ...AJUSTES_WHATSAPP, chatbot: true },
+      // La prueba de la IA recorre la reserva completa en el chat.
+      texto: mensaje, ajustes: { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true },
     });
     turnos.push({ mensaje, respuesta: respuesta.texto, motor: respuesta.motor ?? "reglas", fallback: respuesta.fallback,
       paso: respuesta.estado.paso, cita: cita?.estado ?? null, ms: Math.round(performance.now() - inicio),
