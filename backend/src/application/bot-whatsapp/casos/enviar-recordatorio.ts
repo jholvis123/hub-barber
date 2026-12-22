@@ -40,7 +40,12 @@ export class EnviarRecordatorio {
 
     const aviso = armarAviso(barberia, reserva);
     if (dentroDeVentana(ultimo, ahora)) {
-      await this.d.enviador.enviar(barberia, reserva.telefono, textos.recordatorio(aviso));
+      const ajustes = barberia.ajustesWhatsapp;
+      await this.d.enviador.enviar(barberia, reserva.telefono, textos.recordatorio(aviso, {
+        interactivos: ajustes?.presentacion?.interactivos !== false,
+        cancelar: ajustes?.funciones.cancelaciones !== false,
+        reprogramar: !!ajustes?.chatbot && ajustes.funciones.reservas,
+      }));
       return { resultado: "enviado" };
     }
 

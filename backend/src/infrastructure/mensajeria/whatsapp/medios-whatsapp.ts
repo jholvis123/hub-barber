@@ -1,9 +1,28 @@
 import sharp from "sharp";
 import type { ImagenAlmacen } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
+import { colorHex, textoSobre } from "../../../application/tarjetas/color.js";
 
 /** Lee un archivo del almacén por su clave; null si ya no existe. */
 export interface LectorArchivos {
   leer(clave: string): Promise<Uint8Array | null>;
+}
+
+/** No incluye el nombre, teléfono ni identificador del cliente. El premio se envía en el texto. */
+export async function imagenTarjetaSellos(tarjeta: { sellos: number; meta: number }, color?: string | null): Promise<Uint8Array> {
+  const fondo = colorHex(color) ?? "#192525";
+  const texto = textoSobre(fondo);
+  const llenos = Math.min(tarjeta.sellos, tarjeta.meta);
+  const filas = Math.ceil(tarjeta.meta / 10);
+  const alto = 180 + filas * 58;
+  const sellos = Array.from({ length: tarjeta.meta }, (_, i) =>
+    `<circle cx="${56 + (i % 10) * 58}" cy="${151 + Math.floor(i / 10) * 58}" r="18" stroke="${texto}" stroke-width="3" fill="${i < llenos ? texto : "none"}"/>`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${alto}">
+    <rect width="640" height="${alto}" rx="28" fill="${fondo}"/>
+    <text x="38" y="53" fill="${texto}" font-family="sans-serif" font-size="21">TARJETA DE SELLOS</text>
+    <text x="38" y="106" fill="${texto}" font-family="sans-serif" font-size="42" font-weight="bold">${llenos} de ${tarjeta.meta}</text>
+    ${sellos.join("")}
+  </svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
 /** Meta borra lo subido a los 30 días: se reutiliza el id hasta 25 y después se vuelve a subir. */

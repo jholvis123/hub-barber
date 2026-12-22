@@ -65,7 +65,7 @@ export function intencionPorPalabras(texto: string): string | null {
   if (/\b(ayuda|opciones|menu|informacion|info)\b/.test(t)) return "menu";
   if (/\b(precios?|cuanto (?:cuesta|sale|vale|cobran)|servicios|catalogo|que hacen)\b/.test(t)) return "servicios";
   if (/\b(reserv\w*|agend\w*|turno|cita|citas|sacar hora)\b/.test(t)) return "reservar";
-  if (/\b(horarios?|disponib\w*|libres?|atienden|abren)\b/.test(t)) return "horarios";
+  if (/\b(horarios?|disponib\w*|libres?|atienden|abren|hay campo|queda campo)\b/.test(t)) return "horarios";
   if (/\b(barberos?|estilistas?|equipo|quien atiende)\b/.test(t)) return "barberos";
   return null;
 }

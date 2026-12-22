@@ -51,11 +51,12 @@ export class DirectorioBarberiasPrisma implements DirectorioBarberias {
     if (conexion?.phoneNumberId) return {
       ...barberia,
       phoneNumberId: conexionVigente(conexion, new Date()) ? conexion.phoneNumberId : null,
+      verificadaWhatsappEn: conexion.verificadaEn ?? undefined,
       ...((conexion.origen === "meta" || conexion.credencialGuardada) && conexion.wabaId && { messagingAccountId: conexion.wabaId }),
       coexistencia: conexion.coexistencia,
       ajustesWhatsapp: conexion.ajustes, plantillasPropias: true,
     };
-    const numeroLegado = barberia.phoneNumberId && this.habilitarLegado(barberiaId) &&
+    const numeroLegado = !conexion?.revocadaEn && barberia.phoneNumberId && this.habilitarLegado(barberiaId) &&
       !await this.conexiones.porNumero(barberia.phoneNumberId) ? barberia.phoneNumberId : null;
     return { ...barberia, phoneNumberId: numeroLegado, ...(conexion ? { ajustesWhatsapp: conexion.ajustes } : {}) };
   }

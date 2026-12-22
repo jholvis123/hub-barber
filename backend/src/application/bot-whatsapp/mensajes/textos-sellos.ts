@@ -13,7 +13,7 @@ function saludo(t: TarjetaClienteAviso): string {
 }
 
 /** "Te falta 1 visita para tu corte gratis" o "¡Tu próxima visita: Corte gratis!". */
-export function detalleSellos(t: TarjetaClienteAviso): string {
+export function detalleSellos(t: Pick<TarjetaClienteAviso, "faltan" | "premio" | "premioListo">): string {
   if (t.premioListo) return `🎁 ¡Tu próxima visita: ${t.premio}! Muéstrale este mensaje a tu barbero.`;
   const visitas = t.faltan === 1 ? "1 visita" : `${t.faltan} visitas`;
   return `Te ${t.faltan === 1 ? "falta" : "faltan"} ${visitas} para tu premio: ${t.premio.toLowerCase()}.`;

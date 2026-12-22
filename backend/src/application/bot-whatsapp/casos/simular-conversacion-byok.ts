@@ -6,6 +6,7 @@ import type { InterpretadorConversacion } from "../puertos/interpretador-convers
 import { ConversarWhatsapp } from "./conversar-whatsapp.js";
 import { solicitaPersona } from "./atencion-whatsapp.js";
 import { Dinero } from "../../../domain/compartido/dinero.js";
+import { vistaPreviaConversacion } from "../mensajes/presentacion.js";
 
 const zona = "America/La_Paz";
 const telefono = "+999000000000";
@@ -79,16 +80,17 @@ export async function simularConversacionByok(barberiaId: string, ahora: Date, i
     },
   });
   const turnos = [];
+  const ajustes = { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true };
   for (const mensaje of mensajes) {
     const inicio = performance.now();
     const respuesta: RespuestaConversacion = solicitaPersona(mensaje)
       ? { estado, texto: "En WhatsApp, el equipo recibiría tu solicitud de atención.", motor: "reglas" as const, fallback: undefined }
       : await conversar.ejecutar({
-      barberiaId, slug: catalogo.slug, canal: "prueba-byok", interlocutor: "cliente-ficticio", telefono, nombre: null,
-      // La prueba de la IA recorre la reserva completa en el chat.
-      texto: mensaje, ajustes: { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true },
-    });
+        barberiaId, slug: catalogo.slug, canal: "prueba-byok", interlocutor: "cliente-ficticio", telefono, nombre: null,
+        texto: mensaje, ajustes,
+      });
     turnos.push({ mensaje, respuesta: respuesta.texto, motor: respuesta.motor ?? "reglas", fallback: respuesta.fallback,
+      vista: vistaPreviaConversacion(respuesta, ajustes),
       paso: respuesta.estado.paso, cita: cita?.estado ?? null, ms: Math.round(performance.now() - inicio),
       ...(respuesta.redaccionIa && { redaccionIa: true }) });
   }

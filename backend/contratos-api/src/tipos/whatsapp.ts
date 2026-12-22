@@ -1,5 +1,6 @@
 export interface AjustesWhatsappAdmin {
   chatbot: boolean;
+  transcribirVoz?: boolean;
   botHabilitado?: boolean;
   recordatorios?: boolean;
   horasRecordatorio?: number | null;
@@ -20,7 +21,7 @@ export interface AjustesWhatsappAdmin {
   };
   /** Botones, listas y fotos en las respuestas del bot. Sin él, solo texto. */
   presentacion?: { interactivos: boolean; imagenes: "todas" | "tarjeta" | "ninguna" };
-  /** Sin marcar (por defecto), las reservas nuevas se hacen en la web con el enlace que manda el bot. */
+  /** Por defecto admite nuevas reservas en el chat. */
   reservarEnChat?: boolean;
 }
 
@@ -92,6 +93,13 @@ export interface RespuestaSimuladorWhatsapp {
   abrirWeb: boolean;
   motor: MotorWhatsappAdmin;
   fallback?: "sin-credencial" | "limite" | "sin-interpretacion" | "error-proveedor";
+  vista?: VistaMensajeWhatsappAdmin;
+}
+
+export interface VistaMensajeWhatsappAdmin {
+  imagen?: { url: string; alt: string };
+  tipoOpciones?: "botones" | "lista";
+  opciones: { titulo: string; descripcion?: string }[];
 }
 
 export type MotorWhatsappAdmin = "reglas" | "deepseek" | "openai";

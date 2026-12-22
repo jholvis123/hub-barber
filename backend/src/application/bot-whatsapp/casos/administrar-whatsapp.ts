@@ -1,4 +1,5 @@
-import { ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
+import { ErrorNoAutorizado, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
+import type { Actor } from "../../compartido/seguridad/actor.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { AJUSTES_WHATSAPP, type AjustesWhatsapp, type ConexionesWhatsapp, type DatosConexionWhatsapp, type VerificadorConexionWhatsapp } from "../puertos/conexiones-whatsapp.js";
 
@@ -46,12 +47,17 @@ export class AdministrarWhatsapp {
     const ahora = this.reloj.ahora();
     if (datos.expiraEn && datos.expiraEn <= ahora) throw new ErrorReglaNegocio("La credencial ya venció");
     await this.verificador.verificar(barberiaId, datos, token);
-    await this.conexiones.conectar(barberiaId, datos, ahora, token);
+    await this.conexiones.conectar(barberiaId, datos, this.reloj.ahora(), token);
     return this.obtener(barberiaId);
   }
 
   async revocar(barberiaId: string) {
     await this.conexiones.revocar(barberiaId, this.reloj.ahora());
     return this.obtener(barberiaId);
+  }
+
+  async liberar(barberiaId: string, phoneNumberId: string, actor: Actor) {
+    if (actor.rol !== "SUPERADMIN") throw new ErrorNoAutorizado("Solo superadmin puede liberar números de WhatsApp.");
+    await this.conexiones.liberar(barberiaId, phoneNumberId, actor);
   }
 }

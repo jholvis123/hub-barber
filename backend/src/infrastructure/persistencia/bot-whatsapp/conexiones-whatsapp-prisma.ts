@@ -1,7 +1,8 @@
 import { ErrorConflicto, ErrorDemasiadosIntentos, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import type { AutorizacionWhatsapp, AutorizadorWhatsapp, VinculosMetaWhatsapp } from "../../../application/bot-whatsapp/puertos/alta-whatsapp.js";
 import { AJUSTES_WHATSAPP, conexionVigente, type AjustesWhatsapp, type ConexionWhatsapp, type ConexionesWhatsapp, type DatosConexionWhatsapp } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
-import type { ConexionWhatsapp as Fila, Prisma } from "../generado/client.js";
+import { Prisma, type ConexionWhatsapp as Fila } from "../generado/client.js";
+import type { Actor } from "../../../application/compartido/seguridad/actor.js";
 import type { BaseDatos } from "../prisma.js";
 import type { CifradoTokenWhatsapp } from "./cifrado-token-whatsapp.js";
 import { asegurarNumeroWhatsapp } from "./unicidad-numero-whatsapp.js";
@@ -39,9 +40,10 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
   async porNumeroLegado(phoneNumberId: string) {
     const fila = await this.db.barberia.findUnique({
       where: { whatsappPhoneNumberId: phoneNumberId },
-      select: { id: true, activa: true, conexionWhatsapp: { select: { phoneNumberId: true } } },
+      select: { id: true, activa: true, conexionWhatsapp: { select: { phoneNumberId: true, revocadaEn: true } } },
     });
-    return fila ? { barberiaId: fila.id, activa: fila.activa, tieneConexionDedicada: !!fila.conexionWhatsapp?.phoneNumberId } : null;
+    return fila ? { barberiaId: fila.id, activa: fila.activa,
+      tieneConexionDedicada: !!(fila.conexionWhatsapp?.phoneNumberId || fila.conexionWhatsapp?.revocadaEn) } : null;
   }
 
   async guardarAjustes(barberiaId: string, ajustes: AjustesWhatsapp) {
@@ -49,6 +51,7 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
       await bloquear(tx, "barberia", barberiaId);
       const previa = aConexion(await tx.conexionWhatsapp.findUnique({ where: { barberiaId } }));
       const datos = { ...ajustes, atencionHumana: ajustes.atencionHumana ?? previa?.ajustes.atencionHumana ?? false,
+        transcribirVoz: ajustes.transcribirVoz ?? previa?.ajustes.transcribirVoz,
         botHabilitado: ajustes.botHabilitado ?? previa?.ajustes.botHabilitado ?? true,
         recordatorios: ajustes.recordatorios ?? previa?.ajustes.recordatorios ?? true,
         horasRecordatorio: ajustes.horasRecordatorio === undefined ? previa?.ajustes.horasRecordatorio : ajustes.horasRecordatorio,
@@ -100,6 +103,33 @@ export class ConexionesWhatsappPrisma implements ConexionesWhatsapp, VinculosMet
         throw new ErrorReglaNegocio("Usa la desconexión de Meta para esta cuenta");
       }
       await repo.updateMany({ where: { barberiaId }, data: { revocadaEn } });
+    });
+  }
+
+  async liberar(barberiaId: string, phoneNumberId: string, actor: Actor) {
+    await this.db.$transaction(async (tx) => {
+      await bloquear(tx, "barberia", barberiaId);
+      const conexion = await tx.conexionWhatsapp.findUnique({ where: { barberiaId } });
+      if (conexion?.phoneNumberId !== phoneNumberId) throw new ErrorConflicto("El número ya no está asignado a esta barbería.");
+      if (!conexion.revocadaEn) throw new ErrorConflicto("Desvincula el número antes de liberarlo.");
+      if (conexion.origen === "meta" && conexion.tokenCifrado) {
+        throw new ErrorConflicto("Completa la desconexión de Meta antes de liberar el número.");
+      }
+      if (conexion.wabaId) await bloquear(tx, "waba", conexion.wabaId);
+      await bloquear(tx, "numero", phoneNumberId);
+      await tx.conexionWhatsapp.update({ where: { barberiaId }, data: {
+        phoneNumberId: null, wabaId: null, numero: null, tokenCifrado: null, expiraEn: null, verificadaEn: null,
+        origen: "manual", coexistencia: false, coexistenciaAceptadaEn: null, suspendidaMetaEn: null,
+        ultimoEventoMetaEn: null, ultimaPlantillaEn: null,
+        sincronizacionCoex: Prisma.DbNull, solicitudesSyncCoex: Prisma.DbNull,
+        ajustes: { ...aConexion(conexion)!.ajustes, plantillas: AJUSTES_WHATSAPP.plantillas },
+      } });
+      await tx.barberia.updateMany({ where: { id: barberiaId, whatsappPhoneNumberId: phoneNumberId },
+        data: { whatsappPhoneNumberId: null } });
+      await tx.registroAuditoria.create({ data: {
+        administradorId: actor.administradorId, ip: actor.ip, accion: "whatsapp.liberar-numero",
+        entidad: "barberia", entidadId: barberiaId, barberiaId,
+      } });
     });
   }
 

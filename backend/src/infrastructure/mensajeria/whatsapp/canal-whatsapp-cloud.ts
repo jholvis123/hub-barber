@@ -57,6 +57,39 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
     throw new ErrorWhatsapp(422, null, null);
   }
 
+  async descargarNotaVoz(phoneNumberId: string, audioId: string): Promise<Buffer | undefined> {
+    if (!/^\d{5,32}$/.test(audioId) || !/^\d{5,32}$/.test(phoneNumberId)) return;
+    const maximo = 1024 * 1024;
+    const metadata = await this.pedir<{ id?: string; url?: string; mime_type?: string; file_size?: number }>(
+      `${audioId}?phone_number_id=${phoneNumberId}`, { method: "GET", signal: AbortSignal.timeout(3500) });
+    const tamano = Number(metadata.file_size);
+    if (metadata.id !== audioId || !metadata.url || metadata.mime_type?.split(";")[0]?.trim() !== "audio/ogg" ||
+      !Number.isInteger(tamano) || tamano < 1 || tamano > maximo) return;
+    const url = new URL(metadata.url);
+    if (url.origin !== "https://lookaside.fbsbx.com" || url.username || url.password) return;
+    const respuesta = await fetch(url, { headers: { Authorization: `Bearer ${this.config.token}` },
+      redirect: "error", signal: AbortSignal.timeout(4500) });
+    if (!respuesta.ok || !respuesta.body || respuesta.headers.get("content-type")?.split(";")[0]?.trim() !== "audio/ogg") {
+      await respuesta.body?.cancel();
+      return;
+    }
+    const lector = respuesta.body.getReader();
+    const partes: Uint8Array[] = [];
+    let bytes = 0;
+    try {
+      for (;;) {
+        const parte = await lector.read();
+        if (parte.done) break;
+        bytes += parte.value.byteLength;
+        if (bytes > tamano) return;
+        partes.push(parte.value);
+      }
+      return bytes === tamano ? Buffer.concat(partes, bytes) : undefined;
+    } finally {
+      await lector.cancel().catch(() => {});
+    }
+  }
+
   async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente): Promise<{ waMessageId: string | null }> {
     const ajustado = ajustarLimites(mensaje);
     try {
@@ -64,9 +97,11 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
     } catch (error) {
       // Una foto que Meta no acepta (o un id que ya venció) no debe dejar al cliente sin respuesta: se envía sin ella.
       const imagen = "imagen" in ajustado ? ajustado.imagen : undefined;
-      if (!(error instanceof ErrorWhatsapp) || error.estadoHttp !== 400 || !esImagenAlmacen(imagen)) throw error;
-      this.config.medios?.olvidar(phoneNumberId, imagen);
-      const { imagen: _foto, ...sinImagen } = ajustado as Extract<MensajeSaliente, { imagen?: ImagenSaliente }>;
+      if (!(error instanceof ErrorWhatsapp) || error.estadoHttp !== 400 || !imagen) throw error;
+      if (esImagenAlmacen(imagen)) this.config.medios?.olvidar(phoneNumberId, imagen);
+      if (ajustado.tipo === "imagen") return this.publicar(phoneNumberId, para, { tipo: "texto", texto: ajustado.cuerpo });
+      if (ajustado.tipo !== "enlace" && ajustado.tipo !== "botones") throw error;
+      const { imagen: _foto, ...sinImagen } = ajustado;
       return this.publicar(phoneNumberId, para, sinImagen);
     }
   }
@@ -90,6 +125,11 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
     switch (m.tipo) {
       case "texto":
         return { type: "text", text: { body: m.texto, preview_url: false } };
+      case "imagen": {
+        const id = await this.idImagen(phoneNumberId, m.imagen).catch(() => null);
+        return id ? { type: "image", image: { id, caption: m.cuerpo } }
+          : { type: "text", text: { body: m.cuerpo, preview_url: false } };
+      }
       case "enlace":
         return {
           type: "interactive",
@@ -146,10 +186,14 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
   /** Cabecera de imagen; vacía si no hay imagen o si la foto del almacén ya no existe. */
   private async cabecera(phoneNumberId: string, imagen?: ImagenSaliente): Promise<{ header?: unknown }> {
     if (!imagen) return {};
-    const id = esImagenAlmacen(imagen)
-      ? await this.config.medios?.idPara(phoneNumberId, imagen, (jpeg) => this.subirImagen(phoneNumberId, jpeg, "image/jpeg")) ?? null
-      : await this.subirImagen(phoneNumberId, imagen, "image/png");
+    const id = await this.idImagen(phoneNumberId, imagen);
     return id ? { header: { type: "image", image: { id } } } : {};
+  }
+
+  private async idImagen(phoneNumberId: string, imagen: ImagenSaliente) {
+    return esImagenAlmacen(imagen)
+      ? await this.config.medios?.idPara(phoneNumberId, imagen, (jpeg) => this.subirImagen(phoneNumberId, jpeg, "image/jpeg")).catch(() => null) ?? null
+      : this.subirImagen(phoneNumberId, imagen, "image/png");
   }
 
   /** Sube la imagen a Meta y devuelve su id (así no hace falta publicarla en una URL). */
@@ -170,7 +214,7 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
     const respuesta = await fetch(`${this.base}/${ruta}`, {
       ...init,
       headers: { ...init.headers, Authorization: `Bearer ${this.config.token}` },
-      signal: AbortSignal.timeout(15_000),
+      signal: init.signal ?? AbortSignal.timeout(15_000),
       redirect: "error",
     });
     const cuerpo = (await respuesta.json().catch(() => null)) as ({ error?: { code?: unknown; error_subcode?: unknown } } & T) | null;

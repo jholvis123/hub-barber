@@ -7,6 +7,7 @@ import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto, Campo } from "../../ui/componentes/Campo";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
+import { VistaMensajeWhatsapp } from "./VistaMensajeWhatsapp";
 
 const proveedores = {
   reglas: { nombre: "Sin IA", descripcion: "Atención con las reglas de BarberHub." },
@@ -441,7 +442,7 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
         turnos.length > 0 && <ol key={titulo} aria-label={titulo} className="grid gap-2">
         {turnos.map((turno, indice) => <li key={indice} className="grid min-w-0 gap-1 rounded-lg border border-linea p-3 text-sm">
           <p><strong>Cliente ficticio:</strong> {turno.mensaje}</p>
-          <p className="whitespace-pre-wrap break-words">{turno.respuesta}</p>
+          <VistaMensajeWhatsapp texto={turno.respuesta} vista={turno.vista} />
           <p className="text-xs text-tinta-suave">
             {turno.motor === "reglas" ? "Reglas" : proveedores[turno.motor].nombre}
             {turno.fallback && ` · ${turno.fallback === "limite" ? "Cupo agotado" : "Proveedor sin respuesta utilizable"}`}
@@ -526,7 +527,8 @@ function AreaTextoContada({ etiqueta, name, inicial, limite, ayuda }: {
 }
 
 function ComparadorIa({ catalogo, ruta, version, max }: { catalogo: ProveedorCatalogoIa[]; ruta: string; version: number; max: number }) {
-  const disponibles = catalogo.filter((p) => p.disponible && p.credencial === "verificada");
+  const disponibles = catalogo.filter((p) => p.disponible && p.credencial === "verificada")
+    .sort((a, b) => Number(b.proveedor === "groq") - Number(a.proveedor === "groq"));
   const [destinos, setDestinos] = useState<{ proveedor: ProveedorCatalogoIa["proveedor"]; modelo: string }[]>([]);
   const [sesion, setSesion] = useState<string | null>(null);
   const [resultados, setResultados] = useState<{ mensaje: string; respuestas: ResultadoComparacionIa[] }[]>([]);
@@ -567,7 +569,7 @@ function ComparadorIa({ catalogo, ruta, version, max }: { catalogo: ProveedorCat
 
   return <section aria-label="Comparar proveedores" className="grid gap-3 rounded-lg border border-linea p-4">
     <h3 className="font-semibold">Comparar proveedores</h3>
-    <p className="text-sm text-tinta-suave">Cada conexión autorizada puede generar consumo. La memoria de cada destino es independiente y usa el mismo catálogo ficticio.</p>
+    <p className="text-sm text-tinta-suave">Usa Groq como referencia inicial si tienes una credencial verificada. Cada modelo requiere autorización de consumo y usa el mismo catálogo ficticio con su propia memoria.</p>
     {!disponibles.length ? <p className="text-sm">Verifica una credencial para comparar.</p> : <form onSubmit={comparar} className="grid gap-3">
       <fieldset disabled={ocupado} className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-2 text-sm font-medium">Autoriza el consumo de hasta cuatro modelos</legend>

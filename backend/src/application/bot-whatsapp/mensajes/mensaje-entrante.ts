@@ -9,7 +9,8 @@ export interface MensajeEntrante {
   telefono: string;
   /** Nombre de perfil de WhatsApp del cliente, si lo compartió. */
   nombrePerfil: string | null;
-  tipo: "texto" | "boton" | "otro";
+  tipo: "texto" | "boton" | "audio" | "otro";
+  audioId?: string;
   texto: string | null;
   /** Id del botón tocado (ej. "confirmar:<reservaId>"). */
   botonId: string | null;

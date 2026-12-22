@@ -23,6 +23,10 @@ export interface DependenciasCrearReserva {
   ids: GeneradorId;
 }
 
+export class CotizacionReservaCambio extends ErrorConflicto {
+  constructor() { super("El precio o la duración del servicio cambió."); }
+}
+
 /** Crea una reserva PENDIENTE (luego el cliente la confirma por WhatsApp). 1. */
 export class CrearReserva {
   constructor(private readonly d: DependenciasCrearReserva) {}
@@ -32,6 +36,9 @@ export class CrearReserva {
 
     const servicio = await this.d.catalogo.obtenerServicio(barberiaId, servicioId);
     if (!servicio) throw new ErrorNoEncontrado("El servicio no existe en esta barbería");
+    const { cotizacion } = datos;
+    if (cotizacion && (cotizacion.precioCentavos !== servicio.precioCentavos || cotizacion.duracionMin !== servicio.duracionMin ||
+      cotizacion.moneda !== servicio.moneda)) throw new CotizacionReservaCambio();
 
     const libre = await this.d.verificador.estaDisponible({
       barberiaId,

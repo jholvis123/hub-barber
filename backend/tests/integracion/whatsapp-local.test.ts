@@ -40,7 +40,7 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     const barbero = await db.barbero.create({ data: { barberiaId: barberia.id, nombre: "Barbero de prueba",
       horarios: { create: { diaSemana: diaSemana(fecha), inicioMin: 540, finMin: 600 } },
     } });
-    await db.servicio.create({ data: { barberiaId: barberia.id, nombre: "Corte de prueba", precioCentavos: 4000, duracionMin: 30,
+    const servicio = await db.servicio.create({ data: { barberiaId: barberia.id, nombre: "Corte de prueba", precioCentavos: 4000, duracionMin: 30,
       barberos: { create: { barberoId: barbero.id } },
     } });
     await db.administrador.create({ data: {
@@ -71,9 +71,9 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     const base = `/api/admin/barberias/${barberia.id}/whatsapp`;
     expect((await app.inject({ url: `/api/admin/barberias/${otra.id}/whatsapp`, headers })).statusCode).toBe(200);
     expect((await app.inject({ method: "PUT", url: `${base}/conexion`, headers: { ...headers, origin: "https://otro.example.invalid" }, payload: {} })).statusCode).toBe(403);
-    const ajuste = await app.inject({ method: "PUT", url: base, headers, payload: { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true } });
+    const ajuste = await app.inject({ method: "PUT", url: base, headers, payload: { ...AJUSTES_WHATSAPP, chatbot: true } });
     expect(ajuste.statusCode, ajuste.body).toBe(200);
-    expect((await app.inject({ url: base, headers })).json()).toMatchObject({ estado: "pendiente", simuladorDisponible: true, ajustes: { chatbot: true, reservarEnChat: true } });
+    expect((await app.inject({ url: base, headers })).json()).toMatchObject({ estado: "pendiente", simuladorDisponible: true, ajustes: { chatbot: true } });
 
     const sesion = randomUUID();
     const simular = async (texto: string) => {
@@ -81,12 +81,18 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
       expect(r.statusCode, r.body).toBe(200);
       return r.json();
     };
+    expect(await simular("a cuánto sale el corte")).toMatchObject({ abrirWeb: false,
+      vista: { tipoOpciones: "botones", opciones: [{ titulo: "Reservar servicio" }, { titulo: "Ver horarios" }] } });
     for (const texto of ["reservar", "1", "1", fecha, "1"]) await simular(texto);
     expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBe(0);
     expect(await db.conversacionWhatsapp.findFirst({ where: { barberiaId: barberia.id, canal: "simulador" } }))
       .toMatchObject({ estado: { paso: "confirmar", fecha, barberoId: barbero.id, inicio: expect.any(String) } });
+    await db.servicio.update({ where: { id: servicio.id }, data: { precioCentavos: 5000 } });
+    expect((await simular("confirmar")).texto).toContain("Cambió el precio o la duración");
+    expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBe(0);
+    for (const texto of ["reservar", "1", "1", fecha, "1"]) await simular(texto);
     expect((await simular("confirmar")).texto).toContain("quedó confirmada");
-    expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CONFIRMADA" });
+    expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CONFIRMADA", precioCentavos: 5000 });
     for (const texto of ["cancelar", "1", "confirmar"]) await simular(texto);
     expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CANCELADA" });
     const conexiones = new ConexionesWhatsappPrisma(db, new CifradoTokenWhatsapp(Buffer.from("ab".repeat(32), "hex")));
@@ -267,6 +273,11 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
 
     fetchReal.mockResolvedValueOnce(Response.json({ error: {} }, { status: 403 }));
     expect((await app.inject({ method: "DELETE", url: alta, headers: metaHeaders })).json()).toEqual({ estado: "pendiente-meta" });
+    const liberarNumero = (headersLiberar = headers, idNumero = phoneNumberId) => app.inject({
+      method: "POST", url: `${base}/conexion/liberar`, headers: headersLiberar,
+      payload: { phoneNumberId: idNumero, confirmar: true },
+    });
+    expect((await liberarNumero()).statusCode).toBe(409);
     expect(await directorio.porPhoneNumberId(phoneNumberId)).toBeNull();
     expect(await directorio.porPhoneNumberId(otroNumero)).toMatchObject({ id: otra.id });
     fetchReal.mockResolvedValueOnce(suscrita()).mockResolvedValueOnce(Response.json({ data: [{ id: phoneNumberId }] }))
@@ -318,6 +329,36 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     expect((await guardarManual()).statusCode).toBe(200);
     expect(await conexiones.tokenActivo(barberia.id, phoneNumberId)).toBe(tokenManual);
     expect((await db.conexionWhatsapp.findUniqueOrThrow({ where: { barberiaId: barberia.id } })).tokenCifrado).toMatch(/^v1\./);
+
+    // La desvinculación detiene el envío. Liberar permite que otra barbería verifique el mismo número.
+    await db.barberia.update({ where: { id: barberia.id }, data: { whatsappPhoneNumberId: phoneNumberId } });
+    expect((await liberarNumero()).statusCode).toBe(409);
+    expect((await liberarNumero(otroDueno)).statusCode).toBe(403);
+    expect((await app.inject({ method: "DELETE", url: `${base}/conexion`, headers })).statusCode).toBe(200);
+    const verificarDestino = () => app.inject({
+      method: "PUT", url: `/api/admin/barberias/${otra.id}/whatsapp/conexion`, headers,
+      payload: { phoneNumberId, wabaId: "10001", numero: telefono, expiraEn: null, token: "token-ficticio-para-el-destino" },
+    });
+    expect((await verificarDestino()).statusCode).toBe(409);
+    expect((await liberarNumero(headers, otroNumero)).statusCode).toBe(409);
+    const liberada = await liberarNumero();
+    expect(liberada.statusCode, liberada.body).toBe(204);
+    expect(await conexiones.porNumero(phoneNumberId)).toBeNull();
+    expect(await conexiones.porNumeroLegado(phoneNumberId)).toBeNull();
+    expect(await conexiones.porBarberia(barberia.id)).toMatchObject({ phoneNumberId: null, wabaId: null, credencialGuardada: false, ajustes: { chatbot: true } });
+    expect(await db.registroAuditoria.count({ where: { barberiaId: barberia.id, accion: "whatsapp.liberar-numero" } })).toBe(1);
+    fetchReal.mockResolvedValueOnce(numeroGraph(phoneNumberId, true)).mockResolvedValueOnce(Response.json({ data: [{ id: phoneNumberId }] }));
+    const destino = await verificarDestino();
+    expect(destino.statusCode, destino.body).toBe(200);
+    expect(await directorio.porPhoneNumberId(phoneNumberId)).toMatchObject({ id: otra.id });
+    expect(await conexiones.tokenActivo(barberia.id, phoneNumberId)).toBeNull();
+    expect(await conexiones.tokenActivo(otra.id, phoneNumberId)).toBe("token-ficticio-para-el-destino");
+    expect(await registro.ultimoEntrante(otra.id, telefono, phoneNumberId)).toBeNull();
+    expect(await registro.ultimoEntrante(barberia.id, telefono, phoneNumberId)).toBeInstanceOf(Date);
+    expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBeGreaterThan(0);
+    await emitir("messages", { ...mensaje, messages: [{ ...mensaje.messages[0], id: "wamid.anterior-al-traslado",
+      timestamp: String(Math.floor(Date.now() / 1000) - 5) }] });
+    expect(await db.mensajeWhatsapp.count({ where: { waMessageId: "wamid.anterior-al-traslado" } })).toBe(0);
 
     // Simula dos administradores que intentan asociar el mismo número al mismo tiempo.
     const numeroNuevo = "10000000000003";

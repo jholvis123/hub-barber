@@ -1,7 +1,7 @@
 import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { BarberiaMensajeria } from "../puertos/directorio-barberias.js";
-import type { OpcionTocable } from "../puertos/conversaciones-whatsapp.js";
-import type { BotonRespuesta, FilaLista, ImagenAlmacen, MensajeSaliente } from "./mensaje-saliente.js";
+import type { OpcionTocable, RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
+import { ajustarLimites, recortar, type BotonRespuesta, type FilaLista, type ImagenAlmacen, type MensajeSaliente } from "./mensaje-saliente.js";
 
 /**
  * Botones del menú del bot. Cada id equivale a un comando escrito: al tocarlo, el bot responde con
@@ -88,12 +88,24 @@ export function listaMasOpciones(barberia: BarberiaMensajeria): MensajeSaliente 
  * Respuesta de la conversación con sus opciones para tocar: hasta 3 como botones, más como lista.
  * El texto se conserva igual (sirve también a quien prefiere escribir).
  */
-export function respuestaConOpciones(texto: string, opciones: OpcionTocable[]): MensajeSaliente {
-  if (opciones.length <= 3) {
-    return { tipo: "botones", cuerpo: texto, botones: opciones.map((o) => ({ id: o.id, titulo: o.titulo })) };
+export function respuestaConOpciones(texto: string, opciones: OpcionTocable[], imagen?: ImagenAlmacen): MensajeSaliente {
+  if (opciones.length <= 3 && new Set(opciones.map((opcion) => recortar(opcion.titulo, 20))).size === opciones.length) {
+    return { tipo: "botones", cuerpo: texto, botones: opciones.map((o) => ({ id: o.id, titulo: o.titulo })), ...(imagen && { imagen }) };
   }
   return {
     tipo: "lista", cuerpo: texto, textoBoton: "Elegir",
     secciones: [{ filas: opciones.slice(0, 10).map((o) => ({ id: o.id, titulo: o.titulo, ...(o.descripcion ? { descripcion: o.descripcion } : {}) })) }],
   };
+}
+
+/** Previsualización sin credenciales ni IDs accionables. Aplica los mismos límites que el canal real. */
+export function vistaPreviaConversacion(respuesta: RespuestaConversacion, ajustes: AjustesWhatsapp) {
+  const ficha = respuesta.fichaServicio;
+  const imagen = ficha?.imagenUrl && (ajustes.presentacion?.imagenes ?? "todas") === "todas"
+    ? { url: ficha.imagenUrl, alt: ficha.nombre } : undefined;
+  if (!presentacionInteractiva(ajustes) || !respuesta.tocables?.length) return imagen ? { imagen, opciones: [] } : undefined;
+  const mensaje = ajustarLimites(respuestaConOpciones(respuesta.texto, respuesta.tocables));
+  if (mensaje.tipo === "botones") return { imagen, tipoOpciones: "botones" as const, opciones: mensaje.botones.map(({ titulo }) => ({ titulo })) };
+  if (mensaje.tipo === "lista") return { tipoOpciones: "lista" as const,
+    opciones: mensaje.secciones.flatMap(({ filas }) => filas.map(({ titulo, descripcion }) => ({ titulo, descripcion }))) };
 }

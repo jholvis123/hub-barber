@@ -1,11 +1,13 @@
 import type { ConfigMensajeria } from "./config-mensajeria.js";
 import type { EstadoSincronizacion } from "./sincronizacion-coex.js";
+import type { Actor } from "../../compartido/seguridad/actor.js";
 
 export const FUNCIONES_WHATSAPP = ["servicios", "barberos", "horarios", "reservas", "cancelaciones", "avisarCliente", "avisarBarbero", "avisarDueno"] as const;
 export type FuncionWhatsapp = typeof FUNCIONES_WHATSAPP[number];
 
 export interface AjustesWhatsapp {
   chatbot: boolean;
+  transcribirVoz?: boolean;
   botHabilitado?: boolean;
   recordatorios?: boolean;
   horasRecordatorio?: number | null;
@@ -18,8 +20,8 @@ export interface AjustesWhatsapp {
   /** Cómo se ven las respuestas del bot. Sin este ajuste, se usan botones y fotos (el valor por defecto). */
   presentacion?: PresentacionWhatsapp;
   /**
-   * Por defecto las reservas nuevas se hacen en la web: el bot manda el enlace personal.
-   * Con true, el bot guía la reserva completa dentro del chat.
+   * Por defecto el bot guía la reserva completa dentro del chat.
+   * Con false, el cliente puede pedir el enlace expresamente.
    */
   reservarEnChat?: boolean;
 }
@@ -62,6 +64,7 @@ export interface ConexionesWhatsapp {
   guardarAjustes(barberiaId: string, ajustes: AjustesWhatsapp): Promise<void>;
   conectar(barberiaId: string, datos: DatosConexionWhatsapp, verificadaEn: Date, token?: string): Promise<void>;
   revocar(barberiaId: string, fecha: Date): Promise<void>;
+  liberar(barberiaId: string, phoneNumberId: string, actor: Actor): Promise<void>;
 }
 
 /** El adaptador resuelve y comprueba la credencial en el servidor, sin devolverla al caso de uso. */

@@ -61,6 +61,19 @@ export function useConexionWhatsapp(barberiaId: string) {
   });
 }
 
+export function useLiberarNumeroWhatsapp(barberiaId: string) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (phoneNumberId: string) => pedirAdmin<void>(`${ruta(barberiaId)}/conexion/liberar`, {
+      metodo: "POST", cuerpo: { phoneNumberId, confirmar: true },
+    }),
+    onSuccess: () => Promise.all([
+      cache.invalidateQueries({ queryKey: clave(barberiaId) }),
+      cache.invalidateQueries({ queryKey: ["ia-whatsapp", barberiaId] }),
+    ]),
+  });
+}
+
 export function useSimularWhatsapp(barberiaId: string) {
   const cache = useQueryClient();
   return useMutation({

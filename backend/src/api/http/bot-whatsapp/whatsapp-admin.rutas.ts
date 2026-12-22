@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AdministrarWhatsapp } from "../../../application/bot-whatsapp/casos/administrar-whatsapp.js";
 import type { AltaWhatsapp } from "../../../application/bot-whatsapp/casos/alta-whatsapp.js";
 import type { ConversarWhatsapp } from "../../../application/bot-whatsapp/casos/conversar-whatsapp.js";
+import { vistaPreviaConversacion } from "../../../application/bot-whatsapp/mensajes/presentacion.js";
 import type { SincronizarCoexistencia } from "../../../application/bot-whatsapp/casos/sincronizar-coexistencia.js";
 import { USOS_PLANTILLA, type PlantillasWhatsapp } from "../../../application/bot-whatsapp/casos/plantillas-whatsapp.js";
 import { FUNCIONES_WHATSAPP } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
@@ -21,6 +22,7 @@ const asignaciones = z.strictObject({
 });
 const ajustes = z.strictObject({
   chatbot: z.boolean(),
+  transcribirVoz: z.boolean().optional(),
   botHabilitado: z.boolean().optional(),
   recordatorios: z.boolean().optional(),
   horasRecordatorio: z.number().int().min(1).max(168).nullable().optional(),
@@ -106,6 +108,12 @@ export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencia
     const resultado = await d.administrar.revocar(barberiaId);
     await auditar(p, barberiaId, "whatsapp.desvincular-manual");
     return r.header("Cache-Control", "no-store").send(resultado);
+  });
+  api.post(`${base}/conexion/liberar`, { ...soloPanel, bodyLimit: 1024 }, async (p, r) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    const { phoneNumberId } = z.strictObject({ phoneNumberId: idMeta, confirmar: z.literal(true) }).parse(p.body);
+    await d.administrar.liberar(barberiaId, phoneNumberId, actorDe(p));
+    return r.code(204).send();
   });
   api.post(`${base}/alta-meta/sincronizacion`, { ...soloPanel, bodyLimit: 1024 }, async (p, r) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
@@ -220,6 +228,7 @@ export function registrarRutasWhatsappAdmin(api: FastifyInstance, d: Dependencia
       ajustes: config,
     });
     return r.send({ texto: respuesta.texto, paso: respuesta.estado.paso, abrirWeb: !!respuesta.abrirWeb,
+      vista: vistaPreviaConversacion(respuesta, config),
       motor: respuesta.motor ?? "reglas", fallback: respuesta.fallback });
   });
 }

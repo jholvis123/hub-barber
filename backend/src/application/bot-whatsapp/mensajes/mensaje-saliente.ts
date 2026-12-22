@@ -32,6 +32,7 @@ export interface SeccionLista {
 
 export type MensajeSaliente =
   | { tipo: "texto"; texto: string }
+  | { tipo: "imagen"; cuerpo: string; imagen: ImagenSaliente }
   /** Texto con un botón que abre una URL (ej. "Reservar cita") y, opcional, una imagen arriba. */
   | { tipo: "enlace"; cuerpo: string; textoBoton: string; url: string; pie?: string; imagen?: ImagenSaliente }
   /** Texto con hasta 3 botones de respuesta y, opcional, una imagen arriba. */
@@ -58,6 +59,8 @@ export function recortar(texto: string, maximo: number): string {
 export function ajustarLimites(m: MensajeSaliente): MensajeSaliente {
   const pie = (texto?: string) => texto ? { pie: recortar(texto, 60) } : {};
   switch (m.tipo) {
+    case "imagen":
+      return { ...m, cuerpo: recortar(m.cuerpo, 1024) };
     case "botones":
       return { ...m, cuerpo: recortar(m.cuerpo, 1024), ...pie(m.pie),
         botones: m.botones.slice(0, 3).map((b) => ({ id: b.id.slice(0, 256), titulo: recortar(b.titulo, 20) })) };
@@ -72,7 +75,7 @@ export function ajustarLimites(m: MensajeSaliente): MensajeSaliente {
         restantes -= filas.length;
         return { ...(s.titulo ? { titulo: recortar(s.titulo, 24) } : {}), filas };
       }).filter((s) => s.filas.length);
-      return { ...m, cuerpo: recortar(m.cuerpo, 4096), textoBoton: recortar(m.textoBoton, 20), secciones,
+      return { ...m, cuerpo: recortar(m.cuerpo, 1024), textoBoton: recortar(m.textoBoton, 20), secciones,
         ...(m.encabezado ? { encabezado: recortar(m.encabezado, 60) } : {}), ...pie(m.pie) };
     }
     default:

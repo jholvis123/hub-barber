@@ -15,13 +15,16 @@ import { armarAviso, enlaceReserva } from "./armar-aviso.js";
 import type { EnviadorMensajes } from "./enviador-mensajes.js";
 import type { ConversarWhatsapp } from "./conversar-whatsapp.js";
 import type { AtencionWhatsapp } from "./atencion-whatsapp.js";
-import type { MensajeSaliente } from "../mensajes/mensaje-saliente.js";
+import type { ImagenAlmacen, MensajeSaliente } from "../mensajes/mensaje-saliente.js";
 import type { ClaveAtencion } from "../puertos/atencion-whatsapp.js";
 import { EDAD_MAX_EVENTO_CHAT_MS, type ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
-import { redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
+import { normalizarChat, redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import type { ResultadoInterpretacion } from "../puertos/interpretador-conversacion.js";
+import { detalleSellos, filaSellos } from "../mensajes/textos-sellos.js";
+import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
+import { etiquetaHora, fechaLocal, minutoLocal } from "../../../domain/compartido/zona-horaria.js";
 
 type ResponderChat = (mensaje: MensajeSaliente) => Promise<boolean>;
 
@@ -51,6 +54,12 @@ export interface DependenciasAtender {
   atencion?: AtencionWhatsapp;
   proteccion?: { control: ProteccionChatWhatsapp; reloj: Reloj };
   medicion?: MedicionChat;
+  fotoServicio?: (barberiaId: string, servicioId: string) => Promise<ImagenAlmacen | undefined>;
+  tarjetaSellos?: (barberiaId: string, telefono: string) => Promise<TarjetaSellosDto | null>;
+  imagenSellos?: (tarjeta: TarjetaSellosDto, color: string | null) => Promise<Uint8Array>;
+  ultimasVisitas?: (barberiaId: string, telefono: string) => Promise<{ inicio: Date; servicio: { nombre: string }; barbero: { nombre: string } }[]>;
+  agendaEquipo?: (barberia: BarberiaMensajeria, telefono: string) => Promise<{ inicio: Date; servicio: string; barbero: string }[] | null>;
+  transcribir?: (clave: ClaveAtencion, operacion: string, audioId: string, vigente: () => Promise<boolean>) => Promise<string | null>;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
 }
@@ -62,13 +71,17 @@ export class AtenderMensajeEntrante {
   async ejecutar(mensaje: MensajeEntrante): Promise<ResultadoAtencion> {
     const barberia = await this.d.directorio.porPhoneNumberId(mensaje.phoneNumberId);
     if (!barberia || (barberia.messagingAccountId && barberia.messagingAccountId !== mensaje.messagingAccountId)) return "barberia-desconocida";
+    // Meta tiene resolución de segundos. Un evento anterior a la nueva conexión no pertenece a su titular.
+    if (barberia.verificadaWhatsappEn && +mensaje.recibidoEn < Math.floor(+barberia.verificadaWhatsappEn / 1000) * 1000) {
+      return "barberia-desconocida";
+    }
 
     const ambito = { barberiaId: barberia.id, phoneNumberId: mensaje.phoneNumberId, destinatario: mensaje.telefono };
     const destinatario = await this.d.atencion?.identificar(ambito, mensaje.bsuid) ?? mensaje.telefono;
     const texto = [...(mensaje.texto ?? "")];
     const seguro = { ...mensaje, telefono: destinatario, nombrePerfil: mensaje.nombrePerfil ? redactarCredenciales(mensaje.nombrePerfil) : null };
     const esNuevo = await this.d.registro.registrarEntrante(barberia.id, { ...seguro, telefono: destinatario,
-      texto: mensaje.texto === null ? null : texto.length > 1000 ? "[Mensaje demasiado largo]" : redactarCredenciales(mensaje.texto) });
+      texto: mensaje.tipo === "audio" ? "[Nota de voz]" : mensaje.texto === null ? null : texto.length > 1000 ? "[Mensaje demasiado largo]" : redactarCredenciales(mensaje.texto) });
     if (!esNuevo) return "duplicado";
     this.d.medicion?.identificar(barberia.id);
     if (!this.d.atencion && barberia.ajustesWhatsapp?.atencionHumana) return "atencion-humana";
@@ -98,8 +111,9 @@ export class AtenderMensajeEntrante {
 
   private async procesar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, clave: ClaveAtencion, operacion?: string, memoriaMensajes?: number,
     memoriaHoras?: number): Promise<ResultadoAtencion> {
-    const revision = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "");
-    if (revision === null) return "atencion-humana";
+    const revisionInicial = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "");
+    if (revisionInicial === null) return "atencion-humana";
+    let revision = revisionInicial;
     const proteccion = this.d.proteccion;
     const vigente = async () => {
       if (!operacion || !proteccion) return true;
@@ -131,10 +145,43 @@ export class AtenderMensajeEntrante {
     if (intencion.tipo === "reservar") {
       if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
         await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
-        return await responder(textos.bienvenidaEquipo(barberia.nombre)) ? "equipo-saludado" : "atencion-humana";
+        const pideAgenda = /^(?:(?:ver |resumen de )?(?:mi |la )?agenda(?: de hoy)?|mis citas de hoy)$/.test(normalizarChat(mensaje.texto ?? ""));
+        const agenda = pideAgenda ? await this.d.agendaEquipo?.(barberia, mensaje.telefono) : null;
+        const salida: MensajeSaliente = agenda ? { tipo: "texto", texto: agenda.length
+          ? `Hoy tienes ${agenda.length} ${agenda.length === 1 ? "cita" : "citas"}:\n${agenda.slice(0, 12).map(({ inicio, servicio, barbero }) =>
+            `${etiquetaHora(minutoLocal(inicio, barberia.zonaHoraria))} · ${servicio} · ${barbero}`).join("\n")}${agenda.length > 12 ? "\nConsulta el resto en el panel." : ""}`
+          : "No hay citas vigentes en tu agenda de hoy." } : textos.bienvenidaEquipo(barberia.nombre);
+        return await responder(salida) ? "equipo-saludado" : "atencion-humana";
       }
       const ajustes = barberia.ajustesWhatsapp;
+      if (mensaje.tipo === "audio") {
+        const transcripcion = ajustes?.chatbot && ajustes.transcribirVoz && mensaje.audioId && operacion && await vigente()
+          ? await this.d.transcribir?.(clave, operacion, mensaje.audioId, vigente).catch(() => null) : null;
+        if (!transcripcion) return await responder({ tipo: "texto", texto: "No pude procesar la nota de voz. ¿Me escribes tu consulta?" })
+          ? "conversacion-atendida" : "atencion-humana";
+        if (!await vigente()) return "limitada";
+        mensaje = { ...mensaje, texto: transcripcion };
+        const revisionVoz = await this.d.atencion?.iniciar(clave, barberia, transcripcion);
+        if (revisionVoz === null) return "atencion-humana";
+        revision = revisionVoz;
+      }
       if (this.d.conversar && ajustes?.chatbot) {
+        const consulta = normalizarChat(mensaje.texto ?? "");
+        if (this.d.tarjetaSellos && /^(?:cuantos (?:sellos|puntos) (?:tengo|llevo)|(?:quiero ver )?mi tarjeta(?: de sellos)?|(?:mis|ver mis) (?:sellos|puntos|premios)|(?:tengo|me queda) (?:algun |un )?premio|sellos)$/.test(consulta)) {
+          const tarjeta = await this.d.tarjetaSellos(barberia.id, clave.destinatario);
+          const texto = tarjeta ? `Tu tarjeta: ${Math.min(tarjeta.sellos, tarjeta.meta)}/${tarjeta.meta} sellos\n${filaSellos(tarjeta)}\n${detalleSellos(tarjeta)}`
+            : "La tarjeta de sellos no está habilitada en esta barbería.";
+          const imagen = tarjeta && ajustes.presentacion?.imagenes !== "ninguna"
+            ? await this.d.imagenSellos?.(tarjeta, barberia.colorPrimario).catch(() => undefined) : undefined;
+          return await responder(imagen ? { tipo: "imagen", cuerpo: texto, imagen } : { tipo: "texto", texto })
+            ? "conversacion-atendida" : "atencion-humana";
+        }
+        if (this.d.ultimasVisitas && memoriaMensajes !== 0 &&
+          /^(?:mi ultima visita|cuando fue mi ultima (?:visita|cita)|(?:cual es )?mi (?:barbero|servicio|horario) habitual)$/.test(consulta)) {
+          const visitas = await this.d.ultimasVisitas(barberia.id, clave.destinatario);
+          return await responder({ tipo: "texto", texto: this.resumirVisitas(visitas, consulta, barberia.zonaHoraria) })
+            ? "conversacion-atendida" : "atencion-humana";
+        }
         const conversar = this.d.conversar;
         const interactiva = presentacionInteractiva(ajustes);
         if (interactiva && mensaje.botonId === BOTON_MAS_OPCIONES) {
@@ -147,6 +194,7 @@ export class AtenderMensajeEntrante {
           ...claveConversacion,
           slug: barberia.slug, telefono: clave.destinatario, nombre: mensaje.nombrePerfil,
           texto: comando ?? mensaje.texto ?? "", ajustes, memoriaMensajes, memoriaHoras, recibidoEn: mensaje.recibidoEn, vigente,
+          desdeVoz: mensaje.tipo === "audio",
           ...(comando && { motor: "reglas" as const }),
           ...(!comando && mensaje.tipo === "boton" && { botonId: mensaje.botonId }),
           revisionCatalogo: barberia.revisionCatalogo,
@@ -174,14 +222,12 @@ export class AtenderMensajeEntrante {
           }
           return resultado;
         }
+        const imagen = (ajustes.presentacion?.imagenes ?? "todas") === "todas" && respuesta.fichaServicio?.imagenUrl
+          ? await this.d.fotoServicio?.(barberia.id, respuesta.fichaServicio.id).catch(() => undefined) : undefined;
         const saliente: MensajeSaliente = interactiva && respuesta.vista === "menu"
-          ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.motor && respuesta.motor !== "reglas" ? respuesta.texto : undefined)
-          : respuesta.ofrecerWeb && !ajustes.reservarEnChat && ajustes.funciones.reservas
-            ? textos.conEnlaceReserva(respuesta.texto, await this.urlInvitacion(barberia, mensaje))
-          : interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables)
-          // Si el bot no entendió y no hay nada en curso, ofrece los botones del menú en vez de dejar al cliente adivinando.
-          : interactiva && respuesta.aclaracion && respuesta.estado.paso === "menu"
-            ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.texto, false)
+          ? tarjetaBienvenida(barberia, mensaje.nombrePerfil)
+          : interactiva && respuesta.tocables?.length ? respuestaConOpciones(respuesta.texto, respuesta.tocables, imagen)
+          : imagen ? { tipo: "imagen", cuerpo: respuesta.texto, imagen }
           : { tipo: "texto", texto: respuesta.texto };
         if (!await responder(saliente)) return "atencion-humana";
         if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
@@ -194,6 +240,19 @@ export class AtenderMensajeEntrante {
       return "cancelacion-desactivada";
     }
     return this.cambiarReserva(barberia, mensaje, intencion.tipo, intencion.reservaId, responder, vigente);
+  }
+
+  private resumirVisitas(visitas: Awaited<ReturnType<NonNullable<DependenciasAtender["ultimasVisitas"]>>>, consulta: string, zona: string) {
+    const ultima = visitas[0];
+    if (!ultima) return "No encontré visitas completadas para este número.";
+    if (consulta.includes("ultima")) return `Tu última visita fue el ${fechaLocal(ultima.inicio, zona)}: ${ultima.servicio.nombre} con ${ultima.barbero.nombre}.`;
+    const etiquetas = visitas.map((visita) => consulta.includes("barbero") ? visita.barbero.nombre
+      : consulta.includes("servicio") ? visita.servicio.nombre
+      : minutoLocal(visita.inicio, zona) < 720 ? "por la mañana" : minutoLocal(visita.inicio, zona) < 1080 ? "por la tarde" : "por la noche");
+    const frecuencias = new Map<string, number>();
+    for (const etiqueta of etiquetas) frecuencias.set(etiqueta, (frecuencias.get(etiqueta) ?? 0) + 1);
+    const [habitual, veces] = [...frecuencias].sort((a, b) => b[1] - a[1])[0]!;
+    return veces > 1 ? `En tus visitas recientes, lo más frecuente fue: ${habitual}.` : "Todavía no veo una preferencia repetida en tus visitas.";
   }
 
   private async invitar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat): Promise<ResultadoAtencion> {
@@ -266,6 +325,10 @@ export class AtenderMensajeEntrante {
     if (accion === "confirmar") {
       await responder(textos.reservaConfirmada(armarAviso(barberia, reserva)));
       return "confirmada";
+    }
+    if (barberia.ajustesWhatsapp?.chatbot && barberia.ajustesWhatsapp?.reservarEnChat !== false) {
+      await responder({ tipo: "texto", texto: "Tu cita fue cancelada. Si quieres otra hora, dime cuándo te queda bien." });
+      return "cancelada";
     }
     const url = await this.urlInvitacion(barberia, { ...mensaje, nombrePerfil: reserva.nombreCliente ?? mensaje.nombrePerfil });
     await responder(textos.reservaCancelada({ url }));

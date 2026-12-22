@@ -1,3 +1,5 @@
+import type { VistaMensajeWhatsappAdmin } from "./whatsapp.js";
+
 export type ProveedorIaWhatsapp = "reglas" | "gemini" | "openai" | "deepseek" | "anthropic" | "groq" | "cloudflare" | "openrouter" | "ollama";
 export type ModeloIaWhatsapp = string;
 export type EstadoCredencialIa = "sin-clave" | "verificada" | "sin-verificar";
@@ -108,5 +110,6 @@ export interface SimulacionIaWhatsapp {
     cita: string | null;
     ms?: number;
     redaccionIa?: boolean;
+    vista?: VistaMensajeWhatsappAdmin;
   }[];
 }

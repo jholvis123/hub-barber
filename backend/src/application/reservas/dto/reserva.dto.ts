@@ -10,6 +10,8 @@ export interface NuevaReservaDto {
   notas?: string | null;
   /** El cliente ya aceptó la propuesta (chat de WhatsApp): nace confirmada y no se le vuelve a preguntar. */
   confirmada?: boolean;
+  /** Datos del servicio que el cliente aceptó en la propuesta del chat. */
+  cotizacion?: { precioCentavos: number; duracionMin: number; moneda: string };
 }
 
 export interface ReservaDto {

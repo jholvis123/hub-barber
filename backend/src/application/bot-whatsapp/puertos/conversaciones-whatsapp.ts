@@ -36,6 +36,8 @@ export interface EstadoConversacion extends SeleccionConversacion {
   intencion?: "horarios" | "reservar" | "reprogramar";
   memoria?: SeleccionConversacion;
   inicio?: string;
+  cotizacion?: { precioCentavos: number; duracionMin: number; moneda: string };
+  fichaServicioId?: string;
   reservaId?: string;
   inicioAnterior?: string;
   opciones?: OpcionConversacion[];
@@ -89,8 +91,7 @@ export interface RespuestaConversacion {
   vista?: "menu";
   /** Opciones que el cliente puede tocar en lugar de escribir (botones o lista). Las arma el código, nunca la IA. */
   tocables?: OpcionTocable[];
-  /** Respuesta de precios o servicios: se acompaña del botón «Reservar en la web». */
-  ofrecerWeb?: boolean;
+  fichaServicio?: { id: string; nombre: string; imagenUrl: string | null };
 }
 
 export interface OpcionTocable {

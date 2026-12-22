@@ -10,7 +10,7 @@ import { AJUSTES_WHATSAPP, type AjustesWhatsapp } from "../../../src/application
 import type { BarberiaMensajeria } from "../../../src/application/bot-whatsapp/puertos/directorio-barberias.js";
 import type { RespuestaConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
 import { CanalWhatsappCloud } from "../../../src/infrastructure/mensajeria/whatsapp/canal-whatsapp-cloud.js";
-import { MediosWhatsapp } from "../../../src/infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
+import { imagenTarjetaSellos, MediosWhatsapp } from "../../../src/infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
 
 const PHONE_NUMBER_ID = "100000000000001";
 const PARA = "+12025550101";
@@ -87,6 +87,19 @@ describe("canal de Meta con listas y fotos del almacén", () => {
     expect(JSON.parse(String(pedir.mock.calls[0]![1]?.body)).interactive.header).toBeUndefined();
   });
 
+  it("envía la tarjeta de sellos como PNG con un resumen legible separado", async () => {
+    const png = await imagenTarjetaSellos({ sellos: 4, meta: 6 }, "#228822");
+    expect((await sharp(png).metadata()).format).toBe("png");
+    const pedir = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: "media-sellos" }))
+      .mockResolvedValueOnce(Response.json({ messages: [{ id: "wamid.sellos" }] }));
+    vi.stubGlobal("fetch", pedir);
+    await new CanalWhatsappCloud({ token: "t", versionApi: "v25.0" }).enviar(PHONE_NUMBER_ID, PARA,
+      { tipo: "imagen", cuerpo: "Tu tarjeta: 4/6 sellos", imagen: png });
+    expect(JSON.parse(String(pedir.mock.calls[1]![1]?.body))).toMatchObject({
+      type: "image", image: { id: "media-sellos", caption: "Tu tarjeta: 4/6 sellos" },
+    });
+  });
+
   it("recorta botones y filas a los límites de WhatsApp", () => {
     const ajustado = ajustarLimites({ tipo: "botones", cuerpo: "Hola", botones: [
       { id: "a", titulo: "Un título demasiado largo para un botón" }, { id: "b", titulo: "B" }, { id: "c", titulo: "C" }, { id: "d", titulo: "D" },
@@ -102,7 +115,8 @@ describe("canal de Meta con listas y fotos del almacén", () => {
 });
 
 describe("saludo con botones en la conversación", () => {
-  function preparar(respuesta: Partial<RespuestaConversacion>, conAjustes = ajustes) {
+  function preparar(respuesta: Partial<RespuestaConversacion>, conAjustes = ajustes,
+    dependencias: Partial<ConstructorParameters<typeof AtenderMensajeEntrante>[0]> = {}) {
     const enviados: MensajeSaliente[] = [];
     const ejecutar = vi.fn(async () => ({ estado: { paso: "menu" }, texto: "¡Buenas! ¿En qué te puedo ayudar?", ...respuesta }) as RespuestaConversacion);
     const conversar = { ejecutar, registrarEnvio: vi.fn() } as unknown as ConversarWhatsapp;
@@ -115,7 +129,9 @@ describe("saludo con botones en la conversación", () => {
       firmador: { firmarInvitacion: async () => "token" } as never,
       enviador: { enviar: async (_b: unknown, _t: string, m: MensajeSaliente) => { enviados.push(m); return true; } } as never,
       config: { urlFrontend: "https://reservas.example.invalid" },
+      fotoServicio: async () => ({ clave: "barberias/b1/servicio.webp" }),
       conversar,
+      ...dependencias,
     });
     const recibir = (m: Partial<MensajeEntrante>) => atender.ejecutar({
       phoneNumberId: PHONE_NUMBER_ID, telefono: PARA, nombrePerfil: "Ana", waMessageId: `wamid.${Math.random()}`,
@@ -137,10 +153,10 @@ describe("saludo con botones en la conversación", () => {
     expect(c.enviados[0]).toMatchObject({ tipo: "botones", imagen: { clave: barberia.fotoEntrada } });
   });
 
-  it("si no entendió, ofrece los botones del menú sin repetir la foto", async () => {
+  it("si no entendió, hace una pregunta sin volver a enviar el menú", async () => {
     const c = preparar({ aclaracion: true, texto: "¿Buscas un corte, un horario o ayuda con una cita?" });
     await c.recibir({ texto: "xyz" });
-    expect(c.enviados[0]).toMatchObject({ tipo: "botones", cuerpo: "¿Buscas un corte, un horario o ayuda con una cita?" });
+    expect(c.enviados[0]).toEqual({ tipo: "texto", texto: "¿Buscas un corte, un horario o ayuda con una cita?" });
     expect(c.enviados[0]).not.toHaveProperty("imagen");
   });
 
@@ -157,16 +173,42 @@ describe("saludo con botones en la conversación", () => {
     expect(c.ejecutar).not.toHaveBeenCalled();
   });
 
-  it("con precios, envía el botón «Reservar en la web» con el enlace personal", async () => {
-    const c = preparar({ texto: "Corte: Bs 40", ofrecerWeb: true });
+  it("acompaña el precio con la foto del servicio y opciones por chat", async () => {
+    const c = preparar({ texto: "Corte: Bs 40", fichaServicio: { id: "s1", nombre: "Corte", imagenUrl: "/foto.webp" },
+      tocables: [{ id: "s:reservar:s1", titulo: "Reservar servicio" }] });
     await c.recibir({ texto: "precios" });
-    expect(c.enviados[0]).toMatchObject({ tipo: "enlace", cuerpo: "Corte: Bs 40", textoBoton: "Reservar en la web",
-      url: expect.stringContaining("reservas.example.invalid/demo") });
+    expect(c.enviados[0]).toMatchObject({ tipo: "botones", cuerpo: "Corte: Bs 40", imagen: { clave: "barberias/b1/servicio.webp" },
+      botones: [{ id: "s:reservar:s1", titulo: "Reservar servicio" }] });
   });
 
-  it("«Agendar cita» manda el enlace de la web con la foto del local", async () => {
+  it("transcribe solo para una barbería habilitada, deduplica el audio y continúa en el mismo motor", async () => {
+    const transcribir = vi.fn().mockResolvedValue("¿Hay campo el domingo?");
+    const registrarEntrante = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const deps = {
+      transcribir,
+      registro: { registrarEntrante, registrarSaliente: async () => {}, ultimoEntrante: async () => null },
+      proteccion: { reloj: { ahora: () => new Date() }, control: {
+        admitir: async () => ({ operacion: "voz", memoriaMensajes: 5, memoriaHoras: 24 }),
+        vigente: async () => true, liberar: async () => {}, avisarCupo: async () => false, registrar: async () => {},
+      } },
+    };
+    const nota = { tipo: "audio" as const, texto: null, audioId: "12345", waMessageId: "wamid.voz" };
+    const c = preparar({ texto: "Encontré un horario." }, { ...ajustes, transcribirVoz: true }, deps);
+    expect(await c.recibir(nota)).toBe("conversacion-atendida");
+    expect(await c.recibir(nota)).toBe("duplicado");
+    expect(registrarEntrante).toHaveBeenCalledWith("b1", expect.objectContaining({ texto: "[Nota de voz]" }));
+    expect(transcribir).toHaveBeenCalledExactlyOnceWith({ barberiaId: "b1", phoneNumberId: PHONE_NUMBER_ID, destinatario: PARA },
+      "voz", "12345", expect.any(Function));
+    expect(c.ejecutar).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ desdeVoz: true, texto: "¿Hay campo el domingo?" }));
+    const apagado = preparar({}, ajustes, { ...deps, registro: { ...deps.registro, registrarEntrante: async () => true } });
+    await apagado.recibir(nota);
+    expect(transcribir).toHaveBeenCalledOnce();
+    expect(apagado.enviados[0]).toMatchObject({ tipo: "texto", texto: expect.stringContaining("¿Me escribes tu consulta?") });
+  });
+
+  it("envía el enlace web con la foto del local cuando se pide expresamente", async () => {
     const c = preparar({ abrirWeb: true });
-    await c.recibir({ tipo: "boton", texto: "Agendar cita", botonId: "m:reservar" });
+    await c.recibir({ texto: "web" });
     expect(c.enviados[0]).toMatchObject({ tipo: "enlace", textoBoton: "Reservar cita", imagen: { clave: barberia.fotoEntrada } });
   });
 

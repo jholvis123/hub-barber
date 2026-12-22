@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -67,7 +67,7 @@ describe("foto de la entrada", () => {
     await caso.subir(actor, "barberia-1", await jpg());
     const primera = estado.clave!;
     expect(primera).toMatch(/^barberias\/barberia-1\/entrada-[0-9a-f]{8}\.webp$/);
-    const meta = await sharp(join(carpeta, primera)).metadata();
+    const meta = await sharp(await readFile(join(carpeta, primera))).metadata();
     expect(Math.max(meta.width!, meta.height!)).toBe(1200);
 
     await caso.subir(actor, "barberia-1", await jpg());

@@ -47,4 +47,12 @@ export class ConsultasReservaPrisma implements ConsultasReserva {
       select: { id: true, inicio: true, servicio: { select: { nombre: true } }, barbero: { select: { nombre: true } } },
     });
   }
+
+  ultimasVisitasDelCliente(barberiaId: string, telefono: string) {
+    return this.db.reserva.findMany({
+      where: { barberiaId, cliente: { barberiaId, telefono }, estado: "COMPLETADA" },
+      orderBy: [{ inicio: "desc" }, { id: "desc" }], take: 8,
+      select: { inicio: true, servicio: { select: { nombre: true } }, barbero: { select: { nombre: true } } },
+    });
+  }
 }

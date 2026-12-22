@@ -38,11 +38,6 @@ export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: st
   };
 }
 
-/** Precios o servicios con el botón para reservar en la web. */
-export function conEnlaceReserva(cuerpo: string, url: string): MensajeSaliente {
-  return { tipo: "enlace", cuerpo, textoBoton: "Reservar en la web", url, pie: "El enlace vale por 24 horas" };
-}
-
 export function confirmacionReserva(a: AvisoReserva, imagen?: Uint8Array): MensajeSaliente {
   return {
     tipo: "botones",
@@ -67,13 +62,16 @@ export function citaConfirmada(a: AvisoReserva, imagen?: Uint8Array): MensajeSal
   };
 }
 
-export function recordatorio(a: AvisoReserva): MensajeSaliente {
+export function recordatorio(a: AvisoReserva, opciones = { interactivos: true, cancelar: true, reprogramar: false }): MensajeSaliente {
+  const cuerpo = `⏰ *Recordatorio*\n\n${saludo(a.nombreCliente)} Tienes cita en *${a.nombreBarberia}*.\n\n${detalle(a)}`;
+  if (!opciones.interactivos) return { tipo: "texto", texto: cuerpo };
   return {
     tipo: "botones",
-    cuerpo: `⏰ *Recordatorio*\n\n${saludo(a.nombreCliente)} Hoy tienes cita en *${a.nombreBarberia}*.\n\n${detalle(a)}`,
+    cuerpo,
     botones: [
       { id: idBoton("confirmar", a.reservaId), titulo: "Ahí estaré" },
-      { id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" },
+      ...(opciones.reprogramar ? [{ id: `r:${a.reservaId}`, titulo: "Cambiar horario" }] : []),
+      ...(opciones.cancelar ? [{ id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" }] : []),
     ],
   };
 }

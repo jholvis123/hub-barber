@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConversarWhatsapp } from "../../../src/application/bot-whatsapp/casos/conversar-whatsapp.js";
-import { AJUSTES_WHATSAPP } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
+import { AJUSTES_WHATSAPP, type AjustesWhatsapp } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import type { EstadoConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
 import type { BarberiaPublicaDto } from "../../../src/application/barberias/dto/barberia-publica.dto.js";
 import type { ReservaDto } from "../../../src/application/reservas/dto/reserva.dto.js";
 import { ErrorConflicto } from "../../../src/domain/compartido/error-dominio.js";
 import type { InterpretadorConversacion, LecturaConversacion } from "../../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
+import { CotizacionReservaCambio } from "../../../src/application/reservas/casos/crear-reserva.js";
 
 const telefono = "+12025550101";
 const fecha = "2027-01-03";
@@ -34,7 +35,7 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
   const disponibilidad = vi.fn().mockResolvedValue({
     fecha, zonaHoraria: barberia.zonaHoraria, horarios: [{ inicio, fin: reserva.fin, hora: "10:00", disponible: true }],
   });
-  const ajustes = { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat, funciones: { ...AJUSTES_WHATSAPP.funciones } };
+  const ajustes: AjustesWhatsapp = { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat, funciones: { ...AJUSTES_WHATSAPP.funciones } };
   const bot = new ConversarWhatsapp({
     conversaciones: {
       async procesar(clave, _ahora, decidir) {
@@ -48,9 +49,9 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
     disponibilidad: { ejecutar: disponibilidad }, crear: { ejecutar: crear },
     reservas: { obtener, confirmar, cancelar }, listar, reloj: { ahora: () => new Date("2027-01-01T02:00:00Z") }, interpretador, reprogramar,
   });
-  const enviar = (texto: string, barberiaId = "b1", interlocutor = telefono, recibidoEn?: Date) => bot.ejecutar({
+  const enviar = (texto: string, barberiaId = "b1", interlocutor = telefono, recibidoEn?: Date, desdeVoz?: boolean) => bot.ejecutar({
     texto, barberiaId, slug: barberiaId === "b2" ? "otra" : "demo",
-    interlocutor, telefono, canal: "meta:prueba", nombre: "Prueba", ajustes, recibidoEn,
+    interlocutor, telefono, canal: "meta:prueba", nombre: "Prueba", ajustes, recibidoEn, desdeVoz,
   });
   const tocar = (botonId: string, texto = "") => bot.ejecutar({
     texto, botonId, barberiaId: "b1", slug: "demo", interlocutor: telefono, telefono, canal: "meta:prueba", nombre: "Prueba", ajustes,
@@ -74,19 +75,20 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
   });
 
-  describe("por defecto la reserva nueva se hace en la web", () => {
-    it("«Quiero hacer un reserva», «Un corté» o el botón Agendar cita mandan el enlace", async () => {
+  describe("reservas nuevas dentro de WhatsApp", () => {
+    it("no envía enlaces automáticamente cuando las reservas nuevas por chat están deshabilitadas", async () => {
       for (const texto of ["Quiero hacer un reserva", "Un corté", "reservar"]) {
         const r = await preparar(undefined, barberia, false).enviar(texto);
-        expect(r.abrirWeb, texto).toBe(true);
+        expect(r.abrirWeb, texto).toBeFalsy();
         expect(r.estado.paso).toBe("menu");
       }
+      expect((await preparar(undefined, barberia, false).enviar("web")).abrirWeb).toBe(true);
     });
 
-    it("los precios se responden en el chat y ofrecen la web", async () => {
+    it("los precios permiten consultar horarios sin ofrecer reservar si está deshabilitado", async () => {
       const r = await preparar(undefined, barberia, false).enviar("cuánto cuesta el corte");
       expect(r.texto).toMatch(/Bs\s40/);
-      expect(r.ofrecerWeb).toBe(true);
+      expect(r.tocables?.map((opcion) => opcion.titulo)).toEqual(["Ver horarios"]);
       expect(r.abrirWeb).toBeFalsy();
     });
 
@@ -100,7 +102,7 @@ describe("conversación de WhatsApp", () => {
 
   it("sin IA entiende la conversación real: «Quiero hacer un reserva», «Un corté», «Ayuda con una cita»", async () => {
     const c = preparar();
-    expect((await c.enviar("Hola")).vista).toBe("menu");
+    expect((await c.enviar("Hola")).vista).toBeUndefined();
     const reserva = await c.enviar("Quiero hacer un reserva");
     expect(reserva.aclaracion).toBeFalsy();
     expect(reserva.estado).toMatchObject({ intencion: "reservar" });
@@ -144,9 +146,35 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
   });
 
-  it("marca el primer saludo y el menú para mostrarlos como tarjeta", async () => {
+  it("permite ver la ficha y elegir disponibilidad sin pasar por el menú ni exigir un barbero", async () => {
+    const catalogo = { ...barberia, servicios: [{ ...barberia.servicios[0]!, descripcion: "Incluye lavado.",
+      media: { tipo: "foto" as const, url: "/archivos/corte.webp", portadaUrl: null } }] };
+    const c = preparar(undefined, catalogo);
+    c.ajustes.reservarEnChat = undefined;
+    c.disponibilidad.mockImplementation(async ({ fecha: dia }) => ({ fecha: dia, zonaHoraria: barberia.zonaHoraria,
+      horarios: dia === fecha ? [{ inicio, fin: reserva.fin, hora: "10:00", disponible: true }] : [] }));
+    expect((await c.tocar("s:reservar:s1")).texto).toContain("ya no está vigente");
+    const ficha = await c.enviar("Cuánto cuesta el corte");
+    expect(ficha.fichaServicio?.imagenUrl).toBe("/archivos/corte.webp");
+    expect(ficha.texto).toContain("Incluye lavado.");
+    expect(ficha.texto).toContain("30 minutos");
+    const agenda = await c.enviar("Reservar ese servicio");
+    expect(agenda.abrirWeb).toBeFalsy();
+    expect(agenda.tocables?.[0]?.descripcion).toBe("Con Barbero");
+    const propuesta = await c.tocar(agenda.tocables![0]!.id);
+    expect(propuesta.estado.paso).toBe("confirmar");
+    expect(c.crear).not.toHaveBeenCalled();
+    expect((await c.enviar("sí", undefined, undefined, undefined, true)).texto).toContain("Para confirmar, escribe");
+    expect(c.crear).not.toHaveBeenCalled();
+    c.crear.mockRejectedValueOnce(new CotizacionReservaCambio());
+    expect((await c.enviar("sí")).texto).toContain("Cambió el precio o la duración");
+    expect((await c.enviar("sí")).estado.paso).toBe("menu");
+    expect(c.crear).toHaveBeenCalledOnce();
+  });
+
+  it("reserva la tarjeta para el menú solicitado", async () => {
     const c = preparar();
-    expect((await c.enviar("hola")).vista).toBe("menu");
+    expect((await c.enviar("hola")).vista).toBeUndefined();
     expect((await c.enviar("hola")).vista).toBeUndefined();
     expect((await c.enviar("menu")).vista).toBe("menu");
   });
@@ -268,7 +296,7 @@ describe("conversación de WhatsApp", () => {
     }
     expect(textos).toEqual([
       "Puedes elegir entre Corte — Bs 40 · 30 min.", "Sí, ese es el único servicio.", "Por ahora no tenemos más opciones.",
-      "¿Qué tipo de corte prefieres?", "Podrías probar Corte, por Bs 40.",
+      "¿Qué tipo de corte prefieres?", "Podrías probar Corte, por Bs 40.\nDuración: 30 min.",
     ]);
     expect(new Set(textos).size).toBe(textos.length);
     expect(interpretar).toHaveBeenCalledTimes(5);
@@ -297,8 +325,8 @@ describe("conversación de WhatsApp", () => {
     const c = preparar({ prioritario: true, interpretar: async () => ({
       motor: "gemini", lectura: { intencion: "desconocida", servicio: null, barbero: null, fecha: null, hora: null, ...lecturas.shift() },
     }) }, { ...barberia, servicios });
-    expect((await c.enviar("Cuánto sale el corte")).texto).toBe("Te paso el precio: Corte cuesta Bs 40.");
-    expect((await c.enviar("y algo mas barato bro?")).texto).toBe("Si buscas algo más barato, tienes Barba, por Bs 25.");
+    expect((await c.enviar("Cuánto sale el corte")).texto).toBe("Te paso el precio: Corte cuesta Bs 40.\nDuración: 30 min.");
+    expect((await c.enviar("y algo mas barato bro?")).texto).toContain("Si buscas algo más barato, tienes Barba, por Bs 25.");
     expect((await c.enviar("Compará corte y barba")).texto).toMatch(/Bs 40.*Bs 25/);
     expect((await c.enviar("Hacen depilacion laser?")).texto).toBe("No tenemos ese servicio en el catálogo.");
     expect(await c.enviar("¿Cuál me quedaría mejor? Solo puedo gastar hasta 20.")).toMatchObject({
@@ -367,6 +395,7 @@ describe("conversación de WhatsApp", () => {
     expect(hecha.texto).not.toMatch(/¿/);
     expect(c.crear).toHaveBeenCalledExactlyOnceWith({
       barberiaId: "b1", barberoId: "m1", servicioId: "s1", inicio: new Date(inicio), cliente: { telefono, nombre: "Prueba" }, confirmada: true,
+      cotizacion: { precioCentavos: 4000, duracionMin: 30, moneda: "BOB" },
     });
     await c.enviar("confirmar");
     expect(c.crear).toHaveBeenCalledTimes(1);
@@ -487,7 +516,7 @@ describe("conversación de WhatsApp", () => {
     });
     const c = preparar({ interpretar, prioritario: true });
     const inicioAnterior = new Date("2027-01-02T14:00:00Z");
-    c.obtener.mockResolvedValue({ id: "r1", telefono, servicioId: "s1", barberoId: "m1", inicio: inicioAnterior });
+    c.obtener.mockResolvedValue({ id: "r1", telefono, servicioId: "s1", barberoId: "m1", inicio: inicioAnterior, estado: "CONFIRMADA" });
     expect((await c.enviar("podis mover mi corte pal domingo a las diez")).estado.paso).toBe("confirmar-reprogramacion");
     expect(c.reprogramar).not.toHaveBeenCalled();
     await c.enviar("sí");

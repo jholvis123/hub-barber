@@ -1,9 +1,10 @@
 import type { AjustesWhatsappAdmin, MotorWhatsappAdmin, RespuestaSimuladorWhatsapp, WhatsappAdmin } from "@bar/shared";
 import { useId, useState, type FormEvent } from "react";
-import { useConexionWhatsapp, useGuardarAjustesWhatsapp, useSimuladorIaWhatsapp, useSimularWhatsapp, useWhatsapp } from "../../core/consultas/whatsapp";
+import { useConexionWhatsapp, useGuardarAjustesWhatsapp, useLiberarNumeroWhatsapp, useSimuladorIaWhatsapp, useSimularWhatsapp, useWhatsapp } from "../../core/consultas/whatsapp";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto, Campo } from "../../ui/componentes/Campo";
+import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
@@ -11,6 +12,7 @@ import { AltaMetaWhatsapp } from "./AltaMetaWhatsapp";
 import { SeccionIaWhatsapp } from "./SeccionIaWhatsapp";
 import { PlantillasMetaWhatsapp } from "./PlantillasMetaWhatsapp";
 import { BandejaWhatsapp } from "./BandejaWhatsapp";
+import { VistaMensajeWhatsapp } from "./VistaMensajeWhatsapp";
 
 const etiquetas = {
   servicios: "Servicios y precios",
@@ -50,8 +52,10 @@ export function SeccionWhatsapp({ barberiaId }: { barberiaId: string }) {
           <div><dt>Messaging Account ID</dt><dd className="break-all font-mono">{datos.wabaId ?? "—"}</dd></div>
         </dl>}
         <AltaMetaWhatsapp key={barberiaId} barberiaId={barberiaId} datos={datos} />
+        {datos.estado === "revocada" && datos.phoneNumberId && !datos.desuscripcionPendiente &&
+          <LiberarNumeroWhatsapp barberiaId={barberiaId} phoneNumberId={datos.phoneNumberId} numero={datos.numero} />}
         {(datos.origen !== "meta" || (datos.estado === "revocada" && !datos.desuscripcionPendiente)) &&
-          <FormularioConexion key={`${barberiaId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
+          <FormularioConexion key={`${barberiaId}:${datos.phoneNumberId}:${datos.verificadaEn}:${datos.estado}`} barberiaId={barberiaId} datos={datos} />}
       </Tarjeta></div>
       <FormularioChatbot key={`${barberiaId}:${JSON.stringify(datos.ajustes)}`} barberiaId={barberiaId} ajustes={datos.ajustes} manual={datos.origen === "manual"} />
       {datos.origen === "meta" && datos.estado === "verificada" &&
@@ -61,6 +65,21 @@ export function SeccionWhatsapp({ barberiaId }: { barberiaId: string }) {
       {datos.numero && datos.estado === "verificada" && <BandejaWhatsapp barberiaId={barberiaId} permiteReiniciarMemoria />}
     </section>
   );
+}
+function LiberarNumeroWhatsapp({ barberiaId, phoneNumberId, numero }: { barberiaId: string; phoneNumberId: string; numero: string | null }) {
+  const liberar = useLiberarNumeroWhatsapp(barberiaId);
+  return <div className="mt-4 grid justify-items-start gap-2 rounded-lg border border-linea p-3 text-sm">
+    <p>El número está desvinculado, pero sigue reservado para esta barbería. Libéralo si vas a usarlo en otra.</p>
+    <ConfirmarAccion titulo="Liberar número de WhatsApp" textoConfirmar="Confirmar liberación"
+      mensaje={<>Se liberará {numero ? <strong>{numero}</strong> : "el número"} (Phone Number ID: {phoneNumberId}). Las reservas y conversaciones quedan aquí.
+        Luego abre la barbería de destino y verifica el número allí.</>}
+      alConfirmar={() => liberar.mutateAsync(phoneNumberId).then(
+        () => avisar("Número liberado. Ya puedes verificarlo en la barbería de destino."),
+        avisarError,
+      )}>
+      {(abrir) => <Boton type="button" variante="secundario" onClick={abrir}>Liberar número para otra barbería</Boton>}
+    </ConfirmarAccion>
+  </div>;
 }
 
 function FormularioConexion({ barberiaId, datos }: { barberiaId: string; datos: WhatsappAdmin }) {
@@ -175,21 +194,26 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
             <input type="checkbox" name="interactivos" className="size-4 accent-acento" checked={formulario.presentacion?.interactivos ?? true}
               onChange={(e) => setFormulario({ ...formulario, presentacion: {
                 imagenes: formulario.presentacion?.imagenes ?? "todas", interactivos: e.target.checked } })} />
-            Saludo con botones y lista de opciones
+            Mostrar botones y listas cuando haya opciones
           </label>
           <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm">
-            <input type="checkbox" name="imagenes" className="size-4 accent-acento" disabled={!(formulario.presentacion?.interactivos ?? true)}
-              checked={(formulario.presentacion?.interactivos ?? true) && (formulario.presentacion?.imagenes ?? "todas") === "todas"}
+            <input type="checkbox" name="imagenes" className="size-4 accent-acento"
+              checked={(formulario.presentacion?.imagenes ?? "todas") === "todas"}
               onChange={(e) => setFormulario({ ...formulario, presentacion: {
-                interactivos: true, imagenes: e.target.checked ? "todas" : "tarjeta" } })} />
-            Mostrar la foto de la entrada del local
+                interactivos: formulario.presentacion?.interactivos ?? true, imagenes: e.target.checked ? "todas" : "tarjeta" } })} />
+            Mostrar fotos del local y de los servicios
           </label>
           <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm sm:col-span-2">
-            <input type="checkbox" name="reservarEnChat" className="size-4 accent-acento" checked={!!formulario.reservarEnChat}
+            <input type="checkbox" name="reservarEnChat" className="size-4 accent-acento" checked={formulario.reservarEnChat !== false}
               onChange={(e) => setFormulario({ ...formulario, reservarEnChat: e.target.checked })} />
-            Reservar dentro del chat (sin marcar, el bot envía el enlace de la web de reservas)
+            Permitir reservas nuevas dentro del chat
           </label>
-          <p className="text-sm text-tinta-suave sm:col-span-2">El cliente toca un botón en lugar de escribir. La foto es la de la entrada que subiste en la ficha del local.</p>
+          <p className="text-sm text-tinta-suave sm:col-span-2">El cliente siempre puede escribir. La web se ofrece si la pide o si el chatbot está desactivado.</p>
+          <label className="flex min-h-12 items-center gap-2 rounded-lg border border-linea px-3 text-sm sm:col-span-2">
+            <input type="checkbox" name="transcribirVoz" className="size-4 accent-acento" checked={formulario.transcribirVoz === true}
+              onChange={(e) => setFormulario({ ...formulario, transcribirVoz: e.target.checked })} />
+            Transcribir notas de voz con Groq (requiere credencial independiente en el servidor y autorización para enviar audio)
+          </label>
         </fieldset>
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Opciones del cliente</legend>
@@ -266,7 +290,7 @@ function SimuladorWhatsapp({ barberiaId }: { barberiaId: string }) {
           <p className="max-w-[85%] whitespace-pre-wrap break-words justify-self-end rounded-lg bg-acento-suave px-3 py-2">{m.texto}</p>
           <div className="max-w-[92%] break-words justify-self-start rounded-lg border border-linea bg-tarjeta px-3 py-2">
             <p className="mb-1 text-xs text-tinta-suave">{motores[m.respuesta.motor]}{m.respuesta.fallback && ` · ${avisosFallback[m.respuesta.fallback]}`}</p>
-            <p className="whitespace-pre-wrap">{m.respuesta.texto}</p>
+            <VistaMensajeWhatsapp texto={m.respuesta.texto} vista={m.respuesta.vista} />
           </div>
         </div>)}
       </div>

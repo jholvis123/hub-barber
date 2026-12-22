@@ -47,6 +47,7 @@ import { AdministrarServicios } from "../../application/servicios/casos/administ
 import { RepositorioServiciosAdminPrisma } from "../../infrastructure/persistencia/servicios/repositorio-servicios-admin-prisma.js";
 import { MediaServicio } from "../../application/servicios/casos/media-servicio.js";
 import { ProcesadorVideoFfmpeg } from "../../infrastructure/multimedia/procesador-video-ffmpeg.js";
+import { fechaLocal, instanteDesdeHoraLocal, sumarDias } from "../../domain/compartido/zona-horaria.js";
 import { RepositorioMediaServicioPrisma } from "../../infrastructure/persistencia/servicios/repositorio-media-servicio-prisma.js";
 import { BYTES_MAX_VIDEO_SERVICIO } from "../../domain/servicios/media-servicio.js";
 import { ServicioAdminControlador } from "../http/servicios/servicio-admin.controlador.js";
@@ -133,7 +134,7 @@ import { RegistroMensajesPrisma } from "../../infrastructure/persistencia/bot-wh
 import { ProgramadorAvisosCola } from "../../infrastructure/mensajeria/whatsapp/programador-avisos-cola.js";
 import { CanalWhatsappConsola } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-consola.js";
 import { CanalWhatsappPorBarberia } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-por-barberia.js";
-import { MediosWhatsapp } from "../../infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
+import { imagenTarjetaSellos, MediosWhatsapp } from "../../infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
 import { ConexionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conexiones-whatsapp-prisma.js";
 import { ConversacionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conversaciones-whatsapp-prisma.js";
 import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/administrar-whatsapp.js";
@@ -291,6 +292,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const directorio = new DirectorioBarberiasPrisma(db, conexionesWhatsapp,
     (barberiaId) => modoSimuladoLegado || (!!entorno.WHATSAPP_TOKEN && barberiaId === entorno.WHATSAPP_LEGACY_BARBERIA_ID));
   const registroMensajes = new RegistroMensajesPrisma(db);
+  const mediaServicios = new RepositorioMediaServicioPrisma(db);
   const enviador = new EnviadorMensajes(canal, registroMensajes);
   const atencionWhatsapp = new AtencionWhatsapp(new BandejaWhatsappPrisma(db), directorio, registroMensajes, canal, reloj);
   const obtenerContacto = new ObtenerContactoReserva(consultasReserva);
@@ -355,6 +357,35 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
     new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
+      tarjetaSellos: tarjetaSellos.porTelefono.bind(tarjetaSellos),
+      imagenSellos: imagenTarjetaSellos,
+      ultimasVisitas: consultasReserva.ultimasVisitasDelCliente.bind(consultasReserva),
+      agendaEquipo: async (barberia, telefono) => {
+        const propios = await db.barbero.findMany({ where: { barberiaId: barberia.id, activo: true, whatsapp: telefono },
+          take: 2, select: { id: true } });
+        const barberoId = propios[0]?.id;
+        const funciones = barberia.ajustesWhatsapp?.funciones;
+        if (propios.length > 1 || (barberoId ? funciones?.avisarBarbero === false
+          : funciones?.avisarDueno === false || await directorio.telefonoDueno(barberia.id) !== telefono)) return null;
+        const zona = barberia.zonaHoraria;
+        const hoy = fechaLocal(reloj.ahora(), zona);
+        const citas = await consultasAgenda.listar({ barberiaId: barberia.id, barberoId,
+          desde: instanteDesdeHoraLocal(hoy, 0, zona), hasta: instanteDesdeHoraLocal(sumarDias(hoy, 1), 0, zona) });
+        return citas.filter((c) => c.estado === "PENDIENTE" || c.estado === "CONFIRMADA")
+          .map((c) => ({ inicio: c.inicio, servicio: c.servicio.nombre, barbero: c.barbero.nombre }));
+      },
+      transcribir: (clave, operacion, audioId, vigente) => ia.transcribir(clave, operacion,
+        () => canal.descargarNotaVoz(clave.barberiaId, clave.phoneNumberId, audioId), async () => {
+          const actual = await directorio.porPhoneNumberId(clave.phoneNumberId);
+          return actual?.id === clave.barberiaId && actual.ajustesWhatsapp?.transcribirVoz === true &&
+            !!actual.ajustesWhatsapp.chatbot && actual.ajustesWhatsapp.botHabilitado !== false &&
+            actual.ajustesWhatsapp.modalidad !== "manual" && !actual.ajustesWhatsapp.atencionHumana && await vigente();
+        }),
+      fotoServicio: async (barberiaId, servicioId) => {
+        const media = await mediaServicios.obtener(barberiaId, servicioId);
+        const clave = media?.tipo === "foto" ? media.clave : media?.portada;
+        return clave ? { clave } : undefined;
+      },
       // Se declara más abajo; solo se usa al llegar un mensaje, con todo ya compuesto.
       equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion }),
@@ -496,7 +527,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const servicioAdminControlador = new ServicioAdminControlador(
     new AdministrarServicios(new RepositorioServiciosAdminPrisma(db), auditoria, archivos, reglas),
     new MediaServicio({
-      repositorio: new RepositorioMediaServicioPrisma(db),
+      repositorio: mediaServicios,
       optimizador: new OptimizadorImagenesSharp(),
       video: new ProcesadorVideoFfmpeg(),
       archivos,
