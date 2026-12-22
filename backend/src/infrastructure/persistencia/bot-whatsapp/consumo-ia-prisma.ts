@@ -11,7 +11,7 @@ export class ConsumoIaPrisma implements ConsumoIa {
     return await this.reservarConMotivo(turno, limites) === null;
   }
 
-  reservarConMotivo({ barberiaId, dia, proveedor, reservaTokens, cliente }: TurnoIa, limites: LimitesIa) {
+  reservarConMotivo({ barberiaId, dia, proveedor, modelo = "", reservaTokens, cliente }: TurnoIa, limites: LimitesIa) {
     return this.db.$transaction<RechazoCupoIa | null>(async (tx) => {
       const llave = `consumo-ia:${barberiaId}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${llave}, 0))`;
@@ -46,18 +46,19 @@ export class ConsumoIaPrisma implements ConsumoIa {
         await tx.hiloWhatsapp.update({ where: { id: hilo.id }, data: { diaIa: dia, consultasIa: usadas + 1 } });
       }
       await tx.consumoIaWhatsapp.upsert({
-        where: { barberiaId_dia_proveedor: { barberiaId, dia, proveedor } },
-        create: { barberiaId, dia, proveedor, solicitudes: 1, reservados: reservaTokens },
+        where: { barberiaId_dia_proveedor_modelo: { barberiaId, dia, proveedor, modelo } },
+        create: { barberiaId, dia, proveedor, modelo, solicitudes: 1, reservados: reservaTokens },
         update: { solicitudes: { increment: 1 }, reservados: { increment: reservaTokens } },
       });
       return null;
     });
   }
 
-  async cerrar({ barberiaId, dia, proveedor, reservaTokens }: TurnoIa, r: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number; error?: string }) {
+  async cerrar({ barberiaId, dia, proveedor, modelo = "", reservaTokens }: TurnoIa, r: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number; error?: string }) {
     await this.db.consumoIaWhatsapp.update({
-      where: { barberiaId_dia_proveedor: { barberiaId, dia, proveedor } },
+      where: { barberiaId_dia_proveedor_modelo: { barberiaId, dia, proveedor, modelo } },
       data: {
+        exitos: { increment: r.fallo ? 0 : 1 },
         fallos: { increment: r.fallo ? 1 : 0 },
         ultimoError: r.error,
         ultimoErrorEn: r.error ? new Date() : undefined,
@@ -69,21 +70,31 @@ export class ConsumoIaPrisma implements ConsumoIa {
     });
   }
 
+  async porModelo(barberiaId: string, desde: Date, hasta: Date) {
+    const grupos = await this.db.consumoIaWhatsapp.groupBy({ by: ["proveedor", "modelo"],
+      where: { barberiaId, dia: { gte: desde, lte: hasta } }, _sum: {
+        solicitudes: true, entrada: true, salida: true, reservados: true, fallos: true, exitos: true, costoMicrousd: true,
+      }, orderBy: [{ proveedor: "asc" }, { modelo: "asc" }] });
+    return grupos.map(({ proveedor, modelo, _sum }) => ({ proveedor, modelo: modelo || null,
+      solicitudes: _sum.solicitudes ?? 0, entrada: _sum.entrada ?? 0, salida: _sum.salida ?? 0, fallos: _sum.fallos ?? 0, exitos: _sum.exitos ?? 0,
+      reservados: _sum.reservados ?? 0, costoEstimadoUsd: Number(_sum.costoMicrousd ?? 0n) / 1_000_000 }));
+  }
+
   async resumen(barberiaId: string, desde: Date, hasta: Date) {
     const where = { barberiaId, dia: { gte: desde, lte: hasta } };
     const [{ _sum }, ultimo] = await Promise.all([
-      this.db.consumoIaWhatsapp.aggregate({ where, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true, fallos: true } }),
+      this.db.consumoIaWhatsapp.aggregate({ where, _sum: { solicitudes: true, entrada: true, salida: true, reservados: true, fallos: true, exitos: true } }),
       this.db.consumoIaWhatsapp.findFirst({ where: { ...where, ultimoErrorEn: { not: null } },
         select: { ultimoError: true }, orderBy: { ultimoErrorEn: "desc" } }),
     ]);
     return {
       solicitudes: _sum.solicitudes ?? 0, entrada: _sum.entrada ?? 0, salida: _sum.salida ?? 0,
-      reservados: _sum.reservados ?? 0, fallos: _sum.fallos ?? 0, ultimoError: ultimo?.ultimoError ?? null,
+      reservados: _sum.reservados ?? 0, fallos: _sum.fallos ?? 0, exitos: _sum.exitos ?? 0, ultimoError: ultimo?.ultimoError ?? null,
     };
   }
 
   async consultar(barberiaId: string, dia: Date): Promise<ConsumoDiaIa[]> {
-    const filas = await this.db.consumoIaWhatsapp.findMany({ where: { barberiaId, dia }, orderBy: { proveedor: "asc" } });
+    const filas = await this.db.consumoIaWhatsapp.findMany({ where: { barberiaId, dia, modelo: "" }, orderBy: { proveedor: "asc" } });
     return filas.flatMap<ConsumoDiaIa>(({ proveedor, solicitudes, entrada, salida, fallos, reservados, costoMicrousd }) =>
       proveedor === "deepseek" || proveedor === "openai"
         ? [{ proveedor, solicitudes, entrada, salida, fallos, reservados, costoEstimadoUsd: Number(costoMicrousd) / 1_000_000 }]

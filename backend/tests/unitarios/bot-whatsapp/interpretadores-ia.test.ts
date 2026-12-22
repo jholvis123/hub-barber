@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { InterpretadorDeepSeek, InterpretadorGemini, InterpretadorOpenAI } from "../../../src/infrastructure/mensajeria/ia/interpretadores-http.js";
+import { InterpretadorAnthropic, InterpretadorCloudflare, InterpretadorDeepSeek, InterpretadorGemini, InterpretadorGroq,
+  InterpretadorOllama, InterpretadorOpenAI, InterpretadorOpenRouter } from "../../../src/infrastructure/mensajeria/ia/interpretadores-http.js";
 import { InterpretarConLimites } from "../../../src/application/bot-whatsapp/casos/interpretar-con-limites.js";
 import type { EntradaInterpretacion } from "../../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
 
@@ -101,6 +102,99 @@ it.each([
   vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(cuerpo, { status })));
   const llamada = new InterpretadorGemini({ ...base, modelo: "gemini-3.5-flash-lite" }).preparar(entrada);
   await expect(llamada?.ejecutar()).rejects.toMatchObject({ codigo, message: codigo });
+});
+
+const chatOk = { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(lectura) } }],
+  usage: { prompt_tokens: 110, completion_tokens: 24 } };
+const protocolos = [
+  { nombre: "Gemini", Adaptador: InterpretadorGemini, modelo: "gemini-3.5-flash-lite", dominio: "generativelanguage.googleapis.com",
+    correcta: { candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(lectura) }] } }], usageMetadata: { promptTokenCount: 110, candidatesTokenCount: 24 } },
+    incompleta: { candidates: [{ finishReason: "MAX_TOKENS" }] }, solicitud: { generationConfig: { responseMimeType: "application/json" } } },
+  { nombre: "OpenAI", Adaptador: InterpretadorOpenAI, modelo: "gpt-6-luna", dominio: "api.openai.com",
+    correcta: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(lectura) }] }],
+      usage: { input_tokens: 110, output_tokens: 24 } },
+    incompleta: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } }, solicitud: { store: false } },
+  { nombre: "Claude", Adaptador: InterpretadorAnthropic, modelo: "claude-haiku-5-5", dominio: "api.anthropic.com",
+    correcta: { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(lectura) }], usage: { input_tokens: 110, output_tokens: 24 } },
+    incompleta: { stop_reason: "max_tokens", content: [] }, solicitud: { output_config: { format: { type: "json_schema" } } } },
+  { nombre: "DeepSeek", Adaptador: InterpretadorDeepSeek, modelo: "deepseek-flash", dominio: "api.deepseek.com",
+    correcta: chatOk, incompleta: { choices: [{ finish_reason: "length", message: { content: "{" } }] },
+    solicitud: { thinking: { type: "disabled" } } },
+  { nombre: "Groq", Adaptador: InterpretadorGroq, modelo: "openai/gpt-oss-20b", dominio: "api.groq.com",
+    correcta: chatOk, incompleta: { choices: [{ finish_reason: "length", message: { content: "{" } }] },
+    solicitud: { response_format: { json_schema: { strict: true } }, reasoning_effort: "low" } },
+  { nombre: "Workers AI", Adaptador: InterpretadorCloudflare, modelo: "@cf/meta/llama-3.1-8b-instruct", dominio: "api.cloudflare.com",
+    correcta: { success: true, result: { response: lectura, usage: chatOk.usage } }, incompleta: { success: true, result: { response: "{" } },
+    solicitud: { response_format: { type: "json_schema", json_schema: { type: "object" } } } },
+  { nombre: "OpenRouter", Adaptador: InterpretadorOpenRouter, modelo: "openai/gpt-oss-20b", dominio: "openrouter.ai",
+    correcta: chatOk, incompleta: { choices: [{ finish_reason: "length", message: { content: "{" } }] },
+    solicitud: { provider: { only: ["groq"], allow_fallbacks: false, require_parameters: true, zdr: true, data_collection: "deny" } } },
+  { nombre: "Ollama", Adaptador: InterpretadorOllama, modelo: "qwen3:8b", dominio: "127.0.0.1",
+    correcta: { done: true, done_reason: "stop", message: { content: JSON.stringify(lectura) }, prompt_eval_count: 110, eval_count: 24 },
+    incompleta: { done: true, done_reason: "length", message: { content: "{" } }, solicitud: { stream: false, think: false, format: { type: "object" } } },
+] as const;
+
+it.each(protocolos)("$nombre usa su protocolo y valida respuesta, cortes, autenticación, cuota, saldo y espera", async ({
+  Adaptador, modelo, dominio, correcta, incompleta, solicitud,
+}) => {
+  const config = { ...base, modelo, operador: "groq", baseOllama: "http://127.0.0.1:11434",
+    cuentaId: "0123456789abcdef0123456789abcdef", esquemaEstricto: true };
+  const llamada = new Adaptador(config).preparar(entrada)!;
+  const http = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(correcta)).mockResolvedValueOnce(Response.json(incompleta));
+  vi.stubGlobal("fetch", http);
+  expect(await llamada.ejecutar()).toMatchObject({ lectura, tokens: { entrada: 110, salida: 24 } });
+  expect(await llamada.ejecutar()).toMatchObject({ lectura: null });
+  const [url, peticion] = http.mock.calls[0]!;
+  expect(new URL(url as string).hostname).toBe(dominio);
+  expect(peticion?.redirect).toBe("error");
+  const cuerpo = JSON.parse(String(peticion?.body));
+  expect(cuerpo).toMatchObject(solicitud);
+  expect(cuerpo).not.toHaveProperty("tools");
+  expect(String(peticion?.body)).not.toContain(base.clave);
+  for (const [status, error, codigo] of [
+    [401, {}, "credencial"], [402, {}, "saldo-insuficiente"], [429, {}, "429"],
+    [429, { error: { code: "insufficient_quota" } }, "cuota-agotada"], [503, {}, "no-disponible"],
+  ] as const) {
+    http.mockResolvedValueOnce(Response.json(error, { status }));
+    await expect(llamada.ejecutar()).rejects.toMatchObject({ codigo });
+  }
+  http.mockImplementationOnce(async (_url, opciones) => new Promise((_resolve, reject) => {
+    opciones?.signal?.addEventListener("abort", () => reject(opciones.signal?.reason), { once: true });
+  }));
+  await expect(new Adaptador({ ...config, timeoutMs: 5 }).preparar(entrada)?.ejecutar()).rejects.toMatchObject({ codigo: "timeout" });
+});
+
+it("compacta un catálogo largo sin renumerar el servicio, la cita ni una opción recordada", async () => {
+  const medidas = vi.fn();
+  const grande: EntradaInterpretacion = { ...entrada,
+    mensaje: "Ese mismo para el miércoles con Nacho",
+    servicios: Array.from({ length: 30 }, (_, i) => i === 26 ? "Corte de referencia" : `Servicio ${i}: ` + "largo ".repeat(16)),
+    barberos: Array.from({ length: 30 }, (_, i) => i === 22 ? "Nacho" : `Persona ${i}: ` + "largo ".repeat(16)),
+    contexto: { ...entrada.contexto, fecha: "2026-12-23", servicio: 27 },
+    opcionesAgenda: ["2026-12-23 10:00 Nacho"],
+    estilo: { nombre: "Cerca", tono: "cercano", personalidad: "largo ".repeat(100), longitud: "breve", emojis: false },
+  };
+  const mock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(chatOk));
+  vi.stubGlobal("fetch", mock);
+  const llamada = new InterpretadorGroq({ ...base, modelo: "openai/gpt-oss-20b", medirContexto: medidas }).preparar(grande);
+  expect(llamada).not.toBeNull();
+  await llamada?.ejecutar();
+  const datos = JSON.parse(JSON.parse(String(mock.mock.calls[0]?.[1]?.body)).messages[1].content);
+  expect(datos).toMatchObject({ contexto: grande.contexto, mensaje: grande.mensaje, opcionesAgenda: grande.opcionesAgenda });
+  expect(datos.servicios[26]).toBe("Corte de referencia");
+  expect(datos.barberos[22]).toBe("Nacho");
+  expect(medidas).toHaveBeenCalledWith(expect.objectContaining({ excedido: 0, catalogo: expect.any(Number), esquema: expect.any(Number) }));
+  expect(llamada!.tokensEstimados - base.maxSalida).toBeLessThanOrEqual(base.maxEntrada);
+});
+
+it("Ollama solo anuncia las variantes locales del host configurado", async () => {
+  const mock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ models: [
+    { name: "qwen3:8b" }, { name: "remoto", remote_host: "https://ollama.com" },
+  ] }));
+  vi.stubGlobal("fetch", mock);
+  const ollama = new InterpretadorOllama({ ...base, modelo: "qwen3:8b", baseOllama: "http://127.0.0.1:11434" });
+  await expect(ollama.listarModelos()).resolves.toEqual(["qwen3:8b"]);
+  expect(mock).toHaveBeenCalledWith("http://127.0.0.1:11434/api/tags", expect.objectContaining({ method: "GET", redirect: "error" }));
 });
 
 it("distingue un timeout de Gemini de un rechazo HTTP", async () => {

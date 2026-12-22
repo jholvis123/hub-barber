@@ -1,5 +1,21 @@
-export type ProveedorIaWhatsapp = "reglas" | "gemini" | "openai" | "deepseek";
-export type ModeloIaWhatsapp = "gemini-3.5-flash-lite" | "gpt-6-luna" | "deepseek-flash";
+export type ProveedorIaWhatsapp = "reglas" | "gemini" | "openai" | "deepseek" | "anthropic" | "groq" | "cloudflare" | "openrouter" | "ollama";
+export type ModeloIaWhatsapp = string;
+export type EstadoCredencialIa = "sin-clave" | "verificada" | "sin-verificar";
+
+export interface ProveedorCatalogoIa {
+  proveedor: Exclude<ProveedorIaWhatsapp, "reglas">;
+  disponible: boolean;
+  modelo: string;
+  credencial: EstadoCredencialIa;
+  datosReales: boolean;
+  ultimoError: string | null;
+  fuente: string;
+  limites?: { texto: string; fuente: string };
+  modelos: {
+    id: string; esquema: "estricto" | "compatible" | "solo-json"; herramientas?: boolean; contexto?: number; salida?: number;
+    tarifa?: readonly [number, number]; plan: string; nota?: string; operador?: string;
+  }[];
+}
 
 export interface AjustesIaWhatsapp {
   version: number;
@@ -28,6 +44,7 @@ export interface AjustesIaWhatsapp {
 
 export interface ConsumoIaWhatsapp {
   solicitudes: number;
+  exitos: number;
   entrada: number;
   salida: number;
   reservados: number;
@@ -37,13 +54,15 @@ export interface ConsumoIaWhatsapp {
 
 export interface IaWhatsappAdmin {
   configuracion: AjustesIaWhatsapp & {
-    credencial: "sin-clave" | "verificada" | "sin-verificar";
+    credencial: EstadoCredencialIa;
+    proveedores: ProveedorCatalogoIa[];
     disponible: boolean;
     datosReales: boolean;
     datosRealesDisponibles: boolean;
     pausada: boolean;
     pausaHasta: string | null;
     impedimento: string | null;
+    ultimoError: string | null;
   };
   impedimentoWhatsapp: "numero-no-vinculado" | "atencion-humana" | "chatbot-desactivado" | null;
   consumo: {
@@ -51,11 +70,29 @@ export interface IaWhatsappAdmin {
     mes: ConsumoIaWhatsapp;
     seguridad: { motivo: string; total: number }[];
     motivosReglas: { motivo: string; total: number }[];
+    modelos: (Omit<ConsumoIaWhatsapp, "ultimoError"> & { proveedor: string; modelo: string | null; costoEstimadoUsd: number })[];
     rendimiento: {
       respuestas: { motor: string; modelo: string | null; total: number }[];
       latencia: { etapa: string; muestras: number; promedio: number; p50: number; p95: number; p99: number }[];
+      contexto: { parte: string; muestras: number; promedioBytes: number }[];
+      erroresIa: { motivo: string; proveedor: string; modelo: string; total: number }[];
     };
   };
+}
+
+export interface ResultadoComparacionIa {
+  proveedor: Exclude<ProveedorIaWhatsapp, "reglas">;
+  modelo: string | null;
+  respuesta?: string;
+  motor?: ProveedorIaWhatsapp;
+  intencion?: string | null;
+  operacion?: string | null;
+  tokens?: { entrada: number; salida: number } | null;
+  ms?: number;
+  proveedorMs?: number;
+  validacion?: "valida" | "sin-lectura" | "reglas-locales";
+  error?: string;
+  detalle?: string;
 }
 
 export interface SimulacionIaWhatsapp {

@@ -101,6 +101,7 @@ export class AtenderMensajeEntrante {
       return +ahora - +mensaje.recibidoEn < EDAD_MAX_EVENTO_CHAT_MS && proteccion.control.vigente(clave, operacion, ahora, revision);
     };
     let motor: ResultadoInterpretacion["motor"] = "reglas";
+    let modelo: string | undefined;
     const responder: ResponderChat = async (saliente) => {
       const enviar = async () => {
         if (!await vigente()) return false;
@@ -108,7 +109,7 @@ export class AtenderMensajeEntrante {
       };
       const enviada = await (this.d.atencion && revision !== undefined
         ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar());
-      if (enviada) this.d.medicion?.respuesta(motor, MODELOS_IA[motor]);
+      if (enviada) this.d.medicion?.respuesta(motor, modelo ?? MODELOS_IA[motor]);
       return enviada;
     };
     if (!mensaje.telefono.startsWith("+")) {
@@ -140,6 +141,7 @@ export class AtenderMensajeEntrante {
           return "limitada";
         }
         motor = respuesta.motor ?? "reglas";
+        modelo = respuesta.modelo;
         if (!this.d.atencion) {
           const actual = await this.d.directorio.porPhoneNumberId(mensaje.phoneNumberId);
           if (actual?.id !== barberia.id || actual.messagingAccountId !== barberia.messagingAccountId || actual.ajustesWhatsapp?.atencionHumana) {

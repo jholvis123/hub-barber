@@ -5,4 +5,5 @@ export interface MedicionChat {
   identificar(barberiaId: string): void;
   respuesta(motor: ResultadoInterpretacion["motor"], modelo?: string | null): void;
   medir<T>(etapa: "motor" | "proveedor" | "envio" | "agenda", operacion: () => Promise<T>): Promise<T>;
+  consultaIa?(proveedor: string, modelo: string, milisegundos?: number, error?: string): void;
 }

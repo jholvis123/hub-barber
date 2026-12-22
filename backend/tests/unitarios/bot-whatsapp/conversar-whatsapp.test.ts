@@ -59,6 +59,27 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
 }
 
 describe("conversación de WhatsApp", () => {
+  it("resuelve precio y agenda con la misma lectura sin iniciar una reserva", async () => {
+    const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockResolvedValue({
+      motor: "groq", lectura: { intencion: "horarios", consultaAdicional: "precio", servicio: 1, barbero: null, fecha, hora: null, agenda: "dia" },
+    });
+    const c = preparar({ interpretar, prioritario: true });
+    const resultado = await c.enviar("¿Cuánto cuesta el corte y hay campo el domingo?");
+    expect(resultado.texto).toMatch(/Bs\s40/);
+    expect(resultado.texto).toContain(fecha);
+    expect(interpretar).toHaveBeenCalledOnce();
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  it("ofrece atención humana después de tres aclaraciones que no avanzan", async () => {
+    const c = preparar();
+    await c.enviar("Mensaje poco claro uno");
+    await c.enviar("Mensaje poco claro dos");
+    const resultado = await c.enviar("Mensaje poco claro tres");
+    expect(resultado.texto).toContain("quiero hablar con una persona");
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
   it("sale del día sin cupos, ofrece otro barbero y días alternativos y no convierte la consulta en reserva", async () => {
     const lunes = "2027-01-04";
     const miercoles = "2027-01-06";

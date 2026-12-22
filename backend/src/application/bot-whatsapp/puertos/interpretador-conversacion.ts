@@ -1,8 +1,9 @@
 import type { ClaveAtencion } from "./atencion-whatsapp.js";
+import type { ProveedorConversacion } from "./catalogo-modelos-ia.js";
+export type { ProveedorConversacion } from "./catalogo-modelos-ia.js";
 
 export const MOTORES_CONVERSACION = ["reglas", "deepseek", "openai"] as const;
 export type MotorConversacion = typeof MOTORES_CONVERSACION[number];
-export type ProveedorConversacion = Exclude<MotorConversacion, "reglas"> | "gemini";
 export const INTENCIONES_CONVERSACION = ["hola", "servicios", "alternativas", "precio", "mas_barato", "comparar", "consultar_servicio",
   "recomendar", "recomendar_reserva", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "otro_barbero", "desconocida"] as const;
 
@@ -17,6 +18,7 @@ export const ALCANCES_AGENDA = ["dia", "proximos", "alternativas", "primero", "s
 export const ALCANCES_EQUIPO = ["solo", "preferido", "cualquiera"] as const;
 export type AlcanceAgenda = typeof ALCANCES_AGENDA[number];
 export type AlcanceEquipo = typeof ALCANCES_EQUIPO[number];
+export const CONSULTAS_ADICIONALES = ["precio", "servicios", "barberos"] as const;
 
 export interface LecturaConversacion {
   intencion: typeof INTENCIONES_CONVERSACION[number];
@@ -39,6 +41,7 @@ export interface LecturaConversacion {
   horaCualquiera?: boolean | null;
   fechaEstricta?: boolean | null;
   opcionAgenda?: number | null;
+  consultaAdicional?: typeof CONSULTAS_ADICIONALES[number] | null;
 }
 
 export interface EntradaInterpretacion {
@@ -47,7 +50,7 @@ export interface EntradaInterpretacion {
   zonaHoraria: string;
   servicios: string[];
   barberos: string[];
-  precios?: number[];
+  precios?: (number | null)[];
   moneda?: string;
   totalServicios?: number;
   intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: number[]; referencia: number | null; presupuestoCentavos?: number };
@@ -71,7 +74,8 @@ export interface EntradaInterpretacion {
 
 export interface ResultadoInterpretacion {
   lectura: LecturaConversacion | null;
-  motor: MotorConversacion | "gemini";
+  motor: ProveedorConversacion | "reglas";
+  modelo?: string;
   saludo?: string;
   nombreAsistente?: string;
   emojis?: boolean;
@@ -89,7 +93,7 @@ export interface InterpretadorConversacion {
 
 export class ErrorProveedorIa extends Error {
   constructor(readonly codigo: "credencial" | "429" | "timeout" | "no-disponible" | "respuesta-invalida" |
-    "modelo-no-disponible" | "solicitud-rechazada",
+    "modelo-no-disponible" | "solicitud-rechazada" | "saldo-insuficiente" | "cuota-agotada" | "contexto",
     readonly esperaMs?: number) {
     super(codigo);
   }
@@ -102,9 +106,16 @@ export interface TokensInterpretacion {
 
 export type MotivoSalidaIa = "salida-truncada" | "salida-filtrada" | "respuesta-invalida";
 
+export interface LecturaProveedorIa {
+  lectura: LecturaConversacion | null;
+  tokens: TokensInterpretacion | null;
+  motivoSalida?: MotivoSalidaIa;
+}
+
 export interface AdaptadorInterpretacion {
+  listarModelos?(): Promise<string[]>;
   preparar(entrada: EntradaInterpretacion): {
     tokensEstimados: number;
-    ejecutar(): Promise<{ lectura: LecturaConversacion | null; tokens: TokensInterpretacion | null; motivoSalida?: MotivoSalidaIa }>;
+    ejecutar(): Promise<LecturaProveedorIa>;
   } | null;
 }

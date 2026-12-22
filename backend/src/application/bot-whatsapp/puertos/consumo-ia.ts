@@ -19,6 +19,7 @@ export interface TurnoIa {
   barberiaId: string;
   dia: Date;
   proveedor: ProveedorConversacion;
+  modelo?: string;
   reservaTokens: number;
   cliente?: { clave: ClaveAtencion; operacion: string; limite: number };
 }

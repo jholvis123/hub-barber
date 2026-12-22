@@ -1,4 +1,6 @@
-import { MODELOS_IA, type ConfiguracionIa, type ConfiguracionesIa, type ProveedorIa } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { CREDENCIAL_VACIA, MODELOS_IA, type ConfiguracionIa, type ConfiguracionesIa, type ProveedorIa } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import type { ProveedorConversacion } from "../../../application/bot-whatsapp/puertos/catalogo-modelos-ia.js";
+import type { MotivoReglasIa } from "../../../application/bot-whatsapp/puertos/proteccion-chat-whatsapp.js";
 import type { Actor } from "../../../application/compartido/seguridad/actor.js";
 import { ErrorConflicto, ErrorDemasiadosIntentos, ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
 import type { BaseDatos } from "../prisma.js";
@@ -6,22 +8,49 @@ import type { BaseDatos } from "../prisma.js";
 export class ConfiguracionIaPrisma implements ConfiguracionesIa {
   constructor(private readonly db: BaseDatos) {}
 
-  async leer(barberiaId: string): Promise<ConfiguracionIa | null> {
-    const fila = await this.db.configuracionIaWhatsapp.findUnique({ where: { barberiaId } });
+  async leer(barberiaId: string, solicitado?: ProveedorIa): Promise<ConfiguracionIa | null> {
+    const fila = await this.db.configuracionIaWhatsapp.findUnique({ where: { barberiaId },
+      include: { credenciales: { where: solicitado ? { proveedor: solicitado } : {} } } });
     if (!fila || !Object.hasOwn(MODELOS_IA, fila.proveedor)) return null;
-    const { barberiaId: _id, ultimaPrueba: _ultimaPrueba, proveedor, ...datos } = fila;
-    return { ...datos, proveedor: proveedor as ProveedorIa };
+    const { barberiaId: _id, credenciales, proveedor, ...datos } = fila;
+    const elegido = solicitado ?? proveedor as ProveedorIa;
+    const c = credenciales.find((credencial) => credencial.proveedor === elegido);
+    return { ...datos, ...CREDENCIAL_VACIA, proveedor: elegido, modelo: c?.modelo ?? MODELOS_IA[elegido],
+      ...(c && { claveCifrada: c.claveCifrada, cuentaId: c.cuentaId, verificada: c.verificada,
+        datosReales: c.datosReales, bloqueoHasta: c.bloqueoHasta, ultimoError: c.ultimoError }) };
   }
 
-  async actualizar(barberiaId: string, version: number, datos: Partial<Omit<ConfiguracionIa, "version">>, actor: Actor, accion: string) {
+  async listarCredenciales(barberiaId: string) {
+    const filas = await this.db.credencialIaWhatsapp.findMany({ where: { barberiaId } });
+    return filas.filter(({ proveedor }) => proveedor !== "reglas" && Object.hasOwn(MODELOS_IA, proveedor))
+      .map((c) => ({ ...c, proveedor: c.proveedor as ProveedorConversacion }));
+  }
+
+  async actualizar(barberiaId: string, version: number, datos: Partial<Omit<ConfiguracionIa, "version">>, actor: Actor, accion: string,
+    destino?: ProveedorConversacion) {
     await this.db.$transaction(async (tx) => {
+      const { modelo, claveCifrada, cuentaId, verificada, datosReales, bloqueoHasta, ultimoError, ...ajustes } = datos;
       const existe = await tx.barberia.findUnique({ where: { id: barberiaId }, select: { id: true } });
       if (!existe) throw new ErrorNoEncontrado("Barbería no encontrada");
       await tx.configuracionIaWhatsapp.createMany({ data: { barberiaId }, skipDuplicates: true });
       const resultado = await tx.configuracionIaWhatsapp.updateMany({
-        where: { barberiaId, version }, data: { ...datos, version: { increment: 1 } },
+        where: { barberiaId, version }, data: { ...ajustes, version: { increment: 1 } },
       });
       if (!resultado.count) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
+      const proveedor = destino ?? datos.proveedor ?? (await tx.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId } })).proveedor as ProveedorIa;
+      const cambios = { modelo: modelo ?? undefined, claveCifrada, cuentaId, verificada, datosReales, bloqueoHasta, ultimoError };
+      if (proveedor !== "reglas" && Object.values(cambios).some((dato) => dato !== undefined)) {
+        const where = { barberiaId_proveedor: { barberiaId, proveedor } };
+        if (accion === "ia.eliminar-clave") await tx.credencialIaWhatsapp.deleteMany({ where: where.barberiaId_proveedor });
+        else if (datosReales === true) {
+          const aprobada = await tx.credencialIaWhatsapp.updateMany({
+            where: { ...where.barberiaId_proveedor, verificada: true, claveCifrada: { not: null } }, data: { datosReales: true },
+          });
+          if (!aprobada.count) throw new ErrorConflicto("La verificación cambió antes de aprobar la credencial.");
+        }
+        else await tx.credencialIaWhatsapp.upsert({ where, update: cambios,
+          create: { ...cambios, barberiaId, proveedor, modelo: modelo ?? MODELOS_IA[proveedor] } });
+      }
       if (datos.memoriaHoras !== undefined) {
         await tx.$executeRaw`UPDATE conversaciones_whatsapp
           SET expira_en = LEAST(expira_en, actualizado_en + ${datos.memoriaHoras} * interval '1 hour')
@@ -34,10 +63,11 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
     });
   }
 
-  async reservarPrueba(barberiaId: string, version: number, fecha: Date, actor: Actor) {
+  async reservarPrueba(barberiaId: string, version: number, fecha: Date, actor: Actor, proveedor: ProveedorConversacion) {
     await this.db.$transaction(async (tx) => {
-      const resultado = await tx.configuracionIaWhatsapp.updateMany({
-        where: { barberiaId, version, OR: [{ ultimaPrueba: null }, { ultimaPrueba: { lte: new Date(fecha.getTime() - 60_000) } }] },
+      await tx.configuracionIaWhatsapp.updateMany({ where: { barberiaId, version }, data: { version } });
+      const resultado = await tx.credencialIaWhatsapp.updateMany({
+        where: { barberiaId, proveedor, configuracion: { version }, OR: [{ ultimaPrueba: null }, { ultimaPrueba: { lte: new Date(fecha.getTime() - 60_000) } }] },
         data: { ultimaPrueba: fecha },
       });
       if (!resultado.count) throw new ErrorDemasiadosIntentos("Espera un minuto antes de volver a probar la credencial.", 60);
@@ -47,13 +77,23 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
     });
   }
 
-  async resultadoPrueba(barberiaId: string, version: number, verificada: boolean) {
-    await this.db.configuracionIaWhatsapp.updateMany({
-      where: { barberiaId, version }, data: { verificada, ...(!verificada && { datosReales: false }) },
+  async resultadoPrueba(barberiaId: string, version: number, proveedor: ProveedorConversacion,
+    resultado: { verificada?: boolean; error?: MotivoReglasIa }) {
+    await this.db.$transaction(async (tx) => {
+      const vigente = await tx.configuracionIaWhatsapp.updateMany({ where: { barberiaId, version }, data: { version } });
+      if (!vigente.count) return;
+      await tx.credencialIaWhatsapp.updateMany({ where: { barberiaId, proveedor },
+        data: { verificada: resultado.verificada, ultimoError: resultado.error ?? null,
+          ...(resultado.verificada === false && { datosReales: false }), ...(resultado.verificada && { bloqueoHasta: null }) } });
     });
   }
 
-  async bloquear(barberiaId: string, version: number, bloqueoHasta: Date) {
-    await this.db.configuracionIaWhatsapp.updateMany({ where: { barberiaId, version }, data: { bloqueoHasta } });
+  async bloquear(barberiaId: string, version: number, proveedor: ProveedorConversacion, bloqueoHasta: Date, ultimoError: MotivoReglasIa) {
+    await this.db.$transaction(async (tx) => {
+      const vigente = await tx.configuracionIaWhatsapp.updateMany({ where: { barberiaId, version }, data: { version } });
+      if (!vigente.count) return;
+      await tx.credencialIaWhatsapp.updateMany({ where: { barberiaId, proveedor },
+        data: { bloqueoHasta, ultimoError, ...(ultimoError === "credencial" && { verificada: false, datosReales: false }) } });
+    });
   }
 }

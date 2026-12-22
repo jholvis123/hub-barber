@@ -143,6 +143,9 @@ export class ConversarWhatsapp {
         iniciada: estado.iniciada ?? !!historial.length };
       const respuesta = await this.decidir(datos, barberia, estado, ahora);
       if (respuesta.silenciar || datos.vigente && !await datos.vigente()) return { ...respuesta, estado, silenciar: true };
+      const aclaraciones = respuesta.aclaracion && respuesta.fallback !== "limite" && !requiereConfirmacion(estado.paso)
+        ? Math.min(3, (estado.aclaraciones ?? 0) + 1) : undefined;
+      if (aclaraciones === 3) respuesta.texto = "Me está costando entenderte. Puedes escribir «quiero hablar con una persona» o continuar en la web.";
       const propuesta = requiereConfirmacion(respuesta.estado.paso) &&
         (respuesta.muestraPropuesta || respuesta.resumenVerificado === "propuesta" || respuesta.estado.paso !== estado.paso ||
           respuesta.estado.inicio !== estado.inicio || respuesta.estado.reservaId !== estado.reservaId);
@@ -164,7 +167,7 @@ export class ConversarWhatsapp {
       return { motor: "reglas", ...respuesta, muestraPropuesta: !!propuesta,
         ...(datos.cliente && { agendaPorEntregar: respuesta.estado.agenda }),
         ...(datos.cliente && turno && { turnoPorEntregar: turno, intercambioPorEntregar: respuesta.estado.intercambioCatalogo }), estado: {
-        ...respuesta.estado, memoria, historial: limite === 0 ? [] : eventos.slice(-limite),
+        ...respuesta.estado, memoria, aclaraciones, historial: limite === 0 ? [] : eventos.slice(-limite),
         agenda: datos.cliente && respuesta.estado.agenda ? estado.agenda : respuesta.estado.agenda,
         intercambioCatalogo: datos.cliente ? estado.intercambioCatalogo : limite ? respuesta.estado.intercambioCatalogo ?? estado.intercambioCatalogo : undefined,
         preferenciaEstilo: limite ? respuesta.estado.preferenciaEstilo ?? estado.preferenciaEstilo : undefined,
@@ -256,23 +259,31 @@ export class ConversarWhatsapp {
     if (lectura.intencion === "hola" && this.d.interpretador.prioritario) {
       if (estado.iniciada) return { ...await local(), motor: "reglas" };
       const saludo = r.saludo || (r.nombreAsistente ? `Soy ${r.nombreAsistente}, el asistente virtual de ${barberia.nombre}.` : `Te doy la bienvenida a ${barberia.nombre}.`);
-      return { estado, motor: r.motor, evento: "hola", texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, this.aclarar(estado, true).texto].filter(Boolean).join(" ") };
+      return { estado, motor: r.motor, modelo: r.modelo, evento: "hola", texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, this.aclarar(estado, true).texto].filter(Boolean).join(" ") };
     }
     const respuesta = await this.natural(datos, barberia, estado, ahora, lectura, seleccion,
       lectura.compararCon ? contexto.servicios[lectura.compararCon - 1]?.id : undefined, contexto.servicios.length === barberia.servicios.length);
     if (lectura.preferenciaEstilo && PREFERENCIAS_ESTILO.includes(lectura.preferenciaEstilo)) {
       respuesta.estado = { ...respuesta.estado, preferenciaEstilo: lectura.preferenciaEstilo };
     }
+    if (lectura.consultaAdicional && (lectura.intencion === "horarios" || lectura.intencion === "reservar")) {
+      const extra = lectura.consultaAdicional === "barberos"
+        ? this.consultarBarberos(datos, barberia, respuesta.estado, seleccion)
+        : this.responderServicios(datos, barberia, respuesta.estado, lectura.consultaAdicional, { servicio: seleccion.servicioId });
+      return { ...respuesta, texto: `${extra.texto}\n${respuesta.texto}`, estado: {
+        ...respuesta.estado, intercambioCatalogo: extra.estado.intercambioCatalogo,
+      }, motor: r.motor, modelo: r.modelo, evento: lectura.intencion };
+    }
     if (respuesta.resumenVerificado && lectura.respuesta) {
       const texto = redactarResumenVerificado(respuesta.resumenVerificado, lectura.respuesta, respuesta.datoVerificado ?? respuesta.texto);
-      if (texto) return { ...respuesta, texto, motor: r.motor, evento: lectura.intencion, redaccionIa: true };
+      if (texto) return { ...respuesta, texto, motor: r.motor, modelo: r.modelo, evento: lectura.intencion, redaccionIa: true };
     }
     if (lectura.respuesta && !respuesta.redaccionIa &&
       (respuesta.resumenVerificado || respuesta.estado.intercambioCatalogo !== estado.intercambioCatalogo)) {
       await this.d.proteccion?.registrar(datos.barberiaId, "reglas:redaccion-no-fundamentada", ahora).catch(() => {});
     }
     const introduccion = respuesta.redaccionIa ? "" : cortesia(lectura.introduccion, r.emojis, r.breve);
-    return { ...respuesta, texto: introduccion ? `${introduccion} ${respuesta.texto}` : respuesta.texto, motor: r.motor, evento: lectura.intencion };
+    return { ...respuesta, texto: introduccion ? `${introduccion} ${respuesta.texto}` : respuesta.texto, motor: r.motor, modelo: r.modelo, evento: lectura.intencion };
   }
 
   private async natural(
@@ -472,7 +483,7 @@ export class ConversarWhatsapp {
       "confirmar-reprogramacion": "¿Confirmas el cambio de horario?",
       cancelar: "¿Cuál de tus citas quieres cancelar?", "elegir-reprogramacion": "¿Cuál de tus citas quieres mover?",
     };
-    return { estado, texto: preguntas[estado.paso] ?? (saludo ? "¿En qué te puedo ayudar?" : "¿Buscas un corte, un horario o ayuda con una cita?") };
+    return { estado, aclaracion: !saludo, texto: preguntas[estado.paso] ?? (saludo ? "¿En qué te puedo ayudar?" : "¿Buscas un corte, un horario o ayuda con una cita?") };
   }
 
   private responderServicios(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion,

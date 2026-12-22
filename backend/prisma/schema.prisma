@@ -512,11 +512,6 @@ model ConfiguracionIaWhatsapp {
   version Int @default(0)
   activa Boolean @default(false)
   proveedor String @default("reglas")
-  claveCifrada String? @map("clave_cifrada")
-  verificada Boolean @default(false)
-  datosReales Boolean @default(false) @map("datos_reales")
-  ultimaPrueba DateTime? @map("ultima_prueba")
-  bloqueoHasta DateTime? @map("bloqueo_hasta")
   nombre String @default("")
   tono String @default("cercano")
   saludo String @default("")
@@ -536,15 +531,35 @@ model ConfiguracionIaWhatsapp {
   tokensDia Int @default(80000) @map("tokens_dia")
   tokensMes Int @default(800000) @map("tokens_mes")
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  credenciales CredencialIaWhatsapp[]
 
   @@map("configuraciones_ia_whatsapp")
+}
+
+model CredencialIaWhatsapp {
+  barberiaId String @map("barberia_id") @db.Uuid
+  proveedor String
+  modelo String
+  claveCifrada String? @map("clave_cifrada")
+  cuentaId String? @map("cuenta_id")
+  verificada Boolean @default(false)
+  datosReales Boolean @default(false) @map("datos_reales")
+  ultimaPrueba DateTime? @map("ultima_prueba")
+  bloqueoHasta DateTime? @map("bloqueo_hasta")
+  ultimoError String? @map("ultimo_error")
+  configuracion ConfiguracionIaWhatsapp @relation(fields: [barberiaId], references: [barberiaId], onDelete: Cascade)
+
+  @@id([barberiaId, proveedor])
+  @@map("credenciales_ia_whatsapp")
 }
 
 model ConsumoIaWhatsapp {
   barberiaId     String   @map("barberia_id") @db.Uuid
   dia            DateTime @db.Date
   proveedor      String
+  modelo         String @default("")
   solicitudes    Int      @default(0)
+  exitos         Int      @default(0)
   fallos         Int      @default(0)
   ultimoError    String?  @map("ultimo_error")
   ultimoErrorEn  DateTime? @map("ultimo_error_en")
@@ -554,7 +569,7 @@ model ConsumoIaWhatsapp {
   costoMicrousd  BigInt   @default(0) @map("costo_microusd")
   barberia       Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
-  @@id([barberiaId, dia, proveedor])
+  @@id([barberiaId, dia, proveedor, modelo])
   @@map("consumo_ia_whatsapp")
 }
 

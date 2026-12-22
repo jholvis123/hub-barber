@@ -71,6 +71,7 @@ La modalidad, las pausas de conversación y los recordatorios por barbería no t
 | `WHATSAPP_HORIZONTE_AGENDA_DIAS` | Anchura máxima de búsqueda de agenda y alternativas en el chatbot | No | Entero `1–14`; `7` | API |
 | `WHATSAPP_IA_MAX_SALIDA` | Límite de tokens de salida por llamada | No | Entero `64–1024`; `192` | API |
 | `WHATSAPP_IA_TIMEOUT_MS` | Tiempo máximo de solicitud HTTP al proveedor | No | Entero `100–12000` ms; `6000` | API |
+| `WHATSAPP_IA_OLLAMA_ORIGEN` | Origen privado de Ollama, configurado exclusivamente por operaciones | No | `https://host` autorizado o `http://127.0.0.1:puerto`; sin rutas ni credenciales | API |
 | `WHATSAPP_IA_PROVEEDOR` | Motor inicial del simulador comparativo legado | No | `reglas`, `deepseek` u `openai`; `reglas` | API, comparativo local |
 | `DEEPSEEK_API_KEY`, `OPENAI_API_KEY` | Exclusivas del simulador comparativo legado, no son claves BYOK | No | API Key o vacío | API, comparativo local |
 | `WHATSAPP_IA_DEEPSEEK_MODELO`, `WHATSAPP_IA_OPENAI_MODELO` | Modelos del comparativo legado | No | ID del modelo; `deepseek-flash` y `gpt-6-luna` | API, comparativo local |

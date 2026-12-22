@@ -49,6 +49,7 @@ export interface EstadoConversacion extends SeleccionConversacion {
   entrega?: string;
   propuestaVisibleEn?: number;
   agenda?: ConsultaAgendaChat;
+  aclaraciones?: number;
   simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string; barberoId?: string };
   intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: string[]; referencia?: string; presupuestoCentavos?: number };
 }
@@ -71,10 +72,12 @@ export interface RespuestaConversacion {
   texto: string;
   abrirWeb?: boolean;
   motor?: ResultadoInterpretacion["motor"];
+  modelo?: string;
   fallback?: ResultadoInterpretacion["fallback"];
   evento?: LecturaConversacion["intencion"];
   ms?: number;
   redaccionIa?: boolean;
+  aclaracion?: boolean;
   resumenVerificado?: "agenda" | "horarios" | "propuesta" | "citas";
   datoVerificado?: string;
   silenciar?: boolean;

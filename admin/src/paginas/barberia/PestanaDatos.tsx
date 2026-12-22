@@ -10,7 +10,7 @@ import { SeccionWhatsapp } from "./SeccionWhatsapp";
 const secciones = [
   ["datos-generales", "Datos generales"], ["diseno", "Diseño y personalización"],
   ["whatsapp-business", "WhatsApp Business"], ["chatbot-ia", "Chatbot e inteligencia artificial"],
-  ["plantillas-notificaciones", "Plantillas y notificaciones"], ["consumo-diagnostico", "Consumo y diagnóstico"],
+  ["plantillas-notificaciones", "Plantillas y notificaciones"],
   ["acceso-propietario", "Acceso del propietario"],
 ] as const;
 

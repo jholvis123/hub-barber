@@ -7,6 +7,7 @@ Consulta también el [informe del motor conversacional y las mediciones](WHATSAP
 El [informe de redacción contextual](WHATSAPP-REDACCION-CONTEXTUAL.md) documenta los seguimientos de catálogo y la prueba optativa con Gemini.
 La [auditoría de memoria y orden](WHATSAPP-MEMORIA.md) explica la persistencia, la caducidad configurable y el reinicio por conversación.
 El [informe de agenda conversacional](WHATSAPP-AGENDA.md) describe los rangos, las alternativas y sus mediciones locales.
+La [guía BYOK multiproveedor](WHATSAPP-IA-MULTIPROVEEDOR.md) documenta credenciales, límites, migración y pruebas.
 
 | Proveedor | Modelo permitido en el panel | API |
 |---|---|---|

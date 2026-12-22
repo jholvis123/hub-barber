@@ -24,6 +24,17 @@ export class MedicionChatPrisma implements MedicionChat {
 
   medir = medirEtapaChat;
 
+  contexto = (medidas: Record<string, number>) => {
+    const turno = medicionChatActiva.getStore();
+    for (const [parte, bytes] of Object.entries(medidas)) turno?.ms.set(`contexto:${parte}`, bytes);
+  };
+
+  consultaIa(proveedor: string, modelo: string, milisegundos?: number, error?: string) {
+    const turno = medicionChatActiva.getStore();
+    if (milisegundos !== undefined) turno?.ms.set(`proveedor:${proveedor}:${modelo}`, milisegundos);
+    if (error) turno?.ms.set(`error-ia:${error}:${proveedor}:${modelo}`, 0);
+  }
+
   async trazar<T>(recepcion: number, cola: number, ejecutar: () => Promise<T>) {
     const inicio = performance.now();
     const contexto: TurnoMedido = { ms: new Map([["recepcion", recepcion], ["cola", cola]]), esperas: [] };
@@ -73,11 +84,24 @@ export class MedicionChatPrisma implements MedicionChat {
     }
     const respuestas: { motor: string; modelo: string | null; total: number }[] = [];
     const latencia = [];
+    const contexto: { parte: string; muestras: number; promedioBytes: number }[] = [];
+    const erroresIa: { motivo: string; proveedor: string; modelo: string; total: number }[] = [];
     for (const [etapa, datos] of grupos) {
       const muestras = datos.reduce((suma, fila) => suma + (fila._sum.total ?? 0), 0);
       if (etapa.startsWith("respuesta:")) {
-        const [, motor, modelo] = etapa.split(":");
+        const [, motor, ...partes] = etapa.split(":");
+        const modelo = partes.join(":");
         if (motor) respuestas.push({ motor, modelo: modelo || null, total: muestras });
+        continue;
+      }
+      if (etapa.startsWith("contexto:")) {
+        contexto.push({ parte: etapa.slice("contexto:".length), muestras,
+          promedioBytes: datos.reduce((suma, fila) => suma + Number(fila._sum.sumaMs ?? 0), 0) / muestras });
+        continue;
+      }
+      if (etapa.startsWith("error-ia:")) {
+        const [, motivo, proveedor, ...partes] = etapa.split(":");
+        if (motivo && proveedor) erroresIa.push({ motivo, proveedor, modelo: partes.join(":"), total: muestras });
         continue;
       }
       datos.sort((a, b) => (a.rango < 0 ? Infinity : a.rango) - (b.rango < 0 ? Infinity : b.rango));
@@ -92,6 +116,6 @@ export class MedicionChatPrisma implements MedicionChat {
       latencia.push({ etapa, muestras, promedio: Math.round(datos.reduce((suma, fila) => suma + Number(fila._sum.sumaMs ?? 0), 0) / muestras),
         p50: percentil(0.5), p95: percentil(0.95), p99: percentil(0.99) });
     }
-    return { latencia, respuestas };
+    return { latencia, respuestas, contexto, erroresIa };
   }
 }

@@ -77,8 +77,9 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
         sincronizacionCoex: { contactos: "no-autorizada", historial: "pendiente" },
         ajustes: { ...AJUSTES_WHATSAPP, chatbot: true, modalidad: "mixta", pausaMinutos: 15 },
       } });
-      await db.configuracionIaWhatsapp.create({ data: { barberiaId: barberia.id, proveedor, activa: true, datosReales: true, verificada: true,
-        claveCifrada: cifrado.cifrar("ia-ficticia", `ia-whatsapp:${barberia.id}:gemini:gemini-3.5-flash-lite`) } });
+      await db.configuracionIaWhatsapp.create({ data: { barberiaId: barberia.id, proveedor, activa: true,
+        credenciales: { create: { proveedor, modelo: "gemini-3.5-flash-lite", datosReales: true, verificada: true,
+          claveCifrada: cifrado.cifrar("ia-ficticia", `ia-whatsapp:${barberia.id}:gemini:gemini-3.5-flash-lite`) } } } });
     }
     await registrarModulos(app, { db, logger, cola: { encolar: async () => {}, procesar: async () => {} },
       entorno: cargarEntorno({ DATABASE_URL: url.href, URL_FRONTEND: "https://web.example.invalid", URL_PANEL_ADMIN: panel,

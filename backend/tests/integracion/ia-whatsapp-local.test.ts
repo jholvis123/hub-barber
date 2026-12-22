@@ -73,10 +73,19 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
   const contrasena = "contraseña ficticia del simulador";
   const maestra = randomBytes(32).toString("hex");
   const entradas: EntradaInterpretacion[] = [];
+  const entradasGroq: EntradaInterpretacion[] = [];
   const claveGemini = "clave-ficticia-gemini-simulador";
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (recurso, opciones) => {
     const destino = new URL(String(recurso));
-    expect(destino.href).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+    if (destino.hostname === "api.groq.com") {
+      expect(new Headers(opciones?.headers).get("Authorization")).toBe("Bearer clave-ficticia-groq-simulador");
+      const cuerpo = JSON.parse(String(opciones?.body));
+      entradasGroq.push(JSON.parse(cuerpo.messages[1].content));
+      const lectura = { intencion: "servicios", servicio: null, barbero: null, fecha: null, hora: null };
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(lectura) } }],
+        usage: { prompt_tokens: 72, completion_tokens: 20 } });
+    }
+    expect(destino.href).toMatch(/^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.(?:5-flash-lite|6-flash):generateContent$/);
     expect(new Headers(opciones?.headers).get("x-goog-api-key")).toBe(claveGemini);
     const solicitud = JSON.parse(String(opciones?.body));
     expect(solicitud.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
@@ -91,7 +100,8 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
       { intencion: "continuar", servicio: null, barbero: null, fecha: null, hora: "15:30" },
     ];
     const libre = entrada.mensaje === "Hola, bro." ? lecturas[0]
-      : entrada.mensaje === "Mañana a las tres con el primero" ? lecturas[2] : undefined;
+      : entrada.mensaje === "Mañana a las tres con el primero" ? lecturas[2]
+        : entrada.mensaje.startsWith("Consulta comparativa") ? lecturas[1] : undefined;
     return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(libre ?? lecturas[entradas.length - 1]) }] } }],
       usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 35 } });
   }));
@@ -123,16 +133,17 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
       expect(vista.body).not.toContain("claveCifrada");
     }
     const [id, otra] = ids as [string, string];
-    const cfg = await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: id } });
+    const credencial = { barberiaId_proveedor: { barberiaId: id, proveedor: "gemini" } };
+    const cfg = await db.credencialIaWhatsapp.findUniqueOrThrow({ where: credencial });
     const cifrado = new CifradoTokenWhatsapp(Buffer.from(maestra, "hex"));
     expect(cifrado.descifrar(cfg.claveCifrada!, `ia-whatsapp:${id}:gemini:${MODELOS_IA.gemini}`)).toBe(claveGemini);
     expect(() => cifrado.descifrar(cfg.claveCifrada!, `ia-whatsapp:${otra}:gemini:${MODELOS_IA.gemini}`)).toThrow();
-    await db.configuracionIaWhatsapp.update({ where: { barberiaId: id }, data: { verificada: true } });
+    await db.credencialIaWhatsapp.update({ where: credencial, data: { verificada: true } });
     const ruta = `/api/admin/barberias/${id}/whatsapp/ia/simular`;
     expect((await app.inject({ url: `/api/admin/barberias/${id}/whatsapp/ia`, headers })).json())
       .toMatchObject({ impedimentoWhatsapp: "numero-no-vinculado", configuracion: { impedimento: "datos-reales-desactivados" } });
     expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1, texto: "No acepta entradas libres" } })).statusCode).toBe(400);
-    const simulada = await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1 } });
+    const simulada = await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1, ficticio: true } });
     expect(simulada.statusCode, simulada.body).toBe(200);
     expect(simulada.json().turnos).toMatchObject([
       { mensaje: "hola", motor: "gemini", cita: null, respuesta: expect.stringContaining("¿En qué te puedo ayudar?") },
@@ -149,9 +160,9 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
     expect(await db.reserva.count({ where: { barberiaId: id } })).toBe(0);
     expect(await db.conversacionWhatsapp.count({ where: { barberiaId: id } })).toBe(0);
     expect(await db.consumoIaWhatsapp.count({ where: { barberiaId: otra } })).toBe(0);
-    expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1 } })).statusCode).toBe(429);
-    expect((await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: id } })).datosReales).toBe(false);
-    await db.configuracionIaWhatsapp.update({ where: { barberiaId: id }, data: { ultimaPrueba: null } });
+    expect((await app.inject({ method: "POST", url: ruta, headers, payload: { version: 1, ficticio: true } })).statusCode).toBe(429);
+    expect((await db.credencialIaWhatsapp.findUniqueOrThrow({ where: credencial })).datosReales).toBe(false);
+    await db.credencialIaWhatsapp.update({ where: credencial, data: { ultimaPrueba: null } });
     const sesion = randomUUID();
     const turno = async (mensaje: string) => {
       const r = await app.inject({ method: "POST", url: `${ruta}/turno`, headers, payload: { version: 1, sesion, mensaje, ficticio: true } });
@@ -164,6 +175,51 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
     expect(await turno("Sí, a esa hora nomás")).toMatchObject({ motor: "reglas", cita: "PENDIENTE" });
     expect(await turno("Quiero hablar con alguien")).toMatchObject({ motor: "reglas", respuesta: expect.stringContaining("el equipo recibiría") });
     expect(entradas).toHaveLength(6);
+    const base = ruta.replace(/\/simular$/, "");
+    const post = (sufijo: string, payload: object) => app.inject({ method: "POST", url: `${base}${sufijo}`, headers, payload });
+    const claveNueva = { proveedor: "groq", modelo: MODELOS_IA.groq, clave: "clave-ficticia-groq-simulador", version: 1 };
+    const simultaneas = await Promise.all([post("/credencial", claveNueva), post("/credencial", claveNueva)]);
+    expect(simultaneas.map((r) => r.statusCode).sort()).toEqual([204, 409]);
+    expect((await post("/probar", { proveedor: "groq", version: 2 })).json()).toMatchObject({ ok: true });
+    expect((await app.inject({ url: base, headers })).json().configuracion).toMatchObject({
+      proveedor: "gemini", credencial: "verificada", proveedores: expect.arrayContaining([
+        expect.objectContaining({ proveedor: "groq", credencial: "verificada" }),
+      ]),
+    });
+    const groq = { barberiaId_proveedor: { barberiaId: id, proveedor: "groq" } };
+    await db.credencialIaWhatsapp.updateMany({ where: { barberiaId: id }, data: { ultimaPrueba: null } });
+    const comparacion = { version: 2, sesion: randomUUID(), mensaje: "Consulta comparativa: ¿qué servicios hay?", ficticio: true, destinos: [
+      { proveedor: "gemini", modelo: MODELOS_IA.gemini, autorizaConsumo: true },
+      { proveedor: "groq", modelo: MODELOS_IA.groq, autorizaConsumo: true },
+      { proveedor: "gemini", modelo: "gemini-3.6-flash", autorizaConsumo: true },
+    ] };
+    expect((await post("/simular/comparar", { ...comparacion, destinos: [{ ...comparacion.destinos[0], autorizaConsumo: false }] })).statusCode).toBe(400);
+    const comparada = await post("/simular/comparar", comparacion);
+    expect(comparada.statusCode, comparada.body).toBe(200);
+    expect(comparada.json().resultados).toMatchObject([
+      { proveedor: "gemini", validacion: "valida", intencion: "servicios", tokens: { entrada: 100, salida: 35 } },
+      { proveedor: "groq", validacion: "valida", intencion: "servicios", tokens: { entrada: 72, salida: 20 } },
+      { proveedor: "gemini", modelo: "gemini-3.6-flash", validacion: "valida" },
+    ]);
+    expect(entradas.at(-1)?.historial).toBeUndefined();
+    expect(entradasGroq.at(-1)?.historial).toBeUndefined();
+    const seguimiento = await post("/simular/comparar", { ...comparacion, mensaje: "Consulta comparativa: ¿ese mismo?" });
+    expect(seguimiento.statusCode, seguimiento.body).toBe(200);
+    expect(entradas.at(-1)?.historial).toBeDefined();
+    expect(entradasGroq.at(-1)?.historial).toBeDefined();
+    expect(await db.conversacionWhatsapp.count({ where: { barberiaId: id, canal: "simulador-byok" } })).toBe(4);
+    const activo = (proveedor: "gemini" | "groq", version: number) => ({ ...AJUSTES_IA, version, activa: true, proveedor, modelo: MODELOS_IA[proveedor] });
+    expect((await post("", activo("groq", 2))).statusCode).toBe(204);
+    expect((await post("", activo("gemini", 3))).statusCode).toBe(204);
+    expect((await db.credencialIaWhatsapp.findUniqueOrThrow({ where: groq })).verificada).toBe(true);
+    expect((await db.credencialIaWhatsapp.findUniqueOrThrow({ where: credencial })).verificada).toBe(true);
+    expect((await post("/revocar", { proveedor: "groq", version: 4 })).statusCode).toBe(204);
+    expect(await db.credencialIaWhatsapp.findUniqueOrThrow({ where: groq })).toMatchObject({
+      verificada: false, datosReales: false, claveCifrada: expect.any(String), ultimoError: "revocada",
+    });
+    expect((await post("/eliminar", { proveedor: "groq", version: 5 })).statusCode).toBe(204);
+    expect(await db.credencialIaWhatsapp.findUnique({ where: groq })).toBeNull();
+    expect((await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: id } })).activa).toBe(true);
     expect(await db.reserva.count({ where: { barberiaId: id } })).toBe(0);
     expect(await db.mensajeWhatsapp.count({ where: { barberiaId: id } })).toBe(0);
   } finally {
@@ -260,7 +316,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect((await post(b, "", duenoA, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
     expect((await app.inject({ url: base(a), headers: duenoA })).statusCode).toBe(403);
     expect((await app.inject({ url: base(b), headers: duenoB })).statusCode).toBe(403);
-    for (const ruta of ["", "/eliminar", "/probar", "/simular", "/aprobar"]) {
+    for (const ruta of ["", "/eliminar", "/probar", "/simular", "/aprobar", "/credencial", "/simular/comparar"]) {
       expect((await post(a, ruta, duenoA, { ...conf, version: 0, clave: secretos[0] })).statusCode).toBe(403);
     }
     expect((await post(a, "", { ...superadmin, origin: "https://otro.example.invalid" }, { ...conf, version: 0 })).statusCode).toBe(403);
@@ -268,7 +324,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect((await post(a, "", superadmin, { ...conf, version: 0, clave: secretos[0], solicitudesMes: 3 })).statusCode).toBe(204);
     expect((await post(b, "", superadmin, { ...conf, version: 0, clave: secretos[1] })).statusCode).toBe(204);
     expect((await post(a, "", superadmin, { ...conf, version: 0 })).statusCode).toBe(409);
-    const cfgA = await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } });
+    const credencialA = { barberiaId_proveedor: { barberiaId: a, proveedor: "gemini" } };
+    const cfgA = await db.credencialIaWhatsapp.findUniqueOrThrow({ where: credencialA });
     expect(cfgA.claveCifrada).toMatch(/^v1\./);
     expect(cfgA.claveCifrada).not.toContain(secretos[0]);
     const lectura = await app.inject({ url: base(a), headers: superadmin });
@@ -325,7 +382,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(JSON.parse(cuerpos.at(-1)!).systemInstruction.parts[0].text).not.toContain(conf.promptPersonalizado);
 
     const otroCifrado = new CifradoTokenWhatsapp(randomBytes(32));
-    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: {
+    await db.credencialIaWhatsapp.update({ where: credencialA, data: {
       claveCifrada: otroCifrado.cifrar(secretos[0]!, `ia-whatsapp:${a}:gemini:${MODELOS_IA.gemini}`),
     } });
     await hola(0, "15915550122");
@@ -334,7 +391,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       configuracion: { impedimento: "descifrado" },
       consumo: { motivosReglas: expect.arrayContaining([{ motivo: "descifrado", total: 1 }]) },
     });
-    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { claveCifrada: cfgA.claveCifrada } });
+    await db.credencialIaWhatsapp.update({ where: credencialA, data: { claveCifrada: cfgA.claveCifrada } });
 
     respuestaProveedor = 429;
     await hola(0);
@@ -345,7 +402,10 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     const vista = await app.inject({ url: base(a), headers: superadmin });
     expect(vista.json()).toMatchObject({
       configuracion: { pausada: true, impedimento: "pausa-proveedor" },
-      consumo: { mes: { solicitudes: 3, fallos: 1, ultimoError: "429", reservados: 0 } },
+      consumo: {
+        mes: { solicitudes: 3, exitos: 2, fallos: 1, ultimoError: "429", reservados: 0 },
+        modelos: expect.arrayContaining([expect.objectContaining({ proveedor: "gemini", modelo: MODELOS_IA.gemini, exitos: 2, fallos: 1 })]),
+      },
     });
     expect(vista.json().consumo.motivosReglas).toEqual(expect.arrayContaining([
       { motivo: "429", total: 1 }, { motivo: "pausa-proveedor", total: 1 },
@@ -356,16 +416,19 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       ]),
       latencia: expect.arrayContaining(["recepcion", "cola", "postgres", "proveedor", "envio", "motor", "procesamiento", "total"]
         .map((etapa) => expect.objectContaining({ etapa, p95: expect.any(Number), muestras: expect.any(Number) }))),
+      contexto: expect.arrayContaining(["mensaje", "catalogo", "reserva", "esquema", "instrucciones", "personalidad", "historial"]
+        .map((parte) => expect.objectContaining({ parte, promedioBytes: expect.any(Number) }))),
     });
-    await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { bloqueoHasta: null } });
+    await db.credencialIaWhatsapp.update({ where: credencialA, data: { bloqueoHasta: null } });
     await hola(0, clienteNuevo);
     expect(credencialesVistas).toHaveLength(4); // Se acabó la cuota mensual, incluso sin la pausa.
     expect((await app.inject({ url: base(a), headers: superadmin })).json().consumo.motivosReglas)
       .toContainEqual({ motivo: "cuota-mes", total: 1 });
     expect((await post(a, "", superadmin, { ...conf, version: 2, clave: "clave-ficticia-de-reemplazo" })).statusCode).toBe(204);
-    expect(await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } })).toMatchObject({ verificada: false, datosReales: false });
+    expect(await db.credencialIaWhatsapp.findUniqueOrThrow({ where: credencialA })).toMatchObject({ verificada: false, datosReales: false });
     expect((await post(a, "/eliminar", superadmin, { version: 3 })).statusCode).toBe(204);
-    expect(await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } })).toMatchObject({ claveCifrada: null, activa: false });
+    expect(await db.credencialIaWhatsapp.findUnique({ where: credencialA })).toBeNull();
+    expect(await db.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId: a } })).toMatchObject({ activa: false });
     expect(await db.registroAuditoria.count({ where: { barberiaId: a, accion: { startsWith: "ia." } } })).toBe(5);
 
     const barbero = await db.barbero.create({ data: { barberiaId: a, nombre: "Equipo ficticio" } });
@@ -421,7 +484,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect((await post(paridad.id, "", superadmin, { ...conf, version: 0, clave: claveParidad })).statusCode).toBe(204);
     expect((await post(paridad.id, "/probar", superadmin, { version: 1 })).json()).toMatchObject({ ok: true });
     expect((await post(paridad.id, "/aprobar", superadmin, { version: 1, aprobar: true })).statusCode).toBe(204);
-    await db.configuracionIaWhatsapp.update({ where: { barberiaId: paridad.id }, data: { ultimaPrueba: null } });
+    await db.credencialIaWhatsapp.update({ where: { barberiaId_proveedor: { barberiaId: paridad.id, proveedor: "gemini" } }, data: { ultimaPrueba: null } });
     const sesion = randomUUID();
     for (const mensaje of ["Que servicios tienen?", "Solo tienes ese?"]) {
       await hola(2, "15915550124", mensaje);
