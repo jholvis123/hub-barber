@@ -392,7 +392,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       tarjetaSellos: tarjetaSellos.porTelefono.bind(tarjetaSellos),
       imagenSellos: imagenTarjetaSellos,
       ultimasVisitas: consultasReserva.ultimasVisitasDelCliente.bind(consultasReserva),
-      agendaEquipo: async (barberia, telefono) => {
+      agendaEquipo: async (barberia, telefono, fecha) => {
         const propios = await db.barbero.findMany({ where: { barberiaId: barberia.id, activo: true, whatsapp: telefono },
           take: 2, select: { id: true } });
         const barberoId = propios[0]?.id;
@@ -400,11 +400,11 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         if (propios.length > 1 || (barberoId ? funciones?.avisarBarbero === false
           : funciones?.avisarDueno === false || await directorio.telefonoDueno(barberia.id) !== telefono)) return null;
         const zona = barberia.zonaHoraria;
-        const hoy = fechaLocal(reloj.ahora(), zona);
+        const dia = fecha ?? fechaLocal(reloj.ahora(), zona);
         const citas = await consultasAgenda.listar({ barberiaId: barberia.id, barberoId,
-          desde: instanteDesdeHoraLocal(hoy, 0, zona), hasta: instanteDesdeHoraLocal(sumarDias(hoy, 1), 0, zona) });
+          desde: instanteDesdeHoraLocal(dia, 0, zona), hasta: instanteDesdeHoraLocal(sumarDias(dia, 1), 0, zona) });
         return citas.filter((c) => c.estado === "PENDIENTE" || c.estado === "CONFIRMADA")
-          .map((c) => ({ inicio: c.inicio, servicio: c.servicio.nombre, barbero: c.barbero.nombre }));
+          .map((c) => ({ inicio: c.inicio, servicio: c.servicio.nombre, barbero: c.barbero.nombre, cliente: c.cliente?.nombre ?? null }));
       },
       transcribir: (clave, operacion, audioId, vigente) => ia.transcribir(clave, operacion,
         () => canal.descargarNotaVoz(clave.barberiaId, clave.phoneNumberId, audioId), async () => {
