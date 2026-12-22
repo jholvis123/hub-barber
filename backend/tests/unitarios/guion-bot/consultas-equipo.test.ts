@@ -259,6 +259,17 @@ describe("IA y consulta en la conversación", () => {
     expect(r.consultable).toBe("se puede pagar en dolares?");
   });
 
+  it("dentro de la lista de servicios: la pregunta se consulta y un «hola» empieza de nuevo", async () => {
+    const b = bot();
+    const lista = await b.ejecutar("que servicios tienen?");
+    expect(lista.estado.paso).toBe("lista");
+    const r = await b.ejecutar("hacen depilacion con hilo");
+    expect(r.consultable).toBe("hacen depilacion con hilo");
+    const hola = await b.ejecutar("hola");
+    expect(hola.aclaracion).toBeFalsy();
+    expect(hola.texto).toContain("Te damos la bienvenida");
+  });
+
   it("un «jaja» no se le consulta al dueño", async () => {
     expect((await bot().ejecutar("jajaja")).consultable).toBeUndefined();
   });

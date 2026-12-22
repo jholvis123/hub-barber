@@ -212,12 +212,15 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await db.hiloWhatsapp.update({ where: { id: hilo.id }, data: { turnosRecientes: [], incidentesRecientes: [], avisoLimiteEn: null, pausaAbusoHasta: null, consultasIa: 0 } }); // Empieza otra ventana de atención.
     await eco("wamid.eco-modo-auto");
     await entrante("wamid.automa-global", "Hola");
-    expect(envios).toHaveLength(antesManual + 1);
+    // Un saludo empieza una conversación nueva: la bienvenida con sus opciones.
+    const trasSaludo = envios.length;
+    expect(trasSaludo).toBeGreaterThan(antesManual);
+    expect(envios.at(-1)?.texto).toContain("¿O prefieres que te cuente algo antes?");
     const guardado = await app.inject({ method: "PUT", url: base(a), headers: superadmin,
       payload: { ...ajustes, modalidad: "automatica", botHabilitado: false, recordatorios: false } });
     expect(guardado.statusCode, guardado.body).toBe(200);
     await entrante("wamid.automatizacion-desactivada", "Hola");
-    expect(envios).toHaveLength(antesManual + 1);
+    expect(envios).toHaveLength(trasSaludo);
     expect((await post(`${bandeja}/${hilo.id}/responder`, { operacion: randomUUID(), texto: "Respuesta de caja." }, cajaA)).statusCode).toBe(204);
     expect(envios.at(-1)?.texto).toBe("Respuesta de caja.");
     expect(await db.registroAuditoria.findFirst({ where: { barberiaId: a, accion: "whatsapp.configurar" } })).not.toBeNull();

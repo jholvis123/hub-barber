@@ -371,7 +371,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(cuerpos[0]).not.toContain("Asistente ficticio");
     await hola(0);
     expect(credencialesVistas).toHaveLength(2);
-    expect(salidas.at(-1)).toContain("¿Buscas un corte");
+    // Un saludo empieza una conversación nueva: vuelve la bienvenida con sus opciones.
+    expect(salidas.at(-1)).toContain("¿O prefieres que te cuente algo antes?");
     expect((await app.inject({ url: base(a), headers: superadmin })).json()).toMatchObject({
       configuracion: { credencial: "verificada", impedimento: "sin-aprobacion" },
       consumo: { motivosReglas: expect.arrayContaining([{ motivo: "sin-aprobacion", total: 1 }]) },
@@ -407,7 +408,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
 
     respuestaProveedor = 429;
     await hola(0);
-    expect(salidas.at(-1)).toContain("¿Buscas un corte");
+    expect(salidas.at(-1)).toContain("¿O prefieres que te cuente algo antes?");
     await hola(0);
     await hola(1);
     expect(credencialesVistas).toEqual([secretos[0], secretos[1], secretos[0], secretos[0]]);
