@@ -9,7 +9,7 @@ import { SeccionWhatsapp } from "./SeccionWhatsapp";
 import { SeccionFichaBot } from "../guion/SeccionFichaBot";
 
 const secciones = [
-  ["datos-generales", "Datos generales"], ["diseno", "Diseño y personalización"],
+  ["datos-generales", "Datos generales"], ["diseno", "Diseño y personalización"], ["ubicacion", "Ubicación"],
   ["ficha-bot", "Ficha para el bot"], ["whatsapp-business", "WhatsApp Business"], ["chatbot-ia", "Chatbot e inteligencia artificial"],
   ["plantillas-notificaciones", "Plantillas y notificaciones"],
   ["acceso-propietario", "Acceso del propietario"],
@@ -31,14 +31,20 @@ export function PestanaDatos() {
         // Al guardar llegan datos nuevos del servidor: se reinicia el formulario con ellos.
         key={JSON.stringify(valoresIniciales(b))}
         inicial={valoresIniciales(b)}
-        alGuardar={(v) => actualizar.mutate(aDatos(v), { onSuccess: () => avisar("Cambios guardados"), onError: avisarError })}
+        alGuardar={(v) => {
+          // La dirección se guarda desde la tarjeta Ubicación.
+          const { direccion: _direccion, ...datos } = aDatos(v);
+          actualizar.mutate(datos, { onSuccess: () => avisar("Cambios guardados"), onError: avisarError });
+        }}
         pie={
           <Boton type="submit" cargando={actualizar.isPending}>
             Guardar cambios
           </Boton>
         }
       />
-      <TarjetaUbicacion barberia={b} />
+      <div id="ubicacion" className="scroll-mt-4">
+        <TarjetaUbicacion barberia={b} />
+      </div>
       <SeccionFichaBot barberiaId={b.id} />
       <SeccionWhatsapp key={b.id} barberiaId={b.id} />
       <div id="acceso-propietario" className="scroll-mt-4">

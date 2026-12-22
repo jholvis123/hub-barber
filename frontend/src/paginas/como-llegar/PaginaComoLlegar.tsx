@@ -20,6 +20,7 @@ export function PaginaComoLlegar() {
         <div>
           <p className="text-white/80">{barberia.nombre} todavía no marcó su ubicación en el mapa.</p>
           {barberia.direccion && <p className="mt-2 text-white/60">{barberia.direccion}</p>}
+          {barberia.referencias && <p className="mt-1 text-white/50">{barberia.referencias}</p>}
           <Link to={`/${barberia.slug}`} className="mt-6 inline-block rounded-full bg-white px-5 py-2 font-semibold text-black">
             Volver
           </Link>

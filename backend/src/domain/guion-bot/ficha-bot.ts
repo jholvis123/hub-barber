@@ -52,7 +52,6 @@ export interface FichaBot {
   /** Atiende sin cita si hay un lugar libre. */
   sinCita: boolean | null;
   domicilio: boolean | null;
-  referencias: string | null;
   parqueo: string | null;
   redes: { instagram: string | null; facebook: string | null; tiktok: string | null };
   promociones: PromocionFicha[];
@@ -61,7 +60,7 @@ export interface FichaBot {
 
 export const FICHA_VACIA: FichaBot = {
   horario: null, feriados: [], pagos: null, adelanto: null, factura: null, toleranciaMin: null, sinCita: null, domicilio: null,
-  referencias: null, parqueo: null, redes: { instagram: null, facebook: null, tiktok: null }, promociones: [], preguntas: [],
+  parqueo: null, redes: { instagram: null, facebook: null, tiktok: null }, promociones: [], preguntas: [],
 };
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -96,7 +95,6 @@ export function leerFicha(guardada: unknown): FichaBot {
     toleranciaMin: Number.isInteger(tolerancia) && tolerancia >= 0 && tolerancia <= 120 && f.toleranciaMin !== null ? tolerancia : null,
     sinCita: bool(f.sinCita),
     domicilio: bool(f.domicilio),
-    referencias: texto(f.referencias, 300),
     parqueo: texto(f.parqueo, 300),
     redes: { instagram: texto(r.instagram, 60), facebook: texto(r.facebook, 120), tiktok: texto(r.tiktok, 60) },
     promociones: lista(f.promociones).map(objeto).filter((x): x is Record<string, unknown> => !!x && !!texto(x.titulo, 80))
@@ -115,7 +113,8 @@ export const DATOS_OPCIONALES = ["feriados", "adelanto", "factura", "tolerancia"
 export type DatoFicha = typeof DATOS_OBLIGATORIOS[number] | typeof DATOS_OPCIONALES[number];
 
 /** Qué le falta a la ficha. La dirección vive en los datos de la barbería. */
-export function datosFaltantes(ficha: FichaBot, direccion: string | null): { obligatorios: DatoFicha[]; opcionales: DatoFicha[] } {
+/** `direccion` y `referencias` son de la barbería (tarjeta Ubicación del panel), no de la ficha. */
+export function datosFaltantes(ficha: FichaBot, direccion: string | null, referencias: string | null = null): { obligatorios: DatoFicha[]; opcionales: DatoFicha[] } {
   const obligatorios: DatoFicha[] = [];
   if (!ficha.horario) obligatorios.push("horario");
   if (!direccion?.trim()) obligatorios.push("direccion");
@@ -127,7 +126,7 @@ export function datosFaltantes(ficha: FichaBot, direccion: string | null): { obl
   if (ficha.toleranciaMin === null) opcionales.push("tolerancia");
   if (ficha.sinCita === null) opcionales.push("sinCita");
   if (ficha.domicilio === null) opcionales.push("domicilio");
-  if (!ficha.referencias) opcionales.push("referencias");
+  if (!referencias?.trim()) opcionales.push("referencias");
   if (!ficha.parqueo) opcionales.push("parqueo");
   if (!Object.values(ficha.redes).some(Boolean)) opcionales.push("redes");
   if (!ficha.promociones.length) opcionales.push("promociones");

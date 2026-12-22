@@ -34,6 +34,8 @@ model Barberia {
   /// Punto exacto de la barbería, para el mapa de "Cómo llegar".
   latitud               Float?
   longitud              Float?
+  /// Cómo reconocer el lugar ("frente a la plaza, segundo piso"): lo usan la web y el bot.
+  referencias           String?
   /// Clave en el almacén de la foto de la entrada, para reconocerla al llegar.
   fotoEntrada           String?  @map("foto_entrada")
   /// Ajustes de marca sobre el tema: colores, logo, tipografías.

@@ -14,7 +14,7 @@ const DIAS: [DiaFicha, string][] = [
 const NOMBRE_DATO: Record<string, string> = {
   horario: "Horario del local", direccion: "Dirección", pagos: "Formas de pago", feriados: "Feriados", adelanto: "Adelanto",
   factura: "Factura", tolerancia: "Tolerancia de llegada", sinCita: "Atención sin cita", domicilio: "Servicio a domicilio",
-  referencias: "Cómo llegar", parqueo: "Parqueo", redes: "Redes sociales", promociones: "Promociones",
+  referencias: "Referencias para llegar (en Ubicación)", parqueo: "Parqueo", redes: "Redes sociales", promociones: "Promociones",
 };
 const PAGOS: [keyof NonNullable<FichaBot["pagos"]>, string][] = [["efectivo", "Efectivo"], ["qr", "QR"], ["tarjeta", "Tarjeta"], ["transferencia", "Transferencia"]];
 const semanaVacia = (): Record<DiaFicha, TramoFicha | null> => Object.fromEntries(DIAS.map(([d]) => [d, null])) as Record<DiaFicha, TramoFicha | null>;
@@ -123,11 +123,12 @@ function FormularioFicha({ barberiaId, datos }: { barberiaId: string; datos: Non
 
         <fieldset className="grid gap-3 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Cómo llegar</legend>
-          <AreaTexto etiqueta="Referencias" maxLength={300} value={f.referencias ?? ""} placeholder="Frente a la plaza, segundo piso…"
-            onChange={(e) => cambiar("referencias", sinNulos(e.target.value))} />
+          <p className="text-xs text-tinta-tenue sm:col-span-2">
+            La dirección, el punto en el mapa, las referencias y la foto de la entrada se cargan en la tarjeta <a className="underline" href="#ubicacion">Ubicación</a>.
+          </p>
           <AreaTexto etiqueta="Parqueo" maxLength={300} value={f.parqueo ?? ""} placeholder="Hay parqueo público a media cuadra."
             onChange={(e) => cambiar("parqueo", sinNulos(e.target.value))} />
-          {!datos.direccion && <p className="text-xs text-alerta sm:col-span-2">La dirección se carga en los datos generales de la barbería.</p>}
+          {!datos.direccion && <p className="text-xs text-alerta sm:col-span-2">Falta la dirección: cárgala en la tarjeta Ubicación.</p>}
         </fieldset>
 
         <fieldset className="grid gap-3 sm:grid-cols-3">

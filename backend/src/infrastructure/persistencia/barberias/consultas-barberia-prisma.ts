@@ -33,6 +33,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       slug: fila.slug,
       nombre: fila.nombre,
       direccion: fila.direccion,
+      referencias: fila.referencias,
       ubicacion: aUbicacion(fila.latitud, fila.longitud),
       fotoEntrada: fila.fotoEntrada,
       whatsappNumero,

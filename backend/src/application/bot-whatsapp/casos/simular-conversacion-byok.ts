@@ -32,7 +32,7 @@ export async function simularConversacionByok(barberiaId: string, ahora: Date, i
     servicioIds: servicios.map((s) => s.id) };
   const barberos = catalogoAmpliado ? [barbero, { ...barbero, id: "barbero-2-demo", nombre: "Dani de prueba" }] : [barbero];
   const catalogo: BarberiaPublicaDto = {
-    id: barberiaId, slug: "barberia-ficticia", nombre: "Barbería ficticia", direccion: null, ubicacion: null, fotoEntradaUrl: null,
+    id: barberiaId, slug: "barberia-ficticia", nombre: "Barbería ficticia", direccion: null, referencias: null, ubicacion: null, fotoEntradaUrl: null,
     whatsappNumero: null, zonaHoraria: zona, moneda: "BOB", tema: { id: "base", marca: {} }, pasosReserva: [],
     estiloServicios: "desplegable", estiloBarberos: "clasico", servicios, barberos,
   };

@@ -45,6 +45,7 @@ export class AdministrarBarberias {
       slug: validarSlug(datos.slug),
       nombre: validarNombreBarberia(datos.nombre),
       direccion: textoOpcional(datos.direccion, 160),
+      referencias: textoOpcional(datos.referencias, 300),
       ...columnasUbicacion(validarUbicacion(datos.ubicacion ?? null)),
       zonaHoraria: validarZonaHoraria(datos.zonaHoraria ?? "America/La_Paz"),
       temaId: validarTema(datos.temaId ?? "base"),
@@ -72,6 +73,7 @@ export class AdministrarBarberias {
     if (cambios.slug !== undefined) fila.slug = validarSlug(cambios.slug);
     if (cambios.nombre !== undefined) fila.nombre = validarNombreBarberia(cambios.nombre);
     if (cambios.direccion !== undefined) fila.direccion = textoOpcional(cambios.direccion, 160);
+    if (cambios.referencias !== undefined) fila.referencias = textoOpcional(cambios.referencias, 300);
     if (cambios.ubicacion !== undefined) Object.assign(fila, columnasUbicacion(validarUbicacion(cambios.ubicacion)));
     if (cambios.zonaHoraria !== undefined) fila.zonaHoraria = validarZonaHoraria(cambios.zonaHoraria);
     if (cambios.temaId !== undefined) fila.temaId = validarTema(cambios.temaId);

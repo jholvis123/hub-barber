@@ -88,6 +88,7 @@ function aLeida(f: FilaConTotales): BarberiaAdminLeida {
     slug: f.slug,
     nombre: f.nombre,
     direccion: f.direccion,
+    referencias: f.referencias,
     ubicacion: aUbicacion(f.latitud, f.longitud),
     fotoEntrada: f.fotoEntrada,
     zonaHoraria: f.zonaHoraria,

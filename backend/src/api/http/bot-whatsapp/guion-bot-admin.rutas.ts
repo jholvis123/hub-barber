@@ -20,7 +20,8 @@ export const esquemaFichaBot = z.strictObject({
   toleranciaMin: z.number().int().min(0).max(120).nullable(),
   sinCita: z.boolean().nullable(),
   domicilio: z.boolean().nullable(),
-  referencias: texto(300),
+  /** Ya no se usa: las referencias se editan en la Ubicación de la barbería. Se acepta para paneles viejos. */
+  referencias: texto(300).optional(),
   parqueo: texto(300),
   redes: z.strictObject({ instagram: texto(60), facebook: texto(120), tiktok: texto(60) }),
   promociones: z.array(z.strictObject({ titulo: z.string().trim().min(1).max(80), detalle: z.string().trim().max(300), hasta: fecha.nullable() })).max(10),

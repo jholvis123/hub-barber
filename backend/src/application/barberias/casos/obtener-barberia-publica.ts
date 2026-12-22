@@ -21,6 +21,7 @@ export class ObtenerBarberiaPublica {
       slug: barberia.slug,
       nombre: barberia.nombre,
       direccion: barberia.direccion,
+      referencias: barberia.referencias,
       ubicacion: barberia.ubicacion,
       fotoEntradaUrl: urlOpcional(this.archivos, barberia.fotoEntrada),
       whatsappNumero: barberia.whatsappNumero,

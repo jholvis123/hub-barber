@@ -8,6 +8,7 @@ export interface BarberiaAdminLeida {
   slug: string;
   nombre: string;
   direccion: string | null;
+  referencias: string | null;
   ubicacion: Ubicacion | null;
   /** Clave en el almacén, no URL. */
   fotoEntrada: string | null;
@@ -31,6 +32,7 @@ export interface FilaBarberia {
   slug: string;
   nombre: string;
   direccion: string | null;
+  referencias: string | null;
   latitud: number | null;
   longitud: number | null;
   zonaHoraria: string;

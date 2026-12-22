@@ -8,6 +8,8 @@ export interface BarberiaAdminDto {
   slug: string;
   nombre: string;
   direccion: string | null;
+  /** Cómo reconocer el lugar al llegar. */
+  referencias: string | null;
   /** Punto en el mapa para "Cómo llegar"; null si no se marcó. */
   ubicacion: Ubicacion | null;
   fotoEntradaUrl: string | null;
@@ -34,6 +36,7 @@ export interface DatosBarberia {
   slug: string;
   nombre: string;
   direccion?: string | null;
+  referencias?: string | null;
   ubicacion?: Ubicacion | null;
   zonaHoraria?: string;
   temaId?: Tema | string;
