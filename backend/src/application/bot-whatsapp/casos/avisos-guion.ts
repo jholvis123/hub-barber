@@ -52,6 +52,17 @@ export class AvisosGuion {
       ["Cliente pide hablar con alguien", cliente(c), "El bot le dejó de responder", "Respóndele desde la bandeja del panel"]);
   }
 
+  /** Un barbero avisó por WhatsApp que no trabajará un día. `citas` vacío: el bot cerró su agenda; si no, la dejó como estaba. */
+  async diaLibre(barberia: BarberiaMensajeria, barbero: { nombre: string; telefono: string }, dia: string, citas: string[]): Promise<boolean> {
+    const dueno = await this.d.directorio.telefonoDueno(barberia.id);
+    if (!dueno || dueno === barbero.telefono) return false;
+    const texto = citas.length
+      ? `*${barbero.nombre} avisa que no trabajará el ${dia}*, pero tiene ${citas.length === 1 ? "1 cita" : `${citas.length} citas`}: ${citas.join(", ")}.\n\nNo cerré su agenda. Revísalo en el panel.`
+      : `*${barbero.nombre} no trabajará el ${dia}.* No tenía citas; cerré su agenda y la web ya no ofrece sus horarios ese día.`;
+    return this.enviar(barberia, dueno, texto, ["Barbero no trabajará", barbero.nombre, dia,
+      citas.length ? `Tiene ${citas.length} cita(s); revísalo en el panel` : "Agenda cerrada, sin citas"]);
+  }
+
   async insultos(barberia: BarberiaMensajeria, c: ClienteAviso): Promise<boolean> {
     const dueno = await this.d.directorio.telefonoDueno(barberia.id);
     if (!dueno || dueno === c.telefono) return false;
