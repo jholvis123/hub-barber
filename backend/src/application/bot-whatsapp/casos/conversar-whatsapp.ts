@@ -191,6 +191,11 @@ function menu(datos: DatosConversacion, nombre: string): RespuestaConversacion {
   return { estado: MENU, texto: `${datos.ajustes.bienvenida || `Hola, te damos la bienvenida a ${nombre}.`}\n\n${indicacion} ${comandos.join(" · ")}.` };
 }
 
+/** El cliente escribió hace menos de una hora: un nuevo «hola» no repite la tarjeta de bienvenida. */
+function enConversacion(estado: EstadoConversacion, ahora: Date): boolean {
+  return !!estado.ultimoEntranteEn && +ahora - Date.parse(estado.ultimoEntranteEn) < 60 * 60_000;
+}
+
 export class ConversarWhatsapp {
   private readonly agenda: BuscarAgendaChat;
   private readonly responderGuion = new ResponderGuion();
@@ -213,6 +218,11 @@ export class ConversarWhatsapp {
     if (barberia.id !== datos.barberiaId) throw new ErrorNoEncontrado("Barbería no encontrada");
     const clave = { barberiaId: datos.barberiaId, canal: datos.canal, interlocutor: datos.interlocutor };
     return this.d.conversaciones.procesar(clave, ahora, async (estado) => {
+      // Web primero: una reserva nueva que quedó a medias en el chat (de antes del cambio) no debe dirigir
+      // la conversación; mover una cita existente (reprogramar) sí sigue aquí.
+      if (!this.d.reservaEnChat && estado.intencion === "reservar" && !estado.reservaId && estado.paso !== "menu") {
+        estado = { ...MENU, memoria: estado.memoria, iniciada: estado.iniciada, ultimoEntranteEn: estado.ultimoEntranteEn };
+      }
       if (datos.recibidoEn && estado.ultimoEntranteEn && +datos.recibidoEn < Date.parse(estado.ultimoEntranteEn)) {
         return { estado, motor: "reglas", texto: "Ese mensaje llegó fuera de orden. Responde al último mensaje para continuar.",
           ...(datos.cliente && { silenciar: true }) };
@@ -246,7 +256,12 @@ export class ConversarWhatsapp {
       }
       // Web primero: el chat informa y la cita nueva se cierra siempre en la página de reservas.
       const e = respuesta.estado;
-      if (!this.d.reservaEnChat && !respuesta.silenciar && !respuesta.guion && !respuesta.abrirWeb && e.intencion !== "reprogramar" && !e.reservaId
+      // Solo si ESTE mensaje avanzó la reserva o pidió horas: una reserva a medias guardada de antes no
+      // convierte un «hola» o una pregunta del local en un enlace.
+      const avanzo = e.agenda !== estado.agenda || e.paso !== estado.paso || e.intencion !== estado.intencion
+        || e.servicioId !== estado.servicioId || e.barberoId !== estado.barberoId || e.fecha !== estado.fecha;
+      if (!this.d.reservaEnChat && avanzo && respuesta.vista !== "menu" && !respuesta.aclaracion && !respuesta.silenciar && !respuesta.guion
+        && !respuesta.abrirWeb && e.intencion !== "reprogramar" && !e.reservaId
         && (e.intencion === "reservar" || !!e.agenda?.opciones.length || e.intencion === "horarios" && e.paso === "hora" && !!e.opciones?.length)) {
         respuesta = await this.haciaLaWeb(datos, barberia, respuesta, ahora);
       }
@@ -416,10 +431,13 @@ export class ConversarWhatsapp {
       fecha: lectura.fecha ?? undefined, horaSolicitada: lectura.hora ?? undefined,
       franja: lectura.hora ? lectura.franja ?? "exacta" as const : undefined,
     };
+    // Un saludo, a mitad de conversación o no, recibe la bienvenida con el enlace a la web y las opciones.
     if (lectura.intencion === "hola" && this.d.interpretador.prioritario) {
-      if (estado.iniciada) return { ...await local(), motor: "reglas" };
-      const saludo = r.saludo || (r.nombreAsistente ? `Soy ${r.nombreAsistente}, el asistente virtual de ${barberia.nombre}.` : `Te doy la bienvenida a ${barberia.nombre}.`);
-      return { estado, motor: r.motor, modelo: r.modelo, evento: "hola", texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, this.aclarar(estado, true).texto].filter(Boolean).join(" ") };
+      const bienvenida = await this.reglas(datos, barberia, estado, ahora, "hola");
+      if (bienvenida.vista !== "menu") return { ...bienvenida, motor: "reglas" };
+      const saludo = r.saludo || (r.nombreAsistente ? `Soy ${r.nombreAsistente}, el asistente virtual de ${barberia.nombre}.` : null);
+      return { ...bienvenida, motor: r.motor, modelo: r.modelo, evento: "hola",
+        ...(saludo && { texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo].filter(Boolean).join(" "), redaccionIa: true }) };
     }
     const respuesta = await this.natural(datos, barberia, estado, ahora, lectura, seleccion,
       lectura.compararCon ? contexto.servicios[lectura.compararCon - 1]?.id : undefined, contexto.servicios.length === barberia.servicios.length);
@@ -772,9 +790,12 @@ export class ConversarWhatsapp {
       case "rechazar": return { estado: estado.paso === "confirmar" || estado.paso === "confirmar-reprogramacion"
         ? { ...estado, paso: "hora", inicio: undefined, horaSolicitada: undefined, franja: undefined, opciones: [], agenda: undefined }
         : MENU, texto: "De acuerdo, no haré ese cambio." };
-      case "hola": return estado.iniciada
+      // Web primero: el primer saludo, o uno después de una pausa, muestra la bienvenida (con foto y «Reservar
+      // en la web» si la barbería usa botones). En plena conversación, un «hola» solo recibe una pregunta corta.
+      case "hola": return estado.iniciada && enConversacion(estado, datos.recibidoEn ?? ahora)
         ? { ...this.aclarar(estado), aclaracion: false }
-        : { estado, texto: `${datos.ajustes.bienvenida.trim() || `¡Buenas! Te damos la bienvenida a ${barberia.nombre}.`} ${this.aclarar(estado, true).texto}` };
+        : { estado: { ...MENU, memoria: estado.memoria, iniciada: true }, vista: "menu",
+        texto: `${datos.ajustes.bienvenida.trim() || `¡Buenas! Te damos la bienvenida a ${barberia.nombre}.`} ${this.aclarar(MENU, true).texto}` };
       case "web": return { estado, texto: "Continúa la reserva en la web.", abrirWeb: true };
       case "equipo": return { estado, texto: barberia.direccion
         ? `Puedes hablar con el equipo de ${barberia.nombre} en ${barberia.direccion}.`

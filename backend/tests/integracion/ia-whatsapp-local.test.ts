@@ -386,7 +386,8 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       .toMatchObject({ configuracion: { impedimento: "ia-inactiva" } });
     await db.configuracionIaWhatsapp.update({ where: { barberiaId: a }, data: { activa: true } });
     await hola(0, clienteNuevo);
-    expect(salidas.at(-1)).toMatch(/¡Claro, con gusto! Soy Asistente ficticio/);
+    // El saludo de la IA va en la tarjeta de bienvenida; el último mensaje son las opciones.
+    expect(salidas.at(-2)).toMatch(/¡Claro, con gusto! Soy Asistente ficticio/);
     expect(cuerpos.at(-1)).not.toContain(clienteNuevo);
     expect(cuerpos.at(-1)).not.toContain("Nombre ficticio cliente");
     expect(JSON.parse(JSON.parse(cuerpos.at(-1)!).contents[0].parts[0].text).estilo).toMatchObject({ guiaDeCortesia: conf.promptPersonalizado });

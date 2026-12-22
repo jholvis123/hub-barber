@@ -46,11 +46,12 @@ function primerNombre(nombre: string | null): string | null {
  * Saludo «web primero», en dos mensajes porque WhatsApp no junta un botón de enlace con botones de
  * respuesta: arriba la foto del local con «Reservar en la web»; debajo, opciones para seguir conversando.
  */
-export function bienvenidaWebPrimero(barberia: BarberiaMensajeria, nombreCliente: string | null, url: string): [MensajeSaliente, MensajeSaliente] {
+export function bienvenidaWebPrimero(barberia: BarberiaMensajeria, nombreCliente: string | null, url: string,
+  /** Saludo que redactó la IA con la personalidad de la barbería. */ saludoIa?: string): [MensajeSaliente, MensajeSaliente] {
   const ajustes = barberia.ajustesWhatsapp;
   const f = ajustes?.funciones;
   const nombre = primerNombre(nombreCliente);
-  const saludo = ajustes?.bienvenida?.trim() || `¡Hola${nombre ? `, ${nombre}` : ""}! 👋 Te damos la bienvenida a *${barberia.nombre}*.`;
+  const saludo = saludoIa?.trim() || ajustes?.bienvenida?.trim() || `¡Hola${nombre ? `, ${nombre}` : ""}! 👋 Te damos la bienvenida a *${barberia.nombre}*.`;
   const imagen = fotoLocal(barberia);
   const enlace: MensajeSaliente = {
     tipo: "enlace", ...(imagen ? { imagen } : {}),

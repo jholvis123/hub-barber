@@ -60,7 +60,7 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
   async function elegirCita() {
     for (const comando of ["reservar", "1", "1", fecha, "1"]) await enviar(comando);
   }
-  return { enviar, tocar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes, reprogramar };
+  return { enviar, tocar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes, reprogramar, estados };
 }
 
 describe("conversación de WhatsApp", () => {
@@ -77,6 +77,21 @@ describe("conversación de WhatsApp", () => {
   });
 
   describe("web primero: las citas nuevas se cierran en la página de reservas", () => {
+    it("una reserva a medias guardada no convierte un saludo ni una pregunta en enlace", async () => {
+      const viejo = preparar(undefined, undefined, false);
+      await viejo.enviar("hola");
+      // Una reserva a medias que quedó guardada antes de «web primero».
+      const [llave] = [...viejo.estados.keys()];
+      viejo.estados.set(llave!, { paso: "hora", intencion: "reservar", servicioId: "s1", iniciada: true });
+      const saludo = await viejo.enviar("hola buenas tardes");
+      expect(saludo.abrirWeb).toBeFalsy();
+      expect(saludo.vista).toBe("menu");
+      viejo.estados.set(llave!, { paso: "hora", intencion: "reservar", servicioId: "s1", iniciada: true });
+      const horario = await viejo.enviar("que hora tiene atencion ?");
+      expect(horario.abrirWeb).toBeFalsy();
+      expect(horario.texto).not.toContain("¿Cuál de esos horarios");
+    });
+
     it("«quiero una cita» manda la web con lo que el cliente ya eligió", async () => {
       for (const texto of ["Quiero hacer un reserva", "reservar"]) {
         const r = await preparar(undefined, barberia, false).enviar(texto);
@@ -118,7 +133,7 @@ describe("conversación de WhatsApp", () => {
 
   it("sin IA entiende la conversación real: «Quiero hacer un reserva», «Un corté», «Ayuda con una cita»", async () => {
     const c = preparar();
-    expect((await c.enviar("Hola")).vista).toBeUndefined();
+    expect((await c.enviar("Hola")).vista).toBe("menu");
     const reserva = await c.enviar("Quiero hacer un reserva");
     expect(reserva.aclaracion).toBeFalsy();
     expect(reserva.estado).toMatchObject({ intencion: "reservar" });
@@ -189,8 +204,9 @@ describe("conversación de WhatsApp", () => {
 
   it("reserva la tarjeta para el menú solicitado", async () => {
     const c = preparar();
-    expect((await c.enviar("hola")).vista).toBeUndefined();
-    expect((await c.enviar("hola")).vista).toBeUndefined();
+    // Web primero: cada saludo recibe la bienvenida con el enlace a la web.
+    expect((await c.enviar("hola")).vista).toBe("menu");
+    expect((await c.enviar("hola")).vista).toBe("menu");
     expect((await c.enviar("menu")).vista).toBe("menu");
   });
 

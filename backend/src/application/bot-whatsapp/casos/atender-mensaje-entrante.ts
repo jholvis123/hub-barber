@@ -276,7 +276,8 @@ export class AtenderMensajeEntrante {
         // Web primero: el saludo lleva arriba el enlace a la agenda y debajo las opciones para conversar.
         if (interactiva && respuesta.vista === "menu") {
           const url = await this.urlInvitacion(barberia, mensaje);
-          const [enlace, opciones] = bienvenidaWebPrimero(barberia, mensaje.nombrePerfil, url);
+          const [enlace, opciones] = bienvenidaWebPrimero(barberia, mensaje.nombrePerfil, url,
+            respuesta.redaccionIa ? respuesta.texto : undefined);
           if (!await responder(enlace) || !await responder(opciones)) return "atencion-humana";
           if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
           return "conversacion-atendida";

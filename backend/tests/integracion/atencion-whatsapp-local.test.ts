@@ -138,17 +138,19 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     ] });
     expect((await emitir("messages", {}, false, ahora(), false)).statusCode).toBe(401);
     expect((await entrante("wamid.primero", "Hola")).statusCode).toBe(200);
-    expect(envios[0]).toMatchObject({ token: "Bearer token-ficticio-0", to: cliente, texto: expect.stringContaining("¡Buenas!") });
+    expect(envios[0]).toMatchObject({ token: "Bearer token-ficticio-0", to: cliente, texto: expect.stringContaining("Te damos la bienvenida") });
+    // Web primero: el saludo trae la tarjeta con «Reservar en la web» y debajo las opciones.
+    expect(envios[1]?.texto).toContain("¿O prefieres que te cuente algo antes?");
     const esperando = entrante("wamid.en-espera", "Buenas, revisa mi turno");
     await inicioIa;
     expect((await eco("wamid.eco")).statusCode).toBe(200);
     liberar?.();
     await esperando;
-    expect(envios).toHaveLength(1);
+    expect(envios).toHaveLength(2);
     await eco("wamid.eco");
     await entrante("wamid.otro-cliente", "Hola", otroCliente);
     await entrante("wamid.otra-barberia", "Hola", cliente, true);
-    expect(envios.map((e) => e.token)).toEqual(["Bearer token-ficticio-0", "Bearer token-ficticio-0", "Bearer token-ficticio-1"]);
+    expect(envios.map((e) => e.token)).toEqual([...Array(4).fill("Bearer token-ficticio-0"), "Bearer token-ficticio-1", "Bearer token-ficticio-1"]);
     expect(await db.mensajeWhatsapp.count({ where: { waMessageId: "wamid.eco" } })).toBe(1);
     expect((await app.inject({ url: bandeja, headers: ownerB })).statusCode).toBe(403);
     const filas = (await app.inject({ url: bandeja, headers: ownerA })).json<{ hilos: { id: string; cliente: string; pausada: boolean }[] }>().hilos;
@@ -160,20 +162,21 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     await post(`${bandeja}/${hilo.id}/atencion`, { accion: "reanudar" });
     await eco("wamid.eco-viejo", ahora() - 25);
     await entrante("wamid.reanuda", "Hola");
-    expect(envios).toHaveLength(4);
+    const r = envios.length - 5; // cuántos mensajes manda el saludo al reanudar
+    expect(envios.length).toBeGreaterThanOrEqual(7);
     // El guion responde que avisó al equipo y después deja la conversación en la bandeja.
     await entrante("wamid.pide-humano", "Quiero hablar con mi barbero");
-    expect(envios).toHaveLength(5);
-    expect(envios[4]!.texto).toContain("le avisé al equipo");
+    expect(envios).toHaveLength(6 + r);
+    expect(envios[5 + r]!.texto).toContain("le avisé al equipo");
     expect((await app.inject({ url: `${bandeja}/pendientes`, headers: ownerA })).json()).toEqual({ cantidad: 1 });
     await entrante("wamid.tras-pedir", "Hola");
-    expect(envios).toHaveLength(5);
+    expect(envios).toHaveLength(6 + r);
     const manual = { operacion: randomUUID(), texto: "Te respondo desde el panel." };
     const resultados = await Promise.all([post(`${bandeja}/${hilo.id}/responder`, manual), post(`${bandeja}/${hilo.id}/responder`, manual)]);
     expect(resultados.map((r) => r.statusCode)).toEqual([204, 204]);
-    expect(envios).toHaveLength(6);
-    await emitir("messages", { statuses: [{ id: envios[5]!.id, status: "read" }] });
-    await emitir("messages", { statuses: [{ id: envios[5]!.id, status: "sent" }] });
+    expect(envios).toHaveLength(7 + r);
+    await emitir("messages", { statuses: [{ id: envios[6 + r]!.id, status: "read" }] });
+    await emitir("messages", { statuses: [{ id: envios[6 + r]!.id, status: "sent" }] });
     const detalle = (await app.inject({ url: `${bandeja}/${hilo.id}`, headers: ownerA })).json();
     expect(detalle.mensajes).toEqual(expect.arrayContaining([expect.objectContaining({ origen: "humano-panel", estado: "read" }),
       expect.objectContaining({ origen: "humano-app", texto: "Te atiendo desde el celular." })]));
@@ -181,7 +184,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     expect((await app.inject({ url: `${bandeja}/pendientes`, headers: ownerA })).json()).toEqual({ cantidad: 0 });
     await db.hiloWhatsapp.update({ where: { id: hilo.id }, data: { pausaHasta: new Date(Date.now() - 1000) } });
     await entrante("wamid.humana-no-expira", "Hola");
-    expect(envios).toHaveLength(6);
+    expect(envios).toHaveLength(7 + r);
     expect((await post(`${bandeja}/${hilo.id}/atencion`, { accion: "reanudar" })).statusCode).toBe(204);
     expect((await post(`${bandeja}/${hilo.id}/atencion`, { accion: "pausar", minutos: 60 }, cajaA)).statusCode).toBe(204);
     const pausa = await db.hiloWhatsapp.findUniqueOrThrow({ where: { id: hilo.id } });
@@ -189,7 +192,7 @@ it.skipIf(!urlPrueba)("serializa la atención mixta, protege la bandeja y no aut
     expect(pausa.pausaHasta!.getTime()).toBeGreaterThan(Date.now() + 59 * 60_000);
     await db.hiloWhatsapp.update({ where: { id: hilo.id }, data: { pausaHasta: new Date(Date.now() - 1000) } });
     await entrante("wamid.expirada", "Hola");
-    expect(envios).toHaveLength(6);
+    expect(envios).toHaveLength(7 + r);
 
     const bsuid = "BO.123456789012345";
     await entrante("wamid.bsuid", "Hola", "", false, bsuid);

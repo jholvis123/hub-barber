@@ -19,7 +19,8 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   if (/^(?:muestrame )?mas opciones$/.test(comando)) return "mas";
   if (/^(?:muestrame )?(?:la )?(?:lista|opciones) numeradas?$/.test(comando)) return "numerar";
   if (/^(no|no,? gracias)$/.test(comando) && estado.paso.startsWith("confirmar")) return "rechazar";
-  if (/^(buenas|buenos dias|buenas tardes|buenas noches)$/.test(comando)) return "hola";
+  if (/^(?:(?:hola|ola|holi|hey|que tal)[, ]*)?(buenas|buenos dias|buenas tardes|buenas noches|buen dia)?(?: (?:que tal|como esta[ns]?|como estas))?$/.test(comando)
+    && /\b(hola|ola|holi|hey|buenas|buenos|buen dia|que tal)\b/.test(comando)) return "hola";
   if (/^(que servicios (tienen|ofrecen)|precios)$/.test(comando)) return "servicios";
   if (/^(hola|buenas)[, ]+(?:bro|amigo|joven)$/.test(comando)) return "hola";
   if (/^(?:que (?:cortes|servicios)(?: (?:hay|tienen|ofrecen))?|que hacen)$/.test(comando)) return "servicios";
