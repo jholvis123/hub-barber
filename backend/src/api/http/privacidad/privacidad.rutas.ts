@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { PortalPrivacidad } from "../../../application/privacidad/casos/portal-privacidad.js";
 import type { AdministrarPrivacidad } from "../../../application/privacidad/casos/administrar-privacidad.js";
 import { ErrorDominio, ErrorNoAutorizado, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
-import { manejadorErrores } from "../compartido/manejador-errores.js";
+import { manejadorErrores, registrarErrorInterno } from "../compartido/manejador-errores.js";
 import { actorDe } from "../sesiones/requerir-administrador.js";
 
 const texto = (maximo: number) => z.string().trim().min(1).max(maximo);
@@ -39,7 +39,7 @@ function proteger(api: FastifyInstance) {
     if (error instanceof Error && "statusCode" in error && typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500) {
       return r.code(error.statusCode).send({ error: { mensaje: "La solicitud no pudo procesarse." } });
     }
-    p.log.error("No se pudo procesar una operación de privacidad");
+    registrarErrorInterno(error, p);
     return r.code(500).send({ error: { mensaje: "No se pudo procesar la solicitud." } });
   });
 }

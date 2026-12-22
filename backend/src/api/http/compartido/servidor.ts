@@ -1,6 +1,7 @@
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
+import { randomUUID } from "node:crypto";
 import { manejadorErrores } from "./manejador-errores.js";
 
 export interface OpcionesServidor {
@@ -14,7 +15,13 @@ export interface OpcionesServidor {
 
 /** Crea el servidor HTTP con lo común a todos los módulos. */
 export async function crearServidor(opciones: OpcionesServidor): Promise<FastifyInstance> {
-  const servidor = Fastify({ loggerInstance: opciones.logger, trustProxy: opciones.confiarProxy ?? false });
+  const servidor = Fastify({
+    loggerInstance: opciones.logger, trustProxy: opciones.confiarProxy ?? false,
+    requestIdHeader: false, genReqId: () => randomUUID(),
+  });
+  servidor.addHook("onRequest", async (peticion, respuesta) => {
+    respuesta.header("X-Request-ID", peticion.id);
+  });
 
   await servidor.register(helmet);
   // credentials: el panel usa cookie de sesión.

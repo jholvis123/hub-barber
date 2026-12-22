@@ -37,7 +37,24 @@ Para Ollama, habilita exclusivamente `/api/chat` y `/api/tags` en el proxy; exig
 
 ## Migración y pruebas
 
-La migración `20270104100000_credenciales_ia_multiproveedor` copia los cifrados existentes, sus verificaciones, aprobaciones y bloqueos a una tabla con clave compuesta. Conserva configuración, versión y los totales históricos; al consumo anterior se le asigna **modelo histórico sin identificar**. El nuevo contador de éxitos confirmados por el servidor comienza desde la migración. Correr con respaldo y sin escritores de la versión anterior durante la migración: esta versión lee la tabla nueva. Este checkout contiene la migración incremental, no la cadena previa; se ensayó aplicándola sobre una copia desechable del esquema anterior, con credencial ficticia y consumo histórico.
+La migración [`20270104100000_credenciales_ia_multiproveedor`](prisma/migraciones/20270104100000_credenciales_ia_multiproveedor/migration.sql) copia los cifrados existentes, sus verificaciones, aprobaciones y bloqueos a una tabla con clave compuesta. Conserva configuración, versión y totales históricos; al consumo anterior se le asigna **modelo histórico sin identificar**. El nuevo contador de éxitos confirmados por el servidor comienza desde la migración.
+
+### Incidente HTTP 500 y actualización de Railway
+
+El commit `e007402` llevaba 25 migraciones en `backend/prisma/migraciones`, la carpeta que lee `backend/prisma.config.ts`. La de BYOK estaba en `backend/prisma/migrations` y Prisma la ignoraba. El backend generaba el cliente nuevo, pero al ejecutar el GET de IA le faltaba `credenciales_ia_whatsapp` (`P2021`). Se reprodujo que Prisma imprime «25 migrations found in prisma/migrations» y «No pending migrations to apply» aun con `migrations.path` personalizado. El commit `a333592` trasladó el mismo SQL a la carpeta correcta; desde ese commit el historial incluye la migración 26. La configuración ahora falla al detectar SQL de migración en la carpeta incorrecta.
+
+1. Confirma en Railway el SHA del servicio backend y que el artefacto contenga la migración en `backend/prisma/migraciones`. Verifica el respaldo restaurable y comprueba `pnpm --filter backend exec prisma migrate status` contra la base objetivo autorizada. Con el historial de 25, el artefacto corregido debe identificar la migración pendiente.
+2. Coordina una ventana sin escritores de la versión anterior: la migración copia y después retira las columnas antiguas de credenciales, en una misma transacción. En una actualización autorizada, el build regenera Prisma Client (`pnpm --filter backend db:generar`) y `start:railway` ejecuta `prisma migrate deploy` antes de iniciar Fastify. Conserva `WHATSAPP_IA_CLAVE_MAESTRA` sin cambios.
+3. Confirma que el arranque detecte las 26 migraciones conocidas y aplique la pendiente o confirme que ya está aplicada. Verifica `/salud` y que un superadmin obtenga HTTP 200 en `GET /api/admin/barberias/:barberiaId/whatsapp/ia`. Comprueba proveedor, modelo y estado de verificación. Si sigue fallando, correlaciona `X-Request-ID` con el registro interno y revisa la base y esquema del proceso que atendió el GET antes de intervenir. No marcar una migración como aplicada para silenciar el fallo.
+
+La regresión contra una base local **nueva y vacía**, `barberhub_wa_test_ia_migracion_…`, comprueba el 500 con las 25 migraciones y el HTTP 200 después de ejecutar la configuración canónica de Prisma. Incluye datos antiguos ficticios de Gemini, OpenAI y DeepSeek, y verifica la conservación de cifrados, estados y consumo.
+
+```sh
+BARBERHUB_TEST_IA_MIGRACION_DATABASE_URL=postgresql://postgres@127.0.0.1:55489/barberhub_wa_test_ia_migracion_local \
+  pnpm --filter backend exec vitest run tests/integracion/migracion-ia-whatsapp-local.test.ts
+```
+
+### Pruebas de proveedores y panel
 
 Las pruebas locales simulan respuestas de los ocho adaptadores, credencial inválida, saldo, cuota, HTTP 429, timeout y respuestas incompletas. La integración con PostgreSQL cubre cambios de proveedor, concurrencia, aislamiento de credenciales y memoria, webhook firmado, diagnóstico y ausencia de citas reales en el simulador. No se usaron credenciales reales ni se midió la latencia de proveedores externos.
 
