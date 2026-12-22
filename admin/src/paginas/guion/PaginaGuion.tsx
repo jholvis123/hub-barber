@@ -233,7 +233,8 @@ function Vista({ nombre, situacion, variante, barberiaId, contenido, cliente }: 
 }
 
 const ACCIONES: Record<string, string> = {
-  persona: "pasa la conversación a la bandeja del local",
+  avisar: "deja el pedido en la bandeja del local; el bot sigue respondiendo",
+  persona: "pasa la conversación a la bandeja del local y el bot se calla hasta que lo reanuden",
   queja: "pasa a la bandeja y avisa al dueño por WhatsApp con prioridad",
   tarde: "avisa al barbero que el cliente llega tarde",
   silencio: "el bot deja de responder y la conversación queda en la bandeja",

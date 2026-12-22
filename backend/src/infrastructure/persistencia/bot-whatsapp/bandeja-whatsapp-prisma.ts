@@ -125,6 +125,14 @@ export class BandejaWhatsappPrisma implements BandejaWhatsappRepo {
     }, { timeout: 25_000 });
   }
 
+  async avisar(clave: ClaveAtencion, ahora: Date) {
+    await this.db.$transaction(async (tx) => {
+      await bloquearHiloWhatsapp(tx, clave);
+      const hilo = await tocar(tx, clave, ahora);
+      await tx.hiloWhatsapp.update({ where: { id: hilo.id }, data: { solicitada: true } });
+    }, { timeout: 25_000 });
+  }
+
   async porId(ambito: Omit<ClaveAtencion, "destinatario">, id: string) {
     const hilo = await this.db.hiloWhatsapp.findFirst({ where: { ...ambito, id } });
     return hilo ? (await this.conNombres(ambito, [hilo]))[0]! : null;
