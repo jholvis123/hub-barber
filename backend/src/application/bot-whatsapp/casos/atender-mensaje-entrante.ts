@@ -38,6 +38,7 @@ import type { CanalWhatsapp } from "../puertos/canal-whatsapp.js";
 import type { RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
 import type { AvisosGuion } from "./avisos-guion.js";
 import type { PreseleccionReserva } from "./responder-guion.js";
+import type { ConsultasEquipo } from "./consultas-equipo.js";
 
 type ResponderChat = (mensaje: MensajeSaliente) => Promise<boolean>;
 
@@ -75,6 +76,8 @@ export interface DependenciasAtender {
   transcribir?: (clave: ClaveAtencion, operacion: string, audioId: string, vigente: () => Promise<boolean>) => Promise<string | null>;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
+  /** Lo que el bot no entiende se le pregunta al dueño, y su respuesta llega al cliente. */
+  consultas?: Pick<ConsultasEquipo, "abrir" | "delEquipo">;
   /** Acciones del guion general: avisos al equipo y foto de referencia. */
   guion?: {
     avisos: AvisosGuion;
@@ -141,8 +144,18 @@ export class AtenderMensajeEntrante {
     memoriaHoras?: number): Promise<ResultadoAtencion> {
     // Con el guion, «hablar con alguien» recibe respuesta antes de pasar a la bandeja.
     const conGuion = !!this.d.guion && !!this.d.conversar && !!barberia.ajustesWhatsapp?.chatbot;
-    const revisionInicial = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "", !conGuion);
-    if (revisionInicial === null) return "atencion-humana";
+    let revisionInicial = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "", !conGuion);
+    if (revisionInicial === null) {
+      // El cliente que pidió una persona y vuelve a escribir no queda en silencio: se le avisa una vez y puede volver al asistente.
+      const espera = await this.d.atencion?.enEspera(clave, barberia, mensaje.texto ?? "").catch(() => null);
+      if (espera === "avisar") {
+        await this.d.enviador.enviar(barberia, clave.destinatario, { tipo: "texto",
+          texto: `Ya le avisé al equipo de *${barberia.nombre}* y te escribirán por aquí. Si prefieres seguir con el asistente, escribe *menú*.` }).catch(() => false);
+      }
+      if (espera !== "volver") return "atencion-humana";
+      revisionInicial = await this.d.atencion?.iniciar(clave, barberia, "", false);
+      if (revisionInicial === null) return "atencion-humana";
+    }
     let revision = revisionInicial;
     const proteccion = this.d.proteccion;
     const vigente = async () => {
@@ -173,6 +186,9 @@ export class AtenderMensajeEntrante {
       return this.llegada(barberia, mensaje, deEquipo.accion, deEquipo.reservaId, responder);
     }
     if (deEquipo) return this.accionEquipo(barberia, mensaje, deEquipo as { accion: "confirmar" | "cancelar"; reservaId: string }, responder, vigente);
+    // El dueño responde una consulta: tocando un botón del aviso o citándolo.
+    if (this.d.consultas && (mensaje.citaId || mensaje.botonId?.startsWith("cq:"))
+      && await this.d.consultas.delEquipo(barberia, mensaje, responder)) return "accion-equipo";
 
     const intencion = interpretarMensaje(mensaje);
     if (intencion.tipo === "reservar") {
@@ -272,6 +288,19 @@ export class AtenderMensajeEntrante {
           }
           return resultado;
         }
+        // Nadie entendió: se le pregunta al dueño y el cliente sabe que su respuesta llegará por aquí.
+        if (respuesta.consultable && this.d.consultas && await this.d.consultas.abrir(barberia,
+          { telefono: clave.destinatario, nombre: mensaje.nombrePerfil }, respuesta.consultable).catch(() => false)) {
+          const nombre = mensaje.nombrePerfil?.trim().split(/\s+/)[0];
+          const texto = `Buena pregunta${nombre ? `, ${nombre}` : ""}. Lo consulto con el equipo de *${barberia.nombre}* y te respondo aquí mismo en unos minutos.`;
+          const saliente: MensajeSaliente = interactiva
+            ? { tipo: "botones", cuerpo: texto, pie: "Mientras tanto puedes seguir viendo:",
+              botones: [{ id: "m:servicios", titulo: "Servicios y precios" }, { id: "m:horarios", titulo: "Horarios libres" }] }
+            : { tipo: "texto", texto };
+          if (!await responder(saliente)) return "atencion-humana";
+          if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
+          return "conversacion-atendida";
+        }
         const imagen = (ajustes.presentacion?.imagenes ?? "todas") === "todas" && respuesta.fichaServicio?.imagenUrl
           ? await this.d.fotoServicio?.(barberia.id, respuesta.fichaServicio.id).catch(() => undefined) : undefined;
         // Web primero: el saludo lleva arriba el enlace a la agenda y debajo las opciones para conversar.
@@ -337,8 +366,10 @@ export class AtenderMensajeEntrante {
     const cliente = { nombre: mensaje.nombrePerfil, telefono: clave.destinatario };
     const avisos = this.d.guion?.avisos;
     try {
-      if (g.accion === "persona" || g.accion === "queja" || g.accion === "silencio") await this.d.atencion?.pedir(clave);
+      if (g.accion === "persona") await this.d.atencion?.pedirPersona(clave);
+      if (g.accion === "queja" || g.accion === "silencio") await this.d.atencion?.pedir(clave);
       if (g.accion === "avisar") await this.d.atencion?.avisar(clave);
+      if (g.accion === "persona") await avisos?.persona(barberia, cliente);
       if (g.accion === "queja") await avisos?.queja(barberia, cliente, mensaje.texto ?? "");
       if (g.accion === "silencio") await avisos?.insultos(barberia, cliente);
       if (g.accion === "tarde" && g.reservaId) {

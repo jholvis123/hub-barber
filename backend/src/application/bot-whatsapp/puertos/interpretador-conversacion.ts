@@ -5,7 +5,7 @@ export type { ProveedorConversacion } from "./catalogo-modelos-ia.js";
 export const MOTORES_CONVERSACION = ["reglas", "deepseek", "openai"] as const;
 export type MotorConversacion = typeof MOTORES_CONVERSACION[number];
 export const INTENCIONES_CONVERSACION = ["hola", "servicios", "alternativas", "precio", "mas_barato", "comparar", "consultar_servicio",
-  "recomendar", "recomendar_reserva", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "otro_barbero", "desconocida"] as const;
+  "recomendar", "recomendar_reserva", "barberos", "horarios", "reservar", "mis_citas", "cancelar", "reprogramar", "web", "equipo", "continuar", "otro_barbero", "tema", "desconocida"] as const;
 
 export type IntencionCatalogo = Extract<LecturaConversacion["intencion"], "servicios" | "alternativas" | "precio" | "mas_barato" |
   "comparar" | "consultar_servicio" | "recomendar" | "recomendar_reserva">;
@@ -42,6 +42,8 @@ export interface LecturaConversacion {
   fechaEstricta?: boolean | null;
   opcionAgenda?: number | null;
   consultaAdicional?: typeof CONSULTAS_ADICIONALES[number] | null;
+  /** Con intencion «tema»: índice (desde 1) en `temas` de la entrada. */
+  tema?: number | null;
 }
 
 export interface EntradaInterpretacion {
@@ -61,6 +63,8 @@ export interface EntradaInterpretacion {
   opcionesRecientes?: string[];
   opcionesAgenda?: string[];
   contextoAgenda?: { alcance: AlcanceAgenda; equipo: AlcanceEquipo; fecha?: string; hasta?: string; hora?: string; servicio: number | null; barbero: number | null };
+  /** Lo que el local responde fuera de la agenda (horario, ubicación, pagos, preguntas propias…). */
+  temas?: string[];
   estilo?: { nombre: string; tono: string; personalidad: string; longitud: string; emojis: boolean; guiaDeCortesia?: string };
   contexto: {
     paso: string;

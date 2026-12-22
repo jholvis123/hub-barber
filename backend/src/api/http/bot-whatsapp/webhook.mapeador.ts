@@ -102,6 +102,7 @@ export function mensajesDesdeWebhook(cuerpo: CuerpoWebhook): MensajeEntrante[] {
           telefono: cliente,
           nombrePerfil: contacto?.profile?.name?.trim() || null,
           ...contenido(m),
+          ...(m.context?.id && { citaId: m.context.id }),
           recibidoEn: fecha,
         });
       }

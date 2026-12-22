@@ -26,6 +26,8 @@ const esquemaMensaje = z.object({
   button: z.object({ payload: z.string(), text: z.string() }).optional(),
   /** Foto que manda el cliente (referencia de corte). */
   image: z.object({ id: z.string().max(256), mime_type: z.string().max(100).optional() }).optional(),
+  /** Mensaje citado (responder a un mensaje): el dueño contesta así una consulta. */
+  context: z.object({ id: z.string().max(256).optional() }).optional(),
 });
 
 export const esquemaWebhook = z.object({

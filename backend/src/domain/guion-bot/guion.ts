@@ -449,7 +449,7 @@ export const GUION_BASE: SituacionGuion[] = [
   {
     id: "cierre", familia: "A", titulo: "Gracias, ok, chau",
     frases: ["ok gracias", "gracias", "listo", "chau", "muchas gracias", "ok", "perfecto gracias", "nos vemos"],
-    patrones: [/^((ok|okey|oki|okas|vale|listo|perfecto|gracias|muchas|mil|grax|chau|chao|adios|hasta|luego|pronto|nos|vemos|buenisimo|genial|excelente|super|entendido|de|nada|bueno|dale|joya)[ ,]*){1,5}$/],
+    patrones: [/^((ok|okey|oki|okas|vale|listo|perfecto|gracias|muchas|mil|grax|chau|chao|adios|hasta|luego|pronto|nos|vemos|buenisimo|genial|excelente|super|entendido|de|nada|bueno|dale|joya|ahi|voy|bro|al|rato|genio|crack|nomas|igual|tmb|tambien|muchisimas|saludos|bendiciones|en|un|ratito|ya)[ ,]*){1,6}$/],
     variables: ["cliente"],
     variantes: [{ id: "unica", nombre: "Siempre", cuando: "El cliente agradece o se despide (sin nada pendiente)",
       texto: "¡Con gusto{cliente}! Aquí estoy cuando me necesites.", botones: [] }],

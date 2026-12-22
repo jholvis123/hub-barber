@@ -1,4 +1,5 @@
 import { ErrorNoEncontrado, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
+import type { ColaTareas } from "../../compartido/puertos/cola-tareas.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { normalizarChat } from "../mensajes/lenguaje-conversacion.js";
 import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
@@ -8,8 +9,36 @@ import type { AjustesWhatsapp } from "../puertos/conexiones-whatsapp.js";
 import type { BarberiaMensajeria, DirectorioBarberias } from "../puertos/directorio-barberias.js";
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
 
+/**
+ * Minutos que el cliente espera a una persona. Si nadie del equipo le escribe, el bot le manda la web para reservar
+ * y vuelve a atenderlo; y un saludo tras ese tiempo sin el equipo empieza una conversación nueva.
+ */
+export const MINUTOS_ESPERA_PERSONA = 5;
+export const TAREA_ESPERA_PERSONA = "atencion-espera-persona";
+
+export interface DatosEsperaPersona {
+  clave: ClaveAtencion;
+  /** Cuándo pidió la persona: si el equipo actuó después, la espera ya no vence. */
+  desde: string;
+}
+
+/** Programa el fin de la espera y arma el enlace a la web del cliente. */
+export interface DependenciasEspera {
+  cola: ColaTareas;
+  enlace(barberia: BarberiaMensajeria, destinatario: string): Promise<string>;
+}
+
 function pausada(hilo: HiloWhatsapp, ahora: Date) {
   return hilo.humana || !!hilo.pausaHasta && hilo.pausaHasta > ahora;
+}
+
+const VOLVER_AL_BOT = /^(menu|el menu|ver menu|inicio|asistente|bot|volver)$/;
+const SALUDO = /^(hola+|holi+s?|ola+|buenas+|buen(?:os|as)? (?:dias?|tardes|noches)|buen dia|que tal|q tal|hey|holaa+ .*|hola .*|buenas .*|buen(?:os|as)? (?:dias?|tardes|noches) .*)$/;
+
+/** «hola», «buenas tardes», «hola, buen día»…: con el equipo ausente, empieza una conversación nueva. */
+export function esSaludo(texto: string) {
+  const t = normalizarChat(texto).replace(/[,;:!¡?¿.]+/g, " ").replace(/\s+/g, " ").trim();
+  return t.split(" ").length <= 5 && SALUDO.test(t);
 }
 
 function modoManual(ajustes?: AjustesWhatsapp) {
@@ -24,7 +53,8 @@ export function solicitaPersona(texto: string) {
 
 export class AtencionWhatsapp {
   constructor(private readonly repo: BandejaWhatsappRepo, private readonly directorio: DirectorioBarberias,
-    private readonly registro: RegistroMensajes, private readonly canal: CanalWhatsapp, private readonly reloj: Reloj) {}
+    private readonly registro: RegistroMensajes, private readonly canal: CanalWhatsapp, private readonly reloj: Reloj,
+    private readonly espera?: DependenciasEspera) {}
 
   identificar(clave: ClaveAtencion, bsuid?: string) {
     return this.repo.identificar(clave, bsuid);
@@ -39,6 +69,47 @@ export class AtencionWhatsapp {
       return null;
     }
     return modoManual(barberia.ajustesWhatsapp) || pausada(hilo, ahora) ? null : hilo.revision;
+  }
+
+  /**
+   * El cliente escribe mientras espera a una persona que él pidió. «menú» lo devuelve al asistente;
+   * cualquier otra cosa recibe una sola vez, por espera, el aviso de que el equipo ya sabe.
+   */
+  async enEspera(clave: ClaveAtencion, barberia: BarberiaMensajeria, texto: string): Promise<"volver" | "avisar" | null> {
+    const ahora = this.reloj.ahora();
+    const hilo = await this.repo.tocar(clave, ahora);
+    if (modoManual(barberia.ajustesWhatsapp) || !hilo.humana) return null;
+    const equipoAusente = !hilo.decisionEn || +ahora - +hilo.decisionEn >= MINUTOS_ESPERA_PERSONA * 60_000;
+    if (VOLVER_AL_BOT.test(normalizarChat(texto)) || (equipoAusente && esSaludo(texto))) {
+      await this.repo.decidir(clave, "reanudar", ahora);
+      return "volver";
+    }
+    return hilo.solicitada && await this.repo.anotarEspera(clave, ahora) ? "avisar" : null;
+  }
+
+  /** El cliente pidió hablar con alguien: el bot calla y, si nadie le escribe en MINUTOS_ESPERA_PERSONA, le manda la web. */
+  async pedirPersona(clave: ClaveAtencion) {
+    const ahora = this.reloj.ahora();
+    await this.repo.decidir(clave, "pedir", ahora);
+    await this.espera?.cola.encolar(TAREA_ESPERA_PERSONA, { clave: { barberiaId: clave.barberiaId, phoneNumberId: clave.phoneNumberId,
+      destinatario: clave.destinatario }, desde: ahora.toISOString() } satisfies DatosEsperaPersona,
+    { ejecutarEn: new Date(+ahora + MINUTOS_ESPERA_PERSONA * 60_000), claveUnica: `${clave.barberiaId}:${clave.destinatario}:${+ahora}` });
+  }
+
+  /** Nadie del equipo le escribió a tiempo: el bot vuelve y le ofrece reservar en la web. */
+  async vencerEspera({ clave, desde }: DatosEsperaPersona): Promise<boolean> {
+    const pedido = new Date(desde);
+    const hilo = await this.repo.conHilo(clave, async (h) => h);
+    // El equipo respondió, tomó o reanudó la conversación después del pedido: no hay nada que vencer.
+    if (!hilo?.humana || !hilo.solicitada || (hilo.decisionEn && +hilo.decisionEn > +pedido + 1000)) return false;
+    const barberia = await this.directorio.porId(clave.barberiaId);
+    if (!barberia || barberia.phoneNumberId !== clave.phoneNumberId || modoManual(barberia.ajustesWhatsapp) || !this.espera) return false;
+    await this.repo.decidir(clave, "reanudar", this.reloj.ahora());
+    const url = await this.espera.enlace(barberia, clave.destinatario);
+    await this.canal.enviar(clave.phoneNumberId, clave.destinatario, { tipo: "enlace", textoBoton: "Reservar en la web", url,
+      cuerpo: `El equipo de *${barberia.nombre}* está ocupado en este momento. Para no hacerte esperar, puedes reservar tu cita directo en la web: eliges servicio, barbero y hora en un minuto.\n\nY si necesitas algo más, escríbeme por aquí.` },
+    clave.barberiaId);
+    return true;
   }
 
   /** El cliente pidió una persona (o se quejó): el bot calla y la conversación queda en la bandeja. */
