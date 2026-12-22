@@ -42,6 +42,8 @@ interface DatosConversacion {
   noTexto?: MensajeNoTexto;
   /** Enlace personal a la web de reservas, con servicio o barbero ya elegidos. */
   enlaceReserva?: (pre?: PreseleccionReserva) => Promise<string>;
+  /** Página «Cómo llegar» de la web (mapa y ruta hasta la barbería). */
+  enlaceComoLlegar?: string;
   colorPrimario?: string | null;
 }
 
@@ -316,7 +318,7 @@ export class ConversarWhatsapp {
       botonId: boton, noTexto: datos.noTexto, respeto: estado.respeto, nueva: !estado.iniciada && !estado.historial?.length,
       colorPrimario: datos.colorPrimario,
       fuentes: fuentesReales({ datos: datosGuion, disponibilidad: this.d.disponibilidad, listar: this.d.listar }, barberia, datos.telefono, ahora,
-        contenido, contexto, enlace),
+        contenido, contexto, enlace, datos.enlaceComoLlegar),
     });
     // Un botón viejo del guion (la situación se apagó): vuelve al menú.
     if (!salida) return boton ? { estado: { ...estado, paso: "menu", opciones: undefined, intencion: undefined }, texto: "", vista: "menu" } : null;

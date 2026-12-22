@@ -43,6 +43,8 @@ export interface FuentesGuion {
   enlaceReserva(pre?: PreseleccionReserva): Promise<string>;
   /** URL del panel, para los mensajes al equipo. */
   urlPanel?: string;
+  /** Página «Cómo llegar» de la web; sin ella, el mapa abre Google Maps. */
+  enlaceComoLlegar?: string;
 }
 
 export type MensajeNoTexto = "audio" | "imagen" | "otro";
@@ -442,8 +444,9 @@ export class ResponderGuion {
   private async url(e: EntradaGuion, tipo: TipoEnlace, pre?: PreseleccionReserva): Promise<string | null> {
     switch (tipo) {
       case "reserva": return e.fuentes.enlaceReserva(pre);
+      // La misma página «Cómo llegar» de la web (mapa y ruta) que ve el cliente al reservar.
       case "mapa": return e.barberia.ubicacion
-        ? `https://www.google.com/maps/search/?api=1&query=${e.barberia.ubicacion.lat},${e.barberia.ubicacion.lng}` : null;
+        ? e.fuentes.enlaceComoLlegar ?? `https://www.google.com/maps/search/?api=1&query=${e.barberia.ubicacion.lat},${e.barberia.ubicacion.lng}` : null;
       case "instagram": return urlRed(e.fuentes.contexto.ficha.redes);
       case "agenda": return e.fuentes.urlPanel ?? null;
     }
@@ -471,10 +474,10 @@ export function fuentesReales(d: {
   disponibilidad: Pick<ConsultarDisponibilidad, "ejecutar">;
   listar: (barberiaId: string, telefono: string, ahora: Date) => Promise<CitaConversacion[]>;
 }, barberia: BarberiaPublicaDto, telefono: string, ahora: Date, contenido: ContenidoGuion, contexto: ContextoGuionBarberia,
-enlaceReserva: (pre?: PreseleccionReserva) => Promise<string>): FuentesGuion {
+enlaceReserva: (pre?: PreseleccionReserva) => Promise<string>, enlaceComoLlegar?: string): FuentesGuion {
   let citas: Promise<CitaConversacion[]> | null = null;
   return {
-    contenido, contexto, enlaceReserva,
+    contenido, contexto, enlaceReserva, enlaceComoLlegar,
     citas: () => citas ??= d.listar(barberia.id, telefono, ahora),
     ultimaVisita: () => d.datos.ultimaVisita(barberia.id, telefono),
     sellos: () => d.datos.sellos(barberia.id, telefono),
