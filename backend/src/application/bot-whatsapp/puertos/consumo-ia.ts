@@ -1,7 +1,7 @@
 import type { ProveedorConversacion, TokensInterpretacion } from "./interpretador-conversacion.js";
 import type { ClaveAtencion } from "./atencion-whatsapp.js";
 
-export type OrigenConsumoIa = "whatsapp" | "verificacion" | "simulacion" | "historico";
+export type OrigenConsumoIa = "whatsapp" | "verificacion" | "simulacion" | "historico" | "voz";
 
 export interface LimitesIa {
   solicitudes: number;
@@ -28,9 +28,16 @@ export interface TurnoIa {
 }
 
 export type RechazoCupoIa = "cuota-dia" | "cuota-mes" | "cuota-cliente" | "turno-no-vigente";
+export interface ResultadoConsumoIa {
+  tokens: TokensInterpretacion | null;
+  fallo: boolean;
+  costoMicrousd: number;
+  error?: string;
+  segundosAudio?: number;
+}
 
 export interface ConsumoIa {
   reservar(turno: TurnoIa, limites: LimitesIa): Promise<boolean>;
-  cerrar(turno: TurnoIa, resultado: { tokens: TokensInterpretacion | null; fallo: boolean; costoMicrousd: number; error?: string }): Promise<void>;
+  cerrar(turno: TurnoIa, resultado: ResultadoConsumoIa): Promise<void>;
   consultar(barberiaId: string, dia: Date): Promise<ConsumoDiaIa[]>;
 }

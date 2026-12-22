@@ -24,12 +24,12 @@ describe("notas de voz de WhatsApp", () => {
     expect(mensajesDesdeWebhook(evento)[0]).not.toHaveProperty("url");
   });
 
-  it("decodifica una nota real Ogg Opus, rechaza datos inválidos y no transcribe audios largos", async () => {
-    const nota = await prepararNotaVoz(audio(1));
-    expect(nota?.segundos).toBeCloseTo(1);
+  it("decodifica Ogg Opus hasta 60 segundos y rechaza datos inválidos o notas más largas", async () => {
+    const nota = await prepararNotaVoz(audio(60));
+    expect(nota?.segundos).toBeCloseTo(60);
     expect(nota?.wav.toString("ascii", 0, 4)).toBe("RIFF");
     expect(await prepararNotaVoz(Buffer.from("No es audio"))).toBeNull();
-    expect(await prepararNotaVoz(audio(31))).toBeNull();
+    expect(await prepararNotaVoz(audio(61))).toBeNull();
   });
 
   it("restringe la descarga al número receptor y rechaza una URL fuera del origen de Meta", async () => {
@@ -64,10 +64,14 @@ describe("notas de voz de WhatsApp", () => {
       .mockResolvedValueOnce(new Response(null, { status: 429 }));
     vi.stubGlobal("fetch", fetchFalso);
     expect(await transcribirVozGroq("groq-ficticio", Buffer.from("wav de prueba"))).toBe("¿Hay campo el domingo?");
-    expect(await transcribirVozGroq("groq-ficticio", Buffer.from("wav de prueba"))).toBeNull();
+    await expect(transcribirVozGroq("groq-ficticio", Buffer.from("wav de prueba"), "whisper-large-v3")).rejects.toMatchObject({ codigo: "429" });
     const [url, peticion] = fetchFalso.mock.calls[0]!;
     expect(url).toBe("https://api.groq.com/openai/v1/audio/transcriptions");
     expect([...(peticion?.body as FormData).keys()]).toEqual(["file", "model", "language", "temperature"]);
+    expect((peticion?.body as FormData).get("model")).toBe("whisper-large-v3-turbo");
+    expect((peticion?.body as FormData).get("language")).toBe("es");
+    expect((peticion?.body as FormData).get("temperature")).toBe("0");
+    expect((fetchFalso.mock.calls[1]?.[1]?.body as FormData).get("model")).toBe("whisper-large-v3");
     expect(fetchFalso).toHaveBeenCalledTimes(2);
   });
 });

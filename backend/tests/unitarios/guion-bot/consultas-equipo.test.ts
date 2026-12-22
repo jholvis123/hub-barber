@@ -7,7 +7,7 @@ import { ConversarWhatsapp } from "../../../src/application/bot-whatsapp/casos/c
 import { ResponderGuion } from "../../../src/application/bot-whatsapp/casos/responder-guion.js";
 import { AJUSTES_WHATSAPP } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import type { ConsultaEquipo, RepositorioConsultas } from "../../../src/application/bot-whatsapp/puertos/consultas-equipo.js";
-import type { EstadoConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
+import type { ConversacionesWhatsapp, EstadoConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
 import type { InterpretadorConversacion, LecturaConversacion } from "../../../src/application/bot-whatsapp/puertos/interpretador-conversacion.js";
 import type { BarberiaMensajeria } from "../../../src/application/bot-whatsapp/puertos/directorio-barberias.js";
 import type { MensajeEntrante } from "../../../src/application/bot-whatsapp/mensajes/mensaje-entrante.js";
@@ -238,7 +238,14 @@ function bot(lectura?: Partial<LecturaConversacion>) {
     disponibilidad: { ejecutar: async (e: { fecha: string }) => ({ fecha: e.fecha, zonaHoraria: "America/La_Paz", horarios: [] }) } as never,
     crear: { ejecutar: async () => { throw new Error("no"); } } as never,
     reservas: {} as never, listar: async () => [], reloj: { ahora: () => new Date("2027-01-05T19:00:00Z") },
-    conversaciones: { async procesar(clave, _a, decidir) { const k = JSON.stringify(clave); const r = await decidir(estados.get(k) ?? { paso: "menu" }); estados.set(k, r.estado); return r; } },
+    conversaciones: {
+      async procesar(clave, _ahora, decidir) {
+        const k = JSON.stringify(clave);
+        const respuesta = await decidir(estados.get(k) ?? { paso: "menu" });
+        estados.set(k, respuesta.estado);
+        return respuesta;
+      },
+    } satisfies ConversacionesWhatsapp,
     interpretador,
     guion: {
       publicado: async () => CONTENIDO_VACIO,

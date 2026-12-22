@@ -29,8 +29,8 @@ function crear() {
   };
   const admin = new AdministrarGuion({
     guion,
-    fichas: { leer: async (id) => ({ barberiaId: id, nombre: "Filo", direccion: "Av. Arce", ubicacion: true, ficha }),
-      guardar: async (_id, f) => { ficha = f; }, todas: async () => [{ barberiaId: "b", nombre: "Filo", direccion: null, ubicacion: false, ficha: {} }] },
+    fichas: { leer: async (id) => ({ barberiaId: id, nombre: "Filo", direccion: "Av. Arce", referencias: null, ubicacion: true, ficha }),
+      guardar: async (_id, f) => { ficha = f; }, todas: async () => [{ barberiaId: "b", nombre: "Filo", direccion: null, referencias: null, ubicacion: false, ficha: {} }] },
     noEntendidas: { grupos: async () => [], marcar: async (n) => { marcadas.push(n); return 2; } },
     datos: { publicado: async () => CONTENIDO_VACIO } as never,
     catalogo: async () => null, ajustes: async () => null, disponibilidad: { ejecutar: async () => ({ fecha: "", zonaHoraria: "", horarios: [] }) },

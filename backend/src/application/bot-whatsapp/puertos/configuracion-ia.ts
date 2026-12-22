@@ -9,14 +9,17 @@ export const LIMITES_SEGURIDAD_CHAT = {
   mensajesMinuto: 5, consultasClienteDia: 30, maxCaracteres: 1000, salidaMaxima: 300, memoriaMensajes: 10, memoriaHoras: 24, pausaAbusoMinutos: 15,
 };
 export const LIMITES_ESTILO_IA = { personalidad: 1000, promptPersonalizado: 2000 } as const;
+export const MODELOS_VOZ_GROQ = ["whisper-large-v3-turbo", "whisper-large-v3"] as const;
+export type ModeloVozGroq = typeof MODELOS_VOZ_GROQ[number];
 
 export const AJUSTES_IA = {
   activa: false, proveedor: "reglas" as ProveedorIa,
   nombre: "", tono: "cercano", saludo: "", personalidad: "", promptPersonalizado: "", longitud: "breve", emojis: false,
   solicitudesDia: 60, solicitudesMes: 600, tokensDia: 80000, tokensMes: 800000,
+  modeloVoz: MODELOS_VOZ_GROQ[0] as ModeloVozGroq, audiosDia: 30, audiosMes: 300,
   ...LIMITES_SEGURIDAD_CHAT,
 };
-export type AjustesIa = typeof AJUSTES_IA;
+export type AjustesIa = Omit<typeof AJUSTES_IA, "modeloVoz"> & { modeloVoz: string };
 export type AjustesSinProveedorIa = Partial<Omit<AjustesIa, "proveedor" | "activa">>;
 
 export interface CredencialIa {
@@ -25,11 +28,12 @@ export interface CredencialIa {
   cuentaId: string | null;
   verificada: boolean;
   datosReales: boolean;
+  vozAutorizada?: boolean;
   bloqueoHasta: Date | null;
   ultimoError: string | null;
 }
 export const CREDENCIAL_VACIA: CredencialIa = {
-  modelo: null, claveCifrada: null, cuentaId: null, verificada: false, datosReales: false, bloqueoHasta: null, ultimoError: null,
+  modelo: null, claveCifrada: null, cuentaId: null, verificada: false, datosReales: false, vozAutorizada: false, bloqueoHasta: null, ultimoError: null,
 };
 
 export interface ConfiguracionIa extends AjustesIa, CredencialIa {

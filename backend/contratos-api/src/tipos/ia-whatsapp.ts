@@ -3,7 +3,7 @@ import type { VistaMensajeWhatsappAdmin } from "./whatsapp.js";
 export type ProveedorIaWhatsapp = "reglas" | "gemini" | "openai" | "deepseek" | "anthropic" | "groq" | "cloudflare" | "openrouter" | "ollama";
 export type ModeloIaWhatsapp = string;
 export type EstadoCredencialIa = "sin-clave" | "verificada" | "sin-verificar";
-export type OrigenConsumoIa = "whatsapp" | "verificacion" | "simulacion" | "historico";
+export type OrigenConsumoIa = "whatsapp" | "verificacion" | "simulacion" | "historico" | "voz";
 
 export interface ProveedorCatalogoIa {
   proveedor: Exclude<ProveedorIaWhatsapp, "reglas">;
@@ -36,6 +36,9 @@ export interface AjustesIaWhatsapp {
   solicitudesMes: number;
   tokensDia: number;
   tokensMes: number;
+  modeloVoz?: string;
+  audiosDia?: number;
+  audiosMes?: number;
   mensajesMinuto: number;
   consultasClienteDia: number;
   maxCaracteres: number;
@@ -53,6 +56,7 @@ export interface ConsumoIaWhatsapp {
   reservados: number;
   fallos: number;
   ultimoError: string | null;
+  segundosAudio?: number;
 }
 
 export interface IaWhatsappAdmin {
@@ -62,6 +66,7 @@ export interface IaWhatsappAdmin {
     disponible: boolean;
     datosReales: boolean;
     datosRealesDisponibles: boolean;
+    vozAutorizada?: boolean;
     pausada: boolean;
     pausaHasta: string | null;
     impedimento: string | null;
@@ -69,9 +74,11 @@ export interface IaWhatsappAdmin {
     limitesEstilo: { personalidad: number; promptPersonalizado: number };
   };
   impedimentoWhatsapp: "numero-no-vinculado" | "atencion-humana" | "chatbot-desactivado" | null;
+  vozHabilitada?: boolean;
   consumo: {
     dia: ConsumoIaWhatsapp;
     mes: ConsumoIaWhatsapp;
+    voz?: { dia: ConsumoIaWhatsapp; mes: ConsumoIaWhatsapp };
     seguridad: { motivo: string; total: number }[];
     motivosReglas: { motivo: string; total: number }[];
     modelos: (Omit<ConsumoIaWhatsapp, "ultimoError"> & { proveedor: string; modelo: string | null; origen: OrigenConsumoIa; costoEstimadoUsd: number })[];

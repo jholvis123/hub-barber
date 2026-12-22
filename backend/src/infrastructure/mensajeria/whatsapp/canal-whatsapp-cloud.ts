@@ -61,17 +61,18 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
 
   async descargarNotaVoz(phoneNumberId: string, audioId: string): Promise<Buffer | undefined> {
     if (!/^\d{5,32}$/.test(audioId) || !/^\d{5,32}$/.test(phoneNumberId)) return;
-    const maximo = 1024 * 1024;
-    const metadata = await this.pedir<{ id?: string; url?: string; mime_type?: string; file_size?: number }>(
+    const maximo = 4 * 1024 * 1024;
+    const metadata = await this.pedir<{ id?: string; url?: string; mime_type?: string; file_size?: number | string }>(
       `${audioId}?phone_number_id=${phoneNumberId}`, { method: "GET", signal: AbortSignal.timeout(3500) });
     const tamano = Number(metadata.file_size);
-    if (metadata.id !== audioId || !metadata.url || metadata.mime_type?.split(";")[0]?.trim() !== "audio/ogg" ||
+    if ((metadata.id !== undefined && metadata.id !== audioId) || !metadata.url || metadata.mime_type?.split(";")[0]?.trim().toLowerCase() !== "audio/ogg" ||
       !Number.isInteger(tamano) || tamano < 1 || tamano > maximo) return;
     const url = new URL(metadata.url);
     if (url.origin !== "https://lookaside.fbsbx.com" || url.username || url.password) return;
     const respuesta = await fetch(url, { headers: { Authorization: `Bearer ${this.config.token}` },
       redirect: "error", signal: AbortSignal.timeout(4500) });
-    if (!respuesta.ok || !respuesta.body || respuesta.headers.get("content-type")?.split(";")[0]?.trim() !== "audio/ogg") {
+    const tipo = respuesta.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (!respuesta.ok || !respuesta.body || (tipo && tipo !== "application/octet-stream" && tipo !== "audio/ogg")) {
       await respuesta.body?.cancel();
       return;
     }

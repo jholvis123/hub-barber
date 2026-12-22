@@ -19,7 +19,7 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
     const coincide = c?.modelo === modelo;
     return { ...datos, ...CREDENCIAL_VACIA, proveedor: elegido, modelo,
       ...(c && { claveCifrada: c.claveCifrada, cuentaId: c.cuentaId, verificada: coincide && c.verificada,
-        datosReales: coincide && c.datosReales, bloqueoHasta: c.bloqueoHasta, ultimoError: c.ultimoError }) };
+        datosReales: coincide && c.datosReales, vozAutorizada: c.vozAutorizada, bloqueoHasta: c.bloqueoHasta, ultimoError: c.ultimoError }) };
   }
 
   async listarCredenciales(barberiaId: string) {
@@ -47,7 +47,7 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
   async actualizar(barberiaId: string, version: number, datos: Partial<Omit<ConfiguracionIa, "version">>, actor: Actor, accion: string,
     destino?: ProveedorConversacion) {
     await this.db.$transaction(async (tx) => {
-      const { modelo, claveCifrada, cuentaId, verificada, datosReales, bloqueoHasta, ultimoError, ...ajustes } = datos;
+      const { modelo, claveCifrada, cuentaId, verificada, datosReales, vozAutorizada, bloqueoHasta, ultimoError, ...ajustes } = datos;
       const existe = await tx.barberia.findUnique({ where: { id: barberiaId }, select: { id: true } });
       if (!existe) throw new ErrorNoEncontrado("Barbería no encontrada");
       await tx.configuracionIaWhatsapp.createMany({ data: { barberiaId }, skipDuplicates: true });
@@ -57,13 +57,13 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
       });
       if (!resultado.count) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
       const proveedor = destino ?? datos.proveedor ?? (await tx.configuracionIaWhatsapp.findUniqueOrThrow({ where: { barberiaId } })).proveedor as ProveedorIa;
-      const cambios = { modelo: modelo ?? undefined, claveCifrada, cuentaId, verificada, datosReales, bloqueoHasta, ultimoError };
+      const cambios = { modelo: modelo ?? undefined, claveCifrada, cuentaId, verificada, datosReales, vozAutorizada, bloqueoHasta, ultimoError };
       if (proveedor !== "reglas" && Object.values(cambios).some((dato) => dato !== undefined)) {
         const where = { barberiaId_proveedor: { barberiaId, proveedor } };
         if (accion === "ia.eliminar-clave") await tx.credencialIaWhatsapp.deleteMany({ where: where.barberiaId_proveedor });
-        else if (datosReales === true) {
+        else if (datosReales === true || vozAutorizada === true) {
           const aprobada = await tx.credencialIaWhatsapp.updateMany({
-            where: { ...where.barberiaId_proveedor, verificada: true, claveCifrada: { not: null } }, data: { datosReales: true },
+            where: { ...where.barberiaId_proveedor, verificada: true, claveCifrada: { not: null } }, data: { datosReales, vozAutorizada },
           });
           if (!aprobada.count) throw new ErrorConflicto("La verificación cambió antes de aprobar la credencial.");
         }
@@ -103,7 +103,7 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
       if (!vigente.count) return;
       await tx.credencialIaWhatsapp.updateMany({ where: { barberiaId, proveedor },
         data: { verificada: resultado.verificada, ultimoError: resultado.error ?? null,
-          ...(resultado.verificada === false && { datosReales: false }), ...(resultado.verificada && { bloqueoHasta: null }) } });
+          ...(resultado.verificada === false && { datosReales: false, vozAutorizada: false }), ...(resultado.verificada && { bloqueoHasta: null }) } });
     });
   }
 
@@ -112,7 +112,7 @@ export class ConfiguracionIaPrisma implements ConfiguracionesIa {
       const vigente = await tx.configuracionIaWhatsapp.updateMany({ where: { barberiaId, version }, data: { version } });
       if (!vigente.count) return;
       await tx.credencialIaWhatsapp.updateMany({ where: { barberiaId, proveedor },
-        data: { bloqueoHasta, ultimoError, ...(ultimoError === "credencial" && { verificada: false, datosReales: false }) } });
+        data: { bloqueoHasta, ultimoError, ...(ultimoError === "credencial" && { verificada: false, datosReales: false, vozAutorizada: false }) } });
     });
   }
 }

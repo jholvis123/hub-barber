@@ -98,6 +98,7 @@ const esSaludoEquipo = (normalizado: string) => !normalizado || SALUDO_EQUIPO.te
 function comoTexto(m: MensajeSaliente): MensajeSaliente {
   if (m.tipo === "enlace") return { tipo: "texto", texto: `${m.cuerpo}\n\n${m.textoBoton}: ${m.url}` };
   if (m.tipo === "botones" || m.tipo === "lista") return { tipo: "texto", texto: m.pie ? `${m.cuerpo}\n\n_${m.pie}_` : m.cuerpo };
+  if (m.tipo === "imagen") return { tipo: "texto", texto: m.cuerpo };
   return m;
 }
 
@@ -174,7 +175,7 @@ export class AtenderMensajeEntrante {
     const responder: ResponderChat = async (saliente) => {
       const enviar = async () => {
         if (!await vigente()) return false;
-        return this.d.enviador.enviar(barberia, clave.destinatario, saliente);
+        return this.d.enviador.enviar(barberia, clave.destinatario, mensaje.tipo === "audio" ? comoTexto(saliente) : saliente);
       };
       const enviada = await (this.d.atencion && revision !== undefined
         ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar());
@@ -206,18 +207,23 @@ export class AtenderMensajeEntrante {
       }
       const ajustes = barberia.ajustesWhatsapp;
       if (mensaje.tipo === "audio") {
+        if (!mensaje.audioId) this.d.medicion?.consultaIa?.("groq", "", undefined, "voz-sin-id-de-media");
         const transcripcion = ajustes?.chatbot && ajustes.transcribirVoz && mensaje.audioId && operacion && await vigente()
-          ? await this.d.transcribir?.(clave, operacion, mensaje.audioId, vigente).catch(() => null) : null;
+          ? await this.d.transcribir?.(clave, operacion, mensaje.audioId, vigente).catch(() => {
+            this.d.medicion?.consultaIa?.("groq", "", undefined, "voz-error-interno");
+            return null;
+          }) : null;
         if (!await vigente()) return "limitada";
         if (transcripcion) {
           mensaje = { ...mensaje, texto: transcripcion, noTexto: undefined };
           const revisionVoz = await this.d.atencion?.iniciar(clave, barberia, transcripcion, !conGuion);
           if (revisionVoz === null) return "atencion-humana";
           revision = revisionVoz;
-        } else if (conGuion) {
-          mensaje = { ...mensaje, noTexto: "audio" };
         } else {
-          return await responder({ tipo: "texto", texto: "No pude procesar la nota de voz. ¿Me escribes tu consulta?" })
+          const texto = ajustes?.chatbot && ajustes.transcribirVoz
+            ? "No pude escuchar bien tu nota de voz. ¿Puedes enviarla de nuevo, de hasta un minuto, o escribir tu consulta? 🙂"
+            : "Por ahora no puedo escuchar notas de voz. ¿Me escribes tu consulta?";
+          return await responder({ tipo: "texto", texto })
             ? "conversacion-atendida" : "atencion-humana";
         }
       }

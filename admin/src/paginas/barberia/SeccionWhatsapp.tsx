@@ -207,7 +207,7 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
           <label className="flex min-h-12 items-center gap-2 rounded-lg border border-linea px-3 text-sm sm:col-span-2">
             <input type="checkbox" name="transcribirVoz" className="size-4 accent-acento" checked={formulario.transcribirVoz === true}
               onChange={(e) => setFormulario({ ...formulario, transcribirVoz: e.target.checked })} />
-            Transcribir notas de voz con Groq (requiere credencial independiente en el servidor y autorización para enviar audio)
+            Transcribir notas de voz con Groq (requiere autorización en Inteligencia artificial → Voz)
           </label>
         </fieldset>
         <fieldset className="grid gap-2 sm:grid-cols-2">

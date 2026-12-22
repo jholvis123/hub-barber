@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
+import { MODELOS_VOZ_GROQ, type ModeloVozGroq } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { ErrorProveedorIa } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
 
-export const MODELO_VOZ_GROQ = "whisper-large-v3-turbo";
 const HZ = 16_000;
-const MAX_SEGUNDOS = 30;
+const MAX_SEGUNDOS = 60;
 let decodificacionesActivas = 0;
 
 /** Solo notas Ogg Opus mono. El proceso no usa URLs, archivos temporales ni una shell. */
@@ -42,18 +43,23 @@ export async function prepararNotaVoz(ogg: Buffer): Promise<{ wav: Buffer; segun
   return { wav: Buffer.concat([cabecera, pcm]), segundos };
 }
 
-export async function transcribirVozGroq(clave: string, wav: Buffer): Promise<string | null> {
+export async function transcribirVozGroq(clave: string, wav: Buffer, modelo: ModeloVozGroq = MODELOS_VOZ_GROQ[0]): Promise<string | null> {
   const cuerpo = new FormData();
   cuerpo.set("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "nota.wav");
-  cuerpo.set("model", MODELO_VOZ_GROQ);
+  cuerpo.set("model", modelo);
   cuerpo.set("language", "es");
   cuerpo.set("temperature", "0");
   const respuesta = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST", headers: { Authorization: `Bearer ${clave}` }, body: cuerpo,
     redirect: "error", signal: AbortSignal.timeout(8000),
   });
-  if (!respuesta.ok) { await respuesta.body?.cancel(); return null; }
+  if (!respuesta.ok) {
+    await respuesta.body?.cancel().catch(() => {});
+    const estado = respuesta.status;
+    throw new ErrorProveedorIa(estado === 429 ? "429" : estado === 401 || estado === 403 ? "credencial"
+      : estado >= 500 ? "no-disponible" : "solicitud-rechazada");
+  }
   const resultado = await respuesta.json() as { text?: unknown };
   const texto = typeof resultado?.text === "string" ? resultado.text.trim() : "";
-  return texto && [...texto].length <= 500 ? texto : null;
+  return texto && [...texto].length <= 1000 ? texto : null;
 }

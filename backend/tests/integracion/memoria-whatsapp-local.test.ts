@@ -45,7 +45,7 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
     "hola": { intencion: "hola" },
   };
   function motor(conexion: BaseDatos, barberia: { id: string; slug: string }) {
-    const catalogo: BarberiaPublicaDto = { ...barberia, nombre: "Ficticia", direccion: null, ubicacion: null, fotoEntradaUrl: null,
+    const catalogo: BarberiaPublicaDto = { ...barberia, nombre: "Ficticia", direccion: null, referencias: null, ubicacion: null, fotoEntradaUrl: null,
       whatsappNumero: null, zonaHoraria: "America/La_Paz", moneda: "BOB", tema: { id: "base", marca: {} }, pasosReserva: [],
       estiloServicios: "desplegable", estiloBarberos: "clasico", servicios: [servicio], barberos };
     return new ConversarWhatsapp({

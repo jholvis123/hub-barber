@@ -539,6 +539,9 @@ model ConfiguracionIaWhatsapp {
   solicitudesMes      Int                    @default(600) @map("solicitudes_mes")
   tokensDia           Int                    @default(80000) @map("tokens_dia")
   tokensMes           Int                    @default(800000) @map("tokens_mes")
+  modeloVoz           String                 @default("whisper-large-v3-turbo") @map("modelo_voz")
+  audiosDia           Int                    @default(30) @map("audios_dia")
+  audiosMes           Int                    @default(300) @map("audios_mes")
   barberia            Barberia               @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
   credenciales        CredencialIaWhatsapp[]
 
@@ -553,6 +556,7 @@ model CredencialIaWhatsapp {
   cuentaId      String?                 @map("cuenta_id")
   verificada    Boolean                 @default(false)
   datosReales   Boolean                 @default(false) @map("datos_reales")
+  vozAutorizada Boolean                 @default(false) @map("voz_autorizada")
   ultimaPrueba  DateTime?               @map("ultima_prueba")
   bloqueoHasta  DateTime?               @map("bloqueo_hasta")
   ultimoError   String?                 @map("ultimo_error")
@@ -577,6 +581,7 @@ model ConsumoIaWhatsapp {
   salida        Int       @default(0)
   reservados    Int       @default(0)
   costoMicrousd BigInt    @default(0) @map("costo_microusd")
+  segundosAudio Int      @default(0) @map("segundos_audio")
   barberia      Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, dia, proveedor, modelo, origen])

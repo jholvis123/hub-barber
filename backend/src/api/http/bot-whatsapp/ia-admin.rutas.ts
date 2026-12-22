@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { IaPorBarberia } from "../../../application/bot-whatsapp/casos/ia-por-barberia.js";
-import { LIMITES_ESTILO_IA, LIMITES_SEGURIDAD_CHAT } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { LIMITES_ESTILO_IA, LIMITES_SEGURIDAD_CHAT, MODELOS_VOZ_GROQ } from "../../../application/bot-whatsapp/puertos/configuracion-ia.js";
 import { CATALOGO_IA, modeloPermitido, type ProveedorConversacion } from "../../../application/bot-whatsapp/puertos/catalogo-modelos-ia.js";
 import { ErrorConflicto, ErrorDemasiadosIntentos, ErrorNoAutorizado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
@@ -23,6 +23,9 @@ const preferenciasIa = z.strictObject({
   longitud: z.enum(["breve", "normal"]), emojis: z.boolean(),
   solicitudesDia: z.number().int().min(0).max(1000), solicitudesMes: z.number().int().min(0).max(20_000),
   tokensDia: z.number().int().min(0).max(2_000_000), tokensMes: z.number().int().min(0).max(30_000_000),
+  modeloVoz: z.enum(MODELOS_VOZ_GROQ).optional(),
+  audiosDia: z.number().int().min(0).max(1000).optional(),
+  audiosMes: z.number().int().min(0).max(20_000).optional(),
   mensajesMinuto: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.mensajesMinuto).optional(),
   consultasClienteDia: z.number().int().min(1).max(LIMITES_SEGURIDAD_CHAT.consultasClienteDia).optional(),
   maxCaracteres: z.number().int().min(100).max(LIMITES_SEGURIDAD_CHAT.maxCaracteres).optional(),
@@ -55,7 +58,9 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
     const impedimentoWhatsapp = vinculada?.id !== id ? "numero-no-vinculado"
       : vinculada.ajustesWhatsapp?.atencionHumana || vinculada.ajustesWhatsapp?.modalidad === "manual" ? "atencion-humana"
       : !vinculada.ajustesWhatsapp?.chatbot || vinculada.ajustesWhatsapp.botHabilitado === false ? "chatbot-desactivado" : null;
-    return r.header("Cache-Control", "no-store").send({ configuracion, impedimentoWhatsapp, consumo: await resumen(id) });
+    return r.header("Cache-Control", "no-store").send({
+      configuracion, impedimentoWhatsapp, vozHabilitada: vinculada?.ajustesWhatsapp?.transcribirVoz === true, consumo: await resumen(id),
+    });
   });
   const mutacionAjustes = { ...mutacion, bodyLimit: 24 * 1024 };
   api.post(base, mutacionAjustes, async (p, r) => {
@@ -110,6 +115,15 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
     const { admin, id } = ambito(p);
     const datos = z.strictObject({ version, proveedor: proveedorIa.optional() }).parse(p.body);
     return r.header("Cache-Control", "no-store").send(await ia.probar(admin, id, datos.version, datos.proveedor));
+  });
+  api.post(`${base}/aprobar-voz`, mutacion, async (p, r) => {
+    const { admin, id } = ambito(p);
+    const datos = z.discriminatedUnion("aprobar", [
+      z.strictObject({ version, aprobar: z.literal(true), privacidadConfirmada: z.literal(true) }),
+      z.strictObject({ version, aprobar: z.literal(false) }),
+    ]).parse(p.body);
+    await ia.aprobarVoz(admin, id, datos.version, datos.aprobar);
+    return r.header("Cache-Control", "no-store").send({ configuracion: await ia.consultar(admin, id) });
   });
   api.post(`${base}/ollama/modelos`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);

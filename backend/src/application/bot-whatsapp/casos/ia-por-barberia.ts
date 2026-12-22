@@ -47,7 +47,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
   async consultar(admin: ContextoAdmin, id: string) {
     this.autorizar(admin);
     const cfg = await this.repo.leer(id) ?? inicial;
-    const { claveCifrada, cuentaId: _cuenta, bloqueoHasta, datosReales, verificada, ...ajustes } = cfg;
+    const { claveCifrada, cuentaId: _cuenta, bloqueoHasta, datosReales, vozAutorizada: _voz, verificada, ...ajustes } = cfg;
     const pausada = !!bloqueoHasta && bloqueoHasta > this.reloj.ahora();
     const almacenadas = new Map((await this.repo.listarCredenciales(id)).map((credencial) => [credencial.proveedor, credencial]));
     const proveedores = Object.entries(CATALOGO_IA).map(([id, catalogo]) => {
@@ -58,7 +58,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
         credencial: this.estadoCredencial(c), ultimoError: c?.ultimoError ?? null, datosReales: !!c?.datosReales };
     });
     return {
-      ...ajustes, proveedores, datosReales, pausada, disponible: !!this.cifrado,
+      ...ajustes, proveedores, datosReales, vozAutorizada: almacenadas.get("groq")?.vozAutorizada === true, pausada, disponible: !!this.cifrado,
       limitesEstilo: LIMITES_ESTILO_IA,
       nombre: redactarCredenciales(ajustes.nombre), saludo: redactarCredenciales(ajustes.saludo),
       personalidad: redactarCredenciales(ajustes.personalidad), promptPersonalizado: redactarCredenciales(ajustes.promptPersonalizado),
@@ -70,8 +70,8 @@ export class IaPorBarberia implements InterpretadorConversacion {
   }
 
   async guardar(admin: ContextoAdmin, id: string, version: number,
-    ajustes: Omit<AjustesIa, "promptPersonalizado" | keyof typeof LIMITES_SEGURIDAD_CHAT> &
-      Partial<Pick<AjustesIa, "promptPersonalizado" | keyof typeof LIMITES_SEGURIDAD_CHAT>>, clave?: string,
+    ajustes: Omit<AjustesIa, "promptPersonalizado" | "modeloVoz" | "audiosDia" | "audiosMes" | keyof typeof LIMITES_SEGURIDAD_CHAT> &
+      Partial<Pick<AjustesIa, "promptPersonalizado" | "modeloVoz" | "audiosDia" | "audiosMes" | keyof typeof LIMITES_SEGURIDAD_CHAT>>, clave?: string,
     modelo: string | null = MODELOS_IA[ajustes.proveedor], cuentaId?: string) {
     this.autorizar(admin);
     const proveedor = ajustes.proveedor;
@@ -128,7 +128,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     this.autorizar(admin);
     const [activa, destino] = await Promise.all([this.repo.leer(id), this.repo.leer(id, proveedor)]);
     if (!destino?.claveCifrada) throw new ErrorReglaNegocio("No hay una credencial guardada para revocar.");
-    await this.repo.actualizar(id, version, { ...reiniciarVerificacion, ultimoError: "revocada", ...(activa?.proveedor === proveedor && { activa: false }) },
+    await this.repo.actualizar(id, version, { ...reiniciarVerificacion, vozAutorizada: false, ultimoError: "revocada", ...(activa?.proveedor === proveedor && { activa: false }) },
       admin.actor, "ia.revocar-clave", proveedor);
   }
 
@@ -139,6 +139,23 @@ export class IaPorBarberia implements InterpretadorConversacion {
       throw new ErrorReglaNegocio("Habilita el tratamiento autorizado y verifica primero la credencial.");
     }
     await this.repo.actualizar(id, version, { datosReales: aprobar }, admin.actor, aprobar ? "ia.aprobar-datos-reales" : "ia.retirar-datos-reales", cfg.proveedor);
+  }
+
+  async aprobarVoz(admin: ContextoAdmin, id: string, version: number, aprobar: boolean) {
+    this.autorizar(admin);
+    const cfg = await this.repo.leer(id, "groq");
+    if (!cfg?.claveCifrada || (aprobar && (!this.permitirDatosReales || !cfg.verificada || !this.descifrar(id, cfg)))) {
+      throw new ErrorReglaNegocio("Para autorizar voz, habilita el tratamiento de datos reales y verifica la conexión de Groq.");
+    }
+    await this.repo.actualizar(id, version, { vozAutorizada: aprobar }, admin.actor,
+      aprobar ? "ia.aprobar-voz" : "ia.retirar-voz", "groq");
+  }
+
+  /** La autorización de voz pertenece a la clave de Groq, no al modelo de conversación seleccionado. */
+  async credencialVoz(id: string) {
+    const cfg = await this.repo.leer(id, "groq");
+    const clave = cfg?.vozAutorizada && this.permitirDatosReales ? this.descifrar(id, cfg) : null;
+    return { cfg, clave };
   }
 
   async probar(admin: ContextoAdmin, id: string, version: number, proveedor?: ProveedorConversacion) {
@@ -358,6 +375,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     if (clave) {
       if (!this.cifrado) throw new ErrorReglaNegocio("El cifrado BYOK no está configurado en el servidor.");
       cambios.claveCifrada = this.cifrado.cifrar(clave, this.ambito(id, proveedor, cuentaId));
+      cambios.vozAutorizada = false;
     }
     return cambios;
   }

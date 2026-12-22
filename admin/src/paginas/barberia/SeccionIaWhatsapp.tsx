@@ -23,6 +23,7 @@ const proveedores = {
 
 const secciones = [
   ["proveedores", "Proveedores y credenciales"], ["personalidad", "Personalidad"],
+  ["voz", "Voz"],
   ["memoria", "Memoria"], ["consumo", "Consumo y seguridad"], ["simulador", "Simulador"], ["diagnostico", "Rendimiento y diagnóstico"],
 ] as const;
 type Seccion = typeof secciones[number][0];
@@ -83,9 +84,10 @@ const etapas: Record<string, string> = {
   recepcion: "Recepción y validación", cola: "Espera dentro del lote", postgres: "PostgreSQL (tiempo acumulado)",
   motor: "Motor conversacional (incluye IA y consultas)", procesamiento: "Procesamiento local",
   proveedor: "Proveedor de IA", envio: "Envío a WhatsApp", total: "Turno completo",
+  "voz-descarga": "Descarga de audio de Meta", "voz-decodificacion": "Validación y decodificación del audio",
 };
 const milisegundos = (ms: number) => ms < 0 ? "> 60.000" : Math.round(ms).toLocaleString("es-BO");
-const origenes = { whatsapp: "WhatsApp real", verificacion: "Prueba de conexión", simulacion: "Simulación", historico: "Histórico sin origen" };
+const origenes = { whatsapp: "WhatsApp real", verificacion: "Prueba de conexión", simulacion: "Simulación", historico: "Histórico sin origen", voz: "Transcripción de voz" };
 
 function leerUltimaConexion(clave: string): ProveedorIaWhatsapp | undefined {
   try {
@@ -146,6 +148,7 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
 }) {
   const { configuracion: cfg, consumo } = datos;
   const titulo = useId();
+  const tituloVoz = useId();
   const [ocupado, setOcupado] = useState(false);
   const [simulacion, setSimulacion] = useState<SimulacionIaWhatsapp | null>(null);
   const [eliminar, setEliminar] = useState(false);
@@ -156,6 +159,7 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
   const [ficticio, setFicticio] = useState(false);
   const catalogo = cfg.proveedores ?? [];
   const seleccionado = catalogo.find((p) => p.proveedor === proveedor);
+  const groq = catalogo.find((p) => p.proveedor === "groq");
   const modelo = seleccionado?.modelo ?? null;
   const ultima = consumo.rendimiento?.ultimaRespuesta;
   const [ollamaInstalados, setOllamaInstalados] = useState<string[] | null>(null);
@@ -417,6 +421,51 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
       </fieldset>)}
       <Boton type="submit" className="justify-self-start" cargando={ocupado}>Guardar ajustes</Boton>
     </form>
+    {seccion === "voz" && <section className="grid gap-3" aria-labelledby={tituloVoz}>
+      <h3 id={tituloVoz} className="font-semibold">Transcripción de WhatsApp</h3>
+      <p className="text-sm">Groq usa la clave cifrada de esta barbería para transcribir. El proveedor y el modelo de conversación se conservan.</p>
+      <p className="text-sm">Credencial de Groq: {estados[groq?.credencial ?? "sin-clave"]}. Uso de voz: {cfg.vozAutorizada ? "autorizado" : "sin autorizar"}.
+        {" "}Recepción en WhatsApp: {datos.vozHabilitada ? "habilitada" : "desactivada en la configuración del chatbot"}.</p>
+      {!cfg.datosRealesDisponibles && <p className="text-sm">El servidor todavía no permite tratar datos reales.</p>}
+      <form method="post" action={`/api/admin${ruta}/ajustes`} aria-labelledby={tituloVoz} className="grid gap-3" onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        void enviar("/ajustes", { modeloVoz: form.get("modeloVoz"), audiosDia: Number(form.get("audiosDia")),
+          audiosMes: Number(form.get("audiosMes")) }, "Modelo y cupos de voz guardados.");
+      }}>
+        <fieldset disabled={ocupado} className="grid gap-2">
+          <legend className="text-sm font-semibold">Modelo de transcripción</legend>
+          {["whisper-large-v3-turbo", "whisper-large-v3"].map((opcion) => <label key={opcion} className="flex min-h-12 items-center gap-2 text-sm">
+            <input type="radio" name="modeloVoz" value={opcion} required defaultChecked={(cfg.modeloVoz ?? "whisper-large-v3-turbo") === opcion} />
+            {opcion}
+          </label>)}
+        </fieldset>
+        <fieldset disabled={ocupado} className="grid gap-3 sm:grid-cols-2">
+          <legend className="text-sm font-semibold">Cupo de audios (UTC; 0 lo desactiva)</legend>
+          <Campo etiqueta="Audios por día" name="audiosDia" type="number" min={0} max={1000} defaultValue={cfg.audiosDia ?? 30} required />
+          <Campo etiqueta="Audios por mes" name="audiosMes" type="number" min={0} max={20000} defaultValue={cfg.audiosMes ?? 300} required />
+        </fieldset>
+        <Boton type="submit" className="justify-self-start" cargando={ocupado}>Guardar ajustes de voz</Boton>
+      </form>
+      {cfg.vozAutorizada ? <Boton type="button" variante="secundario" className="justify-self-start" disabled={ocupado}
+        onClick={() => void enviar("/aprobar-voz", { aprobar: false }, "Autorización de voz retirada.")}>Retirar autorización de voz</Boton>
+        : <form method="post" action={`/api/admin${ruta}/aprobar-voz`} aria-label="Autorizar audio de clientes"
+          className="grid gap-2" onSubmit={(e) => {
+            e.preventDefault();
+            if (new FormData(e.currentTarget).has("privacidadConfirmada")) {
+              void enviar("/aprobar-voz", { aprobar: true, privacidadConfirmada: true }, "Transcripción con Groq autorizada.");
+            }
+          }}>
+          <label className="flex min-h-12 items-start gap-2 text-sm">
+            <input type="checkbox" name="privacidadConfirmada" required />
+            Confirmo que revisé las condiciones de privacidad y retención de Groq y que la barbería puede enviar audio de sus clientes para transcribirlo.
+          </label>
+          <Boton type="submit" variante="secundario" className="justify-self-start"
+            disabled={ocupado || !cfg.datosRealesDisponibles || groq?.credencial !== "verificada"}>Autorizar uso de voz con Groq</Boton>
+        </form>}
+      {consumo.voz && <p className="text-sm" role="status">Hoy: {consumo.voz.dia.solicitudes} intentos y {consumo.voz.dia.segundosAudio ?? 0} segundos enviados.
+        {" "}Este mes: {consumo.voz.mes.solicitudes} intentos y {consumo.voz.mes.segundosAudio ?? 0} segundos enviados.</p>}
+    </section>}
     {seccion === "simulador" && <ComparadorIa catalogo={catalogo} ruta={ruta} version={cfg.version} max={cfg.maxCaracteres} />}
     <section className={seccion === "simulador" ? "grid gap-2" : "hidden"} aria-label="Conversación ficticia BYOK">
       <h3 className="font-semibold">Conversación ficticia BYOK</h3>

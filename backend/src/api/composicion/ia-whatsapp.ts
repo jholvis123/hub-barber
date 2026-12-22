@@ -10,10 +10,11 @@ import { ConsumoIaPrisma } from "../../infrastructure/persistencia/bot-whatsapp/
 import type { BaseDatos } from "../../infrastructure/persistencia/prisma.js";
 import { ProteccionChatWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/proteccion-chat-whatsapp-prisma.js";
 import { MedicionChatPrisma } from "../../infrastructure/persistencia/bot-whatsapp/medicion-chat-prisma.js";
-import { AJUSTES_IA } from "../../application/bot-whatsapp/puertos/configuracion-ia.js";
+import { MODELOS_VOZ_GROQ } from "../../application/bot-whatsapp/puertos/configuracion-ia.js";
 import type { ClaveAtencion } from "../../application/bot-whatsapp/puertos/atencion-whatsapp.js";
 import type { TurnoIa } from "../../application/bot-whatsapp/puertos/consumo-ia.js";
-import { MODELO_VOZ_GROQ, prepararNotaVoz, transcribirVozGroq } from "../../infrastructure/mensajeria/ia/transcribir-voz-groq.js";
+import { ErrorProveedorIa } from "../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
+import { prepararNotaVoz, transcribirVozGroq } from "../../infrastructure/mensajeria/ia/transcribir-voz-groq.js";
 
 export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
   const consumo = new ConsumoIaPrisma(db);
@@ -38,45 +39,76 @@ export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
   return {
     byok, proteccion, medicion,
     async transcribir(clave: ClaveAtencion, operacion: string, descargar: () => Promise<Buffer | undefined>, vigente: () => Promise<boolean>) {
-      const secreto = process.env[`WHATSAPP_VOZ_GROQ_${clave.barberiaId.replaceAll("-", "_").toUpperCase()}`]?.trim();
-      if (!e.WHATSAPP_IA_DATOS_REALES || !secreto) return null;
-      const cfg = await configuraciones.leer(clave.barberiaId) ?? AJUSTES_IA;
+      const id = clave.barberiaId;
+      if (!e.WHATSAPP_APP_SECRET) {
+        medicion.consultaIa("groq", "", undefined, "voz-webhook-sin-firma");
+        return null;
+      }
+      const { cfg, clave: secreto } = await byok.credencialVoz(id);
+      const modelo = MODELOS_VOZ_GROQ.find((m) => m === cfg?.modeloVoz) ?? MODELOS_VOZ_GROQ[0];
+      const registrar = (error?: string, ms?: number) => medicion.consultaIa("groq", modelo, ms, error);
+      if (!secreto || !cfg) {
+        registrar(!e.WHATSAPP_IA_DATOS_REALES ? "voz-datos-reales-desactivados" : !cfg?.vozAutorizada ? "voz-sin-aprobacion" : "voz-sin-credencial");
+        return null;
+      }
       const turno: TurnoIa = {
-        barberiaId: clave.barberiaId, dia: diaConsumoIa(reloj.ahora()), proveedor: "groq", modelo: MODELO_VOZ_GROQ,
-        origen: "whatsapp", reservaTokens: 0, cliente: { clave, operacion, limite: cfg.consultasClienteDia },
+        barberiaId: id, dia: diaConsumoIa(reloj.ahora()), proveedor: "groq", modelo,
+        origen: "voz", reservaTokens: 0, cliente: { clave, operacion, limite: cfg.consultasClienteDia },
       };
-      if (!await vigente() || !await consumo.reservar(turno, {
-        solicitudes: cfg.solicitudesDia, tokens: cfg.tokensDia, mes: { solicitudes: cfg.solicitudesMes, tokens: cfg.tokensMes },
-      })) return null;
-      let costoMicrousd = 0;
+      if (!await vigente()) return null;
+      const rechazo = await consumo.reservarConMotivo(turno, {
+        solicitudes: cfg.audiosDia, tokens: 0, mes: { solicitudes: cfg.audiosMes, tokens: 0 },
+      });
+      if (rechazo) {
+        registrar(`voz-${rechazo}`);
+        return null;
+      }
+      let segundosAudio = 0;
       let texto: string | null = null;
+      let error: string | undefined = "voz-descarga";
+      let msProveedor: number | undefined;
       try {
-        const ogg = await descargar();
-        const nota = ogg && await prepararNotaVoz(ogg);
-        if (!nota || !await vigente()) return null;
-        // Estimación según la tarifa de Whisper Turbo y el mínimo facturable de 10 segundos.
-        costoMicrousd = Math.ceil(Math.max(nota.segundos, 10) * 40_000 / 3600);
+        const ogg = await medicion.medir("voz-descarga", descargar);
+        if (!ogg) return null;
+        error = "voz-audio-invalido";
+        const nota = await medicion.medir("voz-decodificacion", () => prepararNotaVoz(ogg));
+        if (!nota) return null;
+        error = "voz-autorizacion-o-turno-cambio";
+        const actual = await byok.credencialVoz(id);
+        if (!await vigente() || actual.cfg?.version !== cfg.version || actual.clave !== secreto) return null;
+        error = "voz-proveedor";
+        segundosAudio = Math.ceil(nota.segundos);
         const inicio = performance.now();
         try {
-          texto = await medicion.medir("proveedor", () => transcribirVozGroq(secreto, nota.wav));
+          const resultado = await medicion.medir("proveedor", () => transcribirVozGroq(secreto, nota.wav, modelo));
+          texto = resultado && [...resultado].length <= cfg.maxCaracteres ? resultado : null;
+          error = texto ? undefined : "voz-sin-transcripcion-util";
           return texto;
         } finally {
-          medicion.consultaIa("groq", MODELO_VOZ_GROQ, performance.now() - inicio, texto ? undefined : "voz-no-transcrita");
+          msProveedor = performance.now() - inicio;
         }
+      } catch (err) {
+        if (err instanceof ErrorProveedorIa) error = `voz-${err.codigo}`;
+        else if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) error = `${error}-timeout`;
+        return null;
       } finally {
-        await consumo.cerrar(turno, { tokens: { entrada: 0, salida: 0 }, fallo: !texto, costoMicrousd,
-          ...(texto ? {} : { error: "voz-no-transcrita" }) });
+        registrar(error, msProveedor);
+        const tarifa = modelo === MODELOS_VOZ_GROQ[0] ? 40_000 : 111_000;
+        const costoMicrousd = segundosAudio ? Math.ceil(Math.max(segundosAudio, 10) * tarifa / 3600) : 0;
+        await consumo.cerrar(turno, { tokens: { entrada: 0, salida: 0 }, fallo: !texto, costoMicrousd, segundosAudio, error })
+          .catch(() => registrar("voz-registro-consumo"));
       }
     },
     async resumen(barberiaId: string) {
       const hoy = diaConsumoIa(reloj.ahora());
       const inicioMes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
-      const [dia, mes, seguridad, rendimiento, modelos] = await Promise.all([
+      const [dia, mes, seguridad, rendimiento, modelos, vozDia, vozMes] = await Promise.all([
         consumo.resumen(barberiaId, hoy, hoy), consumo.resumen(barberiaId, inicioMes, hoy), proteccion.resumen(barberiaId, inicioMes),
         medicion.resumen(barberiaId, inicioMes), consumo.porModelo(barberiaId, inicioMes, hoy),
+        consumo.resumen(barberiaId, hoy, hoy, true), consumo.resumen(barberiaId, inicioMes, hoy, true),
       ]);
       return {
-        dia, mes, rendimiento, modelos, seguridad: seguridad.filter(({ motivo }) => !motivo.startsWith("reglas:")),
+        dia, mes, rendimiento, modelos, voz: { dia: vozDia, mes: vozMes }, seguridad: seguridad.filter(({ motivo }) => !motivo.startsWith("reglas:")),
         motivosReglas: seguridad.filter(({ motivo }) => motivo.startsWith("reglas:"))
           .map(({ motivo, total }) => ({ motivo: motivo.slice("reglas:".length), total })),
       };
