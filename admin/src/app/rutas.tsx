@@ -6,6 +6,7 @@ import { MarcoBarbero } from "./MarcoBarbero";
 import { MarcoCajero } from "./MarcoCajero";
 import { MarcoBarberia } from "../paginas/barberia/MarcoBarberia";
 import { PaginaEntrar } from "../paginas/entrar/PaginaEntrar";
+import { MarcoGuion } from "../paginas/guion/PaginasGuionExtra";
 
 interface CargaPantalla {
   precargar: () => void;
@@ -47,6 +48,10 @@ const pagos = pantalla(() => import("../paginas/pagos/PaginaPagos").then((m) => 
 const misPagos = pantalla(() => import("../paginas/pagos/PaginaMisPagos").then((m) => m.PaginaMisPagos));
 const usuarios = pantalla(() => import("../paginas/usuarios/PaginaUsuarios").then((m) => m.PaginaUsuarios));
 const cuenta = pantalla(() => import("../paginas/cuenta/PaginaCuenta").then((m) => m.PaginaCuenta));
+const guion = pantalla(() => import("../paginas/guion/PaginaGuion").then((m) => m.PaginaGuion));
+const noEntendidas = pantalla(() => import("../paginas/guion/PaginasGuionExtra").then((m) => m.PaginaNoEntendidas));
+const fichasBot = pantalla(() => import("../paginas/guion/PaginasGuionExtra").then((m) => m.PaginaFichas));
+const versionesGuion = pantalla(() => import("../paginas/guion/PaginasGuionExtra").then((m) => m.PaginaVersiones));
 const noEncontrado = pantalla(() => import("../paginas/no-encontrado/PaginaNoEncontrado").then((m) => m.PaginaNoEncontrado));
 
 const rutas: RouteObject[] = [
@@ -111,6 +116,16 @@ const rutas: RouteObject[] = [
         ],
       },
       { path: "usuarios", ...usuarios },
+      {
+        path: "guion-bot",
+        element: <MarcoGuion />,
+        children: [
+          { index: true, ...guion },
+          { path: "no-entendidas", ...noEntendidas },
+          { path: "fichas", ...fichasBot },
+          { path: "versiones", ...versionesGuion },
+        ],
+      },
       { path: "actividad", ...actividadGlobal },
       { path: "privacidad", ...privacidad },
       { path: "cuenta", ...cuenta },

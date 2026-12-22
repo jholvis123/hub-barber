@@ -41,6 +41,8 @@ import { OptimizadorImagenesSharp } from "../../infrastructure/multimedia/optimi
 import { GuionBotPrisma } from "../../infrastructure/persistencia/bot-whatsapp/guion-bot-prisma.js";
 import { AvisosGuion } from "../../application/bot-whatsapp/casos/avisos-guion.js";
 import { EquipoGuion } from "../../application/bot-whatsapp/casos/equipo-guion.js";
+import { AdministrarGuion } from "../../application/bot-whatsapp/casos/administrar-guion.js";
+import { registrarRutasFichaBot, registrarRutasGuionBot } from "../http/bot-whatsapp/guion-bot-admin.rutas.js";
 import { AgendaEquipoPrisma } from "../../infrastructure/persistencia/bot-whatsapp/agenda-equipo-prisma.js";
 import { RepositorioBarberosAdminPrisma } from "../../infrastructure/persistencia/barberos/repositorio-barberos-admin-prisma.js";
 import { RepositorioFotosBarberoPrisma } from "../../infrastructure/persistencia/barberos/repositorio-fotos-barbero-prisma.js";
@@ -485,6 +487,16 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   servidor.addHook("onReady", async () => { revisarResumenes(); });
   servidor.addHook("onClose", async () => { clearInterval(intervaloResumenes); });
 
+  const administrarGuion = new AdministrarGuion({
+    guion: guionBot, fichas: guionBot, noEntendidas: guionBot, datos: guionBot,
+    catalogo: async (barberiaId) => {
+      const fila = await db.barberia.findUnique({ where: { id: barberiaId }, select: { slug: true } });
+      return fila ? obtenerBarberiaPublica.ejecutar(fila.slug) : null;
+    },
+    ajustes: async (barberiaId) => (await conexionesWhatsapp.porBarberia(barberiaId))?.ajustes ?? null,
+    disponibilidad: consultarDisponibilidad, archivos, auditoria, reloj, urlFrontend: configMensajeria.urlFrontend,
+  });
+
   // ── panel de administración ──
   const administradores = new RepositorioAdministradoresPrisma(db);
   const sesiones = new RepositorioSesionesPrisma(db);
@@ -593,6 +605,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                  consultarIa: ia.consultar,
                  slugBarberia: async (id) => (await db.barberia.findUnique({ where: { id }, select: { slug: true } }))?.slug ?? null,
                });
+                registrarRutasGuionBot(superadmin, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin);
                 registrarIaAdmin(superadmin, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen, directorio, dependenciasConversar.conversaciones);
             });
 
@@ -622,6 +635,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasSellosCliente(barberia, sellosAdminControlador);
               registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
               registrarRutasPagosAdmin(barberia, pagosAdminControlador);
+              registrarRutasFichaBot(barberia, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin);
             });
           });
         },
