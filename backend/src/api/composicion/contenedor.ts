@@ -133,6 +133,7 @@ import { RegistroMensajesPrisma } from "../../infrastructure/persistencia/bot-wh
 import { ProgramadorAvisosCola } from "../../infrastructure/mensajeria/whatsapp/programador-avisos-cola.js";
 import { CanalWhatsappConsola } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-consola.js";
 import { CanalWhatsappPorBarberia } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-por-barberia.js";
+import { MediosWhatsapp } from "../../infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
 import { ConexionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conexiones-whatsapp-prisma.js";
 import { ConversacionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conversaciones-whatsapp-prisma.js";
 import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/administrar-whatsapp.js";
@@ -270,7 +271,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     barberiaId: entorno.WHATSAPP_LEGACY_BARBERIA_ID, token: entorno.WHATSAPP_TOKEN,
     simulado: modoSimuladoLegado ? new CanalWhatsappConsola(logger, resolve("almacenamiento", "whatsapp-simulado")) : null,
   }, (referencia) => process.env[referencia], conexionesWhatsapp.tokenActivo.bind(conexionesWhatsapp),
-    conexionesWhatsapp.tokenManual.bind(conexionesWhatsapp));
+    conexionesWhatsapp.tokenManual.bind(conexionesWhatsapp), new MediosWhatsapp(archivos));
   const administrarWhatsapp = new AdministrarWhatsapp(conexionesWhatsapp, canal, reloj);
   if (!entorno.WHATSAPP_APP_SECRET && entorno.NODE_ENV === "production") logger.warn("Webhook de WhatsApp deshabilitado sin App Secret");
 
@@ -354,6 +355,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
     new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
+      // Se declara más abajo; solo se usa al llegar un mensaje, con todo ya compuesto.
+      equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
@@ -512,9 +515,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const auditoriaControlador = new AuditoriaControlador(new ListarAuditoria(new ConsultasAuditoriaPrisma(db)));
   const consultasAgenda = new ConsultasAgendaPrisma(db);
   const agendaBarbero = new ConsultarAgendaBarbero(consultasAgenda, reloj);
-  const agendaAdminControlador = new AgendaAdminControlador(
-    new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj, permisos: reglas }),
-  );
+  const administrarAgenda = new AdministrarAgenda({ consultas: consultasAgenda, reservas: repositorioReservas, auditoria, notificador: notificadorReservas, reloj, permisos: reglas });
+  const agendaAdminControlador = new AgendaAdminControlador(administrarAgenda);
   const clienteAdminControlador = new ClienteAdminControlador(new AdministrarClientes(new ConsultasClientesAdminPrisma(db), reloj, tarjetaSellos));
   const sellosAdminControlador = new SellosAdminControlador(tarjetaSellos);
   const solicitudesPrivacidad = new SolicitudesPrivacidadPrisma(db);

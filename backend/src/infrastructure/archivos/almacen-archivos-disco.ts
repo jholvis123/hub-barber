@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import type { AlmacenArchivos } from "../../application/compartido/puertos/almacen-archivos.js";
 
@@ -14,6 +14,16 @@ export class AlmacenArchivosDisco implements AlmacenArchivos {
     const ruta = this.ruta(clave);
     await mkdir(dirname(ruta), { recursive: true });
     await writeFile(ruta, datos);
+  }
+
+  /** null si el archivo no existe. */
+  async leer(clave: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await readFile(this.ruta(clave)));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
   }
 
   async eliminar(clave: string): Promise<void> {

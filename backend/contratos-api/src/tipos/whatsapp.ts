@@ -18,6 +18,8 @@ export interface AjustesWhatsappAdmin {
     /** Sello sumado al cliente (tarjeta de sellos). */
     sellos: string | null;
   };
+  /** Botones, listas y fotos en las respuestas del bot. Sin él, solo texto. */
+  presentacion?: { interactivos: boolean; imagenes: "todas" | "tarjeta" | "ninguna" };
 }
 
 export interface PlantillaMetaWhatsapp {

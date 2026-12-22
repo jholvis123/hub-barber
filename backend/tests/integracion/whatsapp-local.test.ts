@@ -85,8 +85,7 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     expect(await db.reserva.count({ where: { barberiaId: barberia.id } })).toBe(0);
     expect(await db.conversacionWhatsapp.findFirst({ where: { barberiaId: barberia.id, canal: "simulador" } }))
       .toMatchObject({ estado: { paso: "confirmar", fecha, barberoId: barbero.id, inicio: expect.any(String) } });
-    expect(await simular("confirmar")).toMatchObject({ paso: "confirmar-cita" });
-    expect((await simular("confirmar cita")).texto).toContain("Cita confirmada");
+    expect((await simular("confirmar")).texto).toContain("quedó confirmada");
     expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CONFIRMADA" });
     for (const texto of ["cancelar", "1", "confirmar"]) await simular(texto);
     expect(await db.reserva.findFirst({ where: { barberiaId: barberia.id } })).toMatchObject({ estado: "CANCELADA" });

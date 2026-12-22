@@ -170,6 +170,23 @@ function FormularioChatbot({ barberiaId, ajustes, manual }: { barberiaId: string
           ayuda="Si lo dejas vacío, el bot saluda con el nombre de la barbería."
           onChange={(e) => setFormulario({ ...formulario, bienvenida: e.target.value })} />
         <fieldset className="grid gap-2 sm:grid-cols-2">
+          <legend className="mb-2 text-sm font-semibold">Presentación en WhatsApp</legend>
+          <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm">
+            <input type="checkbox" name="interactivos" className="size-4 accent-acento" checked={!!formulario.presentacion?.interactivos}
+              onChange={(e) => setFormulario({ ...formulario, presentacion: {
+                imagenes: formulario.presentacion?.imagenes ?? "todas", interactivos: e.target.checked } })} />
+            Saludo con botones y lista de opciones
+          </label>
+          <label className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm">
+            <input type="checkbox" name="imagenes" className="size-4 accent-acento" disabled={!formulario.presentacion?.interactivos}
+              checked={!!formulario.presentacion?.interactivos && formulario.presentacion.imagenes === "todas"}
+              onChange={(e) => setFormulario({ ...formulario, presentacion: {
+                interactivos: true, imagenes: e.target.checked ? "todas" : "tarjeta" } })} />
+            Mostrar la foto de la entrada del local
+          </label>
+          <p className="text-sm text-tinta-suave sm:col-span-2">El cliente toca un botón en lugar de escribir. La foto es la de la entrada que subiste en la ficha del local.</p>
+        </fieldset>
+        <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="mb-2 text-sm font-semibold">Opciones del cliente</legend>
           {funciones.map(casilla)}
         </fieldset>

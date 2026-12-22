@@ -52,10 +52,13 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
     texto, barberiaId, slug: barberiaId === "b2" ? "otra" : "demo",
     interlocutor, telefono, canal: "meta:prueba", nombre: "Prueba", ajustes, recibidoEn,
   });
+  const tocar = (botonId: string, texto = "") => bot.ejecutar({
+    texto, botonId, barberiaId: "b1", slug: "demo", interlocutor: telefono, telefono, canal: "meta:prueba", nombre: "Prueba", ajustes,
+  });
   async function elegirCita() {
     for (const comando of ["reservar", "1", "1", fecha, "1"]) await enviar(comando);
   }
-  return { enviar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes, reprogramar };
+  return { enviar, tocar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes, reprogramar };
 }
 
 describe("conversación de WhatsApp", () => {
@@ -69,6 +72,40 @@ describe("conversación de WhatsApp", () => {
     expect(resultado.texto).toContain(fecha);
     expect(interpretar).toHaveBeenCalledOnce();
     expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  it("permite reservar tocando: servicio, barbero, día, hora y confirmación", async () => {
+    const c = preparar();
+    const servicios = await c.enviar("reservar");
+    expect(servicios.tocables).toEqual([{ id: "o:1:s1", titulo: "Corte", descripcion: "Bs 40 · 30 min" }]);
+    const barberos = await c.tocar("o:1:s1", "Corte");
+    expect(barberos.tocables?.[0]).toMatchObject({ id: "o:1:m1", titulo: "Barbero" });
+    const dias = await c.tocar("o:1:m1", "Barbero");
+    expect(dias.tocables?.map((t) => t.id)).toEqual(["d:hoy", "d:manana", "d:pasado"]);
+    await c.enviar(fecha);
+    const propuesta = await c.enviar("1");
+    const si = propuesta.tocables?.find((t) => t.id.startsWith("c:si:"));
+    expect(si?.titulo).toBe("Sí, confirmar");
+    expect(c.crear).not.toHaveBeenCalled();
+    expect((await c.tocar(si!.id, "Sí, confirmar")).texto).toContain("quedó confirmada");
+    expect(c.crear).toHaveBeenCalledOnce();
+  });
+
+  it("no acepta un toque sobre una lista o propuesta que ya cambió", async () => {
+    const c = preparar();
+    await c.enviar("reservar");
+    const viejo = await c.tocar("o:1:otro-servicio", "Otro");
+    expect(viejo.texto).toContain("ya no está vigente");
+    expect(c.crear).not.toHaveBeenCalled();
+    expect((await c.tocar("c:si:confirmar:2020-01-01T00:00:00.000Z")).texto).toContain("ya no está vigente");
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  it("marca el primer saludo y el menú para mostrarlos como tarjeta", async () => {
+    const c = preparar();
+    expect((await c.enviar("hola")).vista).toBe("menu");
+    expect((await c.enviar("hola")).vista).toBeUndefined();
+    expect((await c.enviar("menu")).vista).toBe("menu");
   });
 
   it("ofrece atención humana después de tres aclaraciones que no avanzan", async () => {
@@ -282,12 +319,12 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
     await c.enviar("¿Confirmar?");
     expect(c.crear).not.toHaveBeenCalled();
-    expect((await c.enviar("confirmar")).texto).toContain("Cita registrada");
+    const hecha = await c.enviar("confirmar");
+    expect(hecha.texto).toContain("quedó confirmada");
+    expect(hecha.texto).not.toMatch(/¿/);
     expect(c.crear).toHaveBeenCalledExactlyOnceWith({
-      barberiaId: "b1", barberoId: "m1", servicioId: "s1", inicio: new Date(inicio), cliente: { telefono, nombre: "Prueba" },
+      barberiaId: "b1", barberoId: "m1", servicioId: "s1", inicio: new Date(inicio), cliente: { telefono, nombre: "Prueba" }, confirmada: true,
     });
-    await c.enviar("confirmar cita");
-    expect(c.confirmar).toHaveBeenCalledExactlyOnceWith("b1", "r1");
     await c.enviar("confirmar");
     expect(c.crear).toHaveBeenCalledTimes(1);
   });

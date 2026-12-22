@@ -1,7 +1,7 @@
 import type { BaseDatos } from "../prisma.js";
 import type { RegistroMensajes } from "../../../application/bot-whatsapp/puertos/registro-mensajes.js";
 import type { MensajeEntrante } from "../../../application/bot-whatsapp/mensajes/mensaje-entrante.js";
-import type { MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
+import { esImagenAlmacen, type MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
 
 export class RegistroMensajesPrisma implements RegistroMensajes {
   constructor(private readonly db: BaseDatos) {}
@@ -30,7 +30,8 @@ export class RegistroMensajesPrisma implements RegistroMensajes {
   async registrarSaliente(barberiaId: string, telefono: string, waMessageId: string | null, m: MensajeSaliente,
     phoneNumberId?: string, estadoEnvio?: "failed" | "sin-confirmar"): Promise<void> {
     // La imagen no se guarda en la base (pesa); solo se anota que la hubo.
-    const resumen = m.tipo === "botones" ? { ...m, imagen: m.imagen ? "png" : null } : m;
+    const imagen = "imagen" in m ? m.imagen : undefined;
+    const resumen = imagen ? { ...m, imagen: esImagenAlmacen(imagen) ? { clave: imagen.clave } : "png" } : m;
     // Copia JSON pura (sin undefined ni tipos especiales), como la espera la columna jsonb.
     const contenido = JSON.parse(JSON.stringify(resumen)) as Record<string, string>;
     await this.db.$transaction(async (tx) => {

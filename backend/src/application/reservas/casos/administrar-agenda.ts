@@ -67,6 +67,20 @@ export class AdministrarAgenda {
     if (actor.rol && this.d.permisos && (accion === "completar" || accion === "no-asistio")) {
       await this.d.permisos.exigir(barberiaId, actor.rol, "cerrarCita");
     }
+    return this.aplicarCambio(actor, barberiaId, reservaId, accion, {});
+  }
+
+  /**
+   * El barbero o el dueño confirma o cancela desde el botón del aviso de WhatsApp. Quien escribe ya se
+   * comprobó con su teléfono registrado en el equipo; la auditoría anota el rol y el origen.
+   */
+  async cambiarDesdeWhatsapp(barberiaId: string, reservaId: string, accion: "confirmar" | "cancelar",
+    quien: { rol: "barbero" | "dueno" }): Promise<{ id: string; estado: string }> {
+    return this.aplicarCambio(null, barberiaId, reservaId, accion, { origen: "whatsapp", rol: quien.rol });
+  }
+
+  private async aplicarCambio(actor: Actor | null, barberiaId: string, reservaId: string, accion: AccionCita,
+    extra: Record<string, string>): Promise<{ id: string; estado: string }> {
     const reserva = await this.d.reservas.buscarPorId(barberiaId, reservaId);
     if (!reserva) throw new ErrorNoEncontrado("La cita no existe");
     const anterior = reserva.estado;
@@ -78,7 +92,7 @@ export class AdministrarAgenda {
         entidad: "reserva",
         entidadId: reservaId,
         barberiaId,
-        detalles: { anterior, nuevo: reserva.estado, inicio: reserva.horario.inicio.toISOString() },
+        detalles: { anterior, nuevo: reserva.estado, inicio: reserva.horario.inicio.toISOString(), ...extra },
       });
       if (accion === "cancelar") await this.d.notificador.reservaCanceladaPorBarberia({ barberiaId, reservaId });
       if (accion === "confirmar") await this.d.notificador.reservaConfirmada({ barberiaId, reservaId });

@@ -14,6 +14,8 @@ export interface BarberiaMensajeria {
   coexistencia?: boolean;
   temaId: string;
   colorPrimario: string | null;
+  /** Clave en el almacén de la foto de la entrada del local. */
+  fotoEntrada?: string | null;
   ajustesWhatsapp?: AjustesWhatsapp;
   plantillasPropias?: boolean;
 }

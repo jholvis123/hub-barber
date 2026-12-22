@@ -3,6 +3,7 @@ import type { MensajeSaliente } from "../../../application/bot-whatsapp/mensajes
 import { conexionVigente, type ConexionesWhatsapp, type DatosConexionWhatsapp, type VerificadorConexionWhatsapp } from "../../../application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import { ErrorConflicto, ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import { CanalWhatsappCloud, ErrorWhatsapp } from "./canal-whatsapp-cloud.js";
+import type { MediosWhatsapp } from "./medios-whatsapp.js";
 
 function referenciaTokenAnterior(barberiaId: string, phoneNumberId: string): string {
   return `WHATSAPP_CONN_${barberiaId.replaceAll("-", "_").toUpperCase()}_${phoneNumberId}`;
@@ -20,13 +21,18 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
     private readonly secreto: (referencia: string) => string | undefined,
     private readonly tokenGuardado?: (barberiaId: string, phoneNumberId: string) => Promise<string | null>,
     private readonly tokenManual?: (barberiaId: string, phoneNumberId: string, wabaId: string) => Promise<string | null>,
+    private readonly medios?: MediosWhatsapp,
   ) {}
+
+  private nube(token: string) {
+    return new CanalWhatsappCloud({ token, versionApi: this.versionApi, medios: this.medios });
+  }
 
   private credencial(barberiaId: string, phoneNumberId: string) {
     const token = this.secreto(`WHATSAPP_CONN_${phoneNumberId}`)?.trim() ||
       this.secreto(referenciaTokenAnterior(barberiaId, phoneNumberId))?.trim();
     if (!token) throw new ErrorReglaNegocio("No se provisionó un token para esa barbería y ese número");
-    return new CanalWhatsappCloud({ token, versionApi: this.versionApi });
+    return this.nube(token);
   }
 
   async verificar(barberiaId: string, datos: DatosConexionWhatsapp, nuevoToken?: string) {
@@ -41,7 +47,7 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
     }
     try {
       const token = nuevoToken ?? await this.tokenManual?.(barberiaId, datos.phoneNumberId, datos.wabaId);
-      const canal = token ? new CanalWhatsappCloud({ token, versionApi: this.versionApi }) : this.credencial(barberiaId, datos.phoneNumberId);
+      const canal = token ? this.nube(token) : this.credencial(barberiaId, datos.phoneNumberId);
       await canal.verificarNumero(datos.phoneNumberId, datos.numero);
       if (token) await canal.verificarCuenta(datos.wabaId, datos.phoneNumberId);
     } catch (error) {
@@ -62,7 +68,7 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
       if (conexion.origen === "meta" || conexion.credencialGuardada) {
         const token = await this.tokenGuardado?.(conexion.barberiaId, phoneNumberId);
         if (!token) throw new ErrorReglaNegocio("La autorización de Meta ya no está disponible");
-        return new CanalWhatsappCloud({ token, versionApi: this.versionApi }).enviar(phoneNumberId, para, mensaje);
+        return this.nube(token).enviar(phoneNumberId, para, mensaje);
       }
       return this.credencial(conexion.barberiaId, phoneNumberId).enviar(phoneNumberId, para, mensaje);
     }
@@ -71,7 +77,7 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
       throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
     }
     if (this.legado.token && barberiaId === this.legado.barberiaId) {
-      return new CanalWhatsappCloud({ token: this.legado.token, versionApi: this.versionApi }).enviar(phoneNumberId, para, mensaje);
+      return this.nube(this.legado.token).enviar(phoneNumberId, para, mensaje);
     }
     if (!this.legado.token && this.legado.simulado) return this.legado.simulado.enviar(phoneNumberId, para, mensaje);
     throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");

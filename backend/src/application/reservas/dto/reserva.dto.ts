@@ -8,6 +8,8 @@ export interface NuevaReservaDto {
   inicio: Date;
   cliente: { telefono: string; nombre?: string | null };
   notas?: string | null;
+  /** El cliente ya aceptó la propuesta (chat de WhatsApp): nace confirmada y no se le vuelve a preguntar. */
+  confirmada?: boolean;
 }
 
 export interface ReservaDto {

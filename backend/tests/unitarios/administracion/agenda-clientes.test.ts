@@ -95,6 +95,13 @@ describe("agenda del panel", () => {
     expect(confirmar.avisados).toEqual([]);
   });
 
+  it("el barbero o el dueño cancela desde WhatsApp: se audita sin usuario del panel y se avisa al cliente", async () => {
+    const { casos, eventos, avisados } = agenda([], reservaEn("2026-12-15T14:00:00Z"));
+    expect(await casos.cambiarDesdeWhatsapp("b1", "r1", "cancelar", { rol: "barbero" })).toEqual({ id: "r1", estado: "CANCELADA" });
+    expect(eventos).toEqual(["reserva.cancelar"]);
+    expect(avisados).toEqual(["r1"]);
+  });
+
   it("no cancela una cita que ya empezó ni marca asistencia de una futura", async () => {
     await expect(agenda([], reservaEn("2026-12-14T14:00:00Z")).casos.cambiarEstado(actor, "b1", "r1", "cancelar")).rejects.toThrow(ErrorReglaNegocio);
     await expect(agenda([], reservaEn("2026-12-15T14:00:00Z")).casos.cambiarEstado(actor, "b1", "r1", "no-asistio")).rejects.toThrow(/todavía no empezó/);

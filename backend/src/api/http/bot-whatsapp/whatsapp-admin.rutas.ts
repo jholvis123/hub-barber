@@ -33,6 +33,7 @@ const ajustes = z.strictObject({
     // Opcional: los ajustes guardados antes de la tarjeta de sellos no la traen.
     sellos: nombrePlantilla.optional().default(null),
   }),
+  presentacion: z.strictObject({ interactivos: z.boolean(), imagenes: z.enum(["todas", "tarjeta", "ninguna"]) }).optional(),
 });
 const idMeta = z.string().trim().regex(/^\d{5,32}$/);
 const conexion = z.strictObject({

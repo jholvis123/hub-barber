@@ -1,5 +1,5 @@
-import { idBoton } from "./interpretar-mensaje.js";
-import type { MensajeSaliente } from "./mensaje-saliente.js";
+import { idBoton, idBotonEquipo } from "./interpretar-mensaje.js";
+import type { ImagenAlmacen, MensajeSaliente } from "./mensaje-saliente.js";
 import type { AvisoReserva } from "./aviso-reserva.js";
 
 /** Todos los textos del bot en un solo lugar: cambiar el tono o traducir no toca la lógica. */
@@ -27,9 +27,10 @@ function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string }): MensajeSaliente {
+export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string; imagen?: ImagenAlmacen }): MensajeSaliente {
   return {
     tipo: "enlace",
+    ...(d.imagen ? { imagen: d.imagen } : {}),
     cuerpo: `${saludo(d.nombreCliente)} 👋 Bienvenido a *${d.nombreBarberia}*.\n\nElige barbero, servicio y hora en nuestra agenda. Toma menos de un minuto.`,
     textoBoton: "Reservar cita",
     url: d.url,
@@ -46,6 +47,17 @@ export function confirmacionReserva(a: AvisoReserva, imagen?: Uint8Array): Mensa
       { id: idBoton("confirmar", a.reservaId), titulo: "Confirmar" },
       { id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" },
     ],
+    pie: a.nombreBarberia,
+  };
+}
+
+/** Tarjeta de una cita que el cliente ya confirmó en el chat: informa y deja cancelar, sin volver a preguntar. */
+export function citaConfirmada(a: AvisoReserva, imagen?: Uint8Array): MensajeSaliente {
+  return {
+    tipo: "botones",
+    imagen,
+    cuerpo: `*¡Tu cita está confirmada${a.nombreCliente ? `, ${primerNombre(a.nombreCliente)}` : ""}!*\n\n${detalle(a)}\n\nTe esperamos. Si no puedes venir, avísanos con tiempo.`,
+    botones: [{ id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" }],
     pie: a.nombreBarberia,
   };
 }
@@ -110,7 +122,8 @@ function clienteEquipo(a: AvisoReserva, telefono: string): string {
 }
 
 /** Lo que recibe el barbero o el dueño cuando una cita se crea, se confirma o se cancela. */
-export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string): MensajeSaliente {
+export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefonoCliente: string,
+  estado?: "PENDIENTE" | "CONFIRMADA" | string): MensajeSaliente {
   const { icono, titulo } = TITULOS_EQUIPO[evento];
   const lineas = [
     `${icono} *${titulo}*`,
@@ -121,6 +134,19 @@ export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefono
     `🕐 ${a.horaTexto}${a.duracionMin ? ` · ${a.duracionMin} min` : ""}`,
   ];
   if (evento === "cancelada") lineas.push("", "El horario quedó libre en la agenda.");
+  // En una cita nueva, el equipo puede confirmarla o cancelarla sin abrir el panel.
+  if (evento === "creada" && (estado === "PENDIENTE" || estado === "CONFIRMADA")) {
+    if (estado === "CONFIRMADA") lineas.push("", "✅ El cliente ya la confirmó.");
+    return {
+      tipo: "botones",
+      cuerpo: lineas.join("\n"),
+      botones: [
+        ...(estado === "PENDIENTE" ? [{ id: idBotonEquipo("confirmar", a.reservaId), titulo: "Confirmar cita" }] : []),
+        { id: idBotonEquipo("cancelar", a.reservaId), titulo: "Cancelar cita" },
+      ],
+      pie: a.nombreBarberia,
+    };
+  }
   return { tipo: "texto", texto: lineas.join("\n") };
 }
 
@@ -130,11 +156,28 @@ export function parametrosPlantillaEquipo(evento: EventoAvisoEquipo, a: AvisoRes
     `${a.fechaTexto}, ${a.horaTexto}${a.duracionMin ? ` · ${a.duracionMin} min` : ""}`];
 }
 
+/** Respuesta al barbero o al dueño después de tocar un botón del aviso. */
+export function respuestaAccionEquipo(accion: "confirmar" | "cancelar", a: AvisoReserva, resultado: "hecho" | "no-modificable" | "sin-permiso" | "no-encontrada"): MensajeSaliente {
+  const cita = `${a.nombreCliente ?? "el cliente"} · ${a.servicio}, ${a.fechaTexto} ${a.horaTexto}`;
+  const textosResultado = {
+    hecho: accion === "confirmar" ? `✅ Confirmaste la cita de ${cita}.` : `❌ Cancelaste la cita de ${cita}. Le avisamos al cliente y el horario quedó libre.`,
+    "no-modificable": `Esa cita ya no se puede ${accion === "confirmar" ? "confirmar" : "cancelar"} (${cita}). Revísala en el panel.`,
+    "sin-permiso": "Este número no puede cambiar esa cita.",
+    "no-encontrada": "No encontré esa cita.",
+  };
+  return { tipo: "texto", texto: textosResultado[resultado] };
+}
+
+/** Al cliente, cuando la barbería confirma su cita. */
+export function citaConfirmadaPorBarberia(a: AvisoReserva): MensajeSaliente {
+  return { tipo: "texto", texto: `✅ *${a.nombreBarberia}* confirmó tu cita.\n\n${detalle(a)}\n\n¡Te esperamos!` };
+}
+
 /** Respuesta al equipo: confirma que recibe avisos. */
 export function bienvenidaEquipo(nombreBarberia: string): MensajeSaliente {
   return {
     tipo: "texto",
-    texto: `👋 Este número está registrado en el equipo de *${nombreBarberia}*.\n\nPor aquí te llegarán los avisos de citas nuevas, confirmadas y canceladas.`,
+    texto: `👋 Este número está registrado en el equipo de *${nombreBarberia}*.\n\nPor aquí te llegarán los avisos de citas nuevas, confirmadas y canceladas. En cada cita nueva puedes tocar «Confirmar cita» o «Cancelar cita».`,
   };
 }
 

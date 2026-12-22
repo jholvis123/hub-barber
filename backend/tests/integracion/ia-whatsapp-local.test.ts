@@ -151,8 +151,7 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:00") },
       { motor: "gemini", cita: null, respuesta: expect.stringContaining("15:30") },
       { motor: "reglas", cita: null, respuesta: expect.stringContaining("tus citas en esta barbería") },
-      { motor: "reglas", cita: "PENDIENTE" },
-      { motor: "reglas", cita: "CONFIRMADA" },
+      { motor: "reglas", cita: "CONFIRMADA", respuesta: expect.stringContaining("quedó confirmada") },
     ]);
     expect(entradas[3]?.contexto).toMatchObject({ servicio: 1, barbero: 1, hora: "15:00" });
     expect(entradas).toHaveLength(4);
@@ -172,7 +171,7 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
     expect(await turno("Hola, bro.")).toMatchObject({ motor: "gemini", ms: expect.any(Number) });
     expect(await turno("Mañana a las tres con el primero")).toMatchObject({ motor: "gemini", paso: "confirmar", cita: null });
     expect(entradas.at(-1)?.historial).toBeDefined();
-    expect(await turno("Sí, a esa hora nomás")).toMatchObject({ motor: "reglas", cita: "PENDIENTE" });
+    expect(await turno("Sí, a esa hora nomás")).toMatchObject({ motor: "reglas", cita: "CONFIRMADA" });
     expect(await turno("Quiero hablar con alguien")).toMatchObject({ motor: "reglas", respuesta: expect.stringContaining("el equipo recibiría") });
     expect(entradas).toHaveLength(6);
     const base = ruta.replace(/\/simular$/, "");
