@@ -274,7 +274,7 @@ export const GUION_BASE: SituacionGuion[] = [
     id: "horario_local", familia: "C", titulo: "¿A qué hora abren o cierran?",
     frases: ["a que hora abren", "hasta que hora atienden", "a q hora cierran hoy", "estan abiertos", "cual es su horario", "horario de atencion",
       "ahorita estan atendiendo", "hasta cuando atienden"],
-    patrones: [/\b((a|hasta|desde) (que|q) hora (abren|cierran|atienden|trabajan|abre|cierra)|que horario (tienen|manejan)|cual es (el|su) horario|horarios? de (atencion|trabajo)|horario del local|estan (abiertos|atendiendo|trabajando)|esta abierto|(abren|cierran|atienden) hoy|hasta cuando (atienden|abren|trabajan)|ahorita (estan )?(atendiendo|abiertos))\b/],
+    patrones: [/\b((a|hasta|desde) (que|q) hora (abren|cierran|atienden|trabajan|abre|cierra)|que horario (tienen|manejan)|cual es (el|su) horario|horarios? de (atencion|trabajo)|horario del local|estan (abiertos|atendiendo|trabajando)|esta abierto|(abren|cierran|atienden) hoy|hasta cuando (atienden|abren|trabajan)|ahorita (estan )?(atendiendo|abiertos)|(que|q) (horas?|horarios?) (tienen|tiene|hay|dan|manejan) (de )?(atencion|atender)|(en )?(que|q) (horas?|horarios?) (atienden|abren|trabajan|atiende|abre)|horas? de atencion|(cuales?|cules?) (son|es) (los|sus|el|su) (horarios?|horas de atencion)|(que|q) dias (atienden|abren|trabajan))\b/],
     variables: ["horario.cierraHoy", "horario.cierraEn", "horario.proxima", "feriado.nombre"],
     variantes: [
       { id: "abierto", nombre: "Abierto", cuando: "El local está abierto ahora", foto: "local",

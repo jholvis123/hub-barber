@@ -260,7 +260,8 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     await emitir("messages", nuevoMensaje);
     await emitir("messages", nuevoMensaje);
     const envios = fetchReal.mock.calls.filter(([url]) => String(url).endsWith("/messages"));
-    expect(envios).toHaveLength(1);
+    // Un solo «Hola» (el repetido no se responde): la tarjeta de bienvenida y las opciones.
+    expect(envios).toHaveLength(2);
     expect(new Headers(envios[0]?.[1]?.headers).get("authorization")).toBe("Bearer ficticio-negocio");
     expect(await db.mensajeWhatsapp.findUnique({ where: { waMessageId: "wamid.autoservicio-respuesta" } }))
       .toMatchObject({ barberiaId: barberia.id, direccion: "SALIENTE", phoneNumberId });

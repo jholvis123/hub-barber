@@ -17,6 +17,13 @@ describe("guion general del bot", () => {
     expect(fallas).toEqual([]);
   });
 
+  it("entiende cómo preguntan de verdad por el horario del local", () => {
+    for (const frase of ["que hora tiene atencion ?", "cules son los horarios", "cuales son sus horarios de atencion", "a que hora atienden",
+      "en que horario abren", "que horas de atencion tienen", "que dias atienden"]) {
+      expect(detectarSituacion(frase, guion)?.id ?? null, frase).toBe("horario_local");
+    }
+  });
+
   it("no roba las preguntas que resuelve el motor de citas", () => {
     for (const frase of ["quiero una cita", "que servicios tienen", "cuanto cuesta el degradado", "quiero cancelar mi cita", "tengo cita",
       "puedo cambiar la hora", "quienes atienden", "hay espacio hoy en la tarde", "reservar", "con diego manana a las 10", "cual es el mas barato"]) {
