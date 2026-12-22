@@ -34,6 +34,7 @@ const ajustes = z.strictObject({
     sellos: nombrePlantilla.optional().default(null),
   }),
   presentacion: z.strictObject({ interactivos: z.boolean(), imagenes: z.enum(["todas", "tarjeta", "ninguna"]) }).optional(),
+  reservarEnChat: z.boolean().optional(),
 });
 const idMeta = z.string().trim().regex(/^\d{5,32}$/);
 const conexion = z.strictObject({

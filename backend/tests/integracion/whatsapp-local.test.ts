@@ -71,9 +71,9 @@ it.skipIf(!urlPrueba)("persiste ajustes y reservas del simulador por tenant sin 
     const base = `/api/admin/barberias/${barberia.id}/whatsapp`;
     expect((await app.inject({ url: `/api/admin/barberias/${otra.id}/whatsapp`, headers })).statusCode).toBe(200);
     expect((await app.inject({ method: "PUT", url: `${base}/conexion`, headers: { ...headers, origin: "https://otro.example.invalid" }, payload: {} })).statusCode).toBe(403);
-    const ajuste = await app.inject({ method: "PUT", url: base, headers, payload: { ...AJUSTES_WHATSAPP, chatbot: true } });
+    const ajuste = await app.inject({ method: "PUT", url: base, headers, payload: { ...AJUSTES_WHATSAPP, chatbot: true, reservarEnChat: true } });
     expect(ajuste.statusCode, ajuste.body).toBe(200);
-    expect((await app.inject({ url: base, headers })).json()).toMatchObject({ estado: "pendiente", simuladorDisponible: true, ajustes: { chatbot: true } });
+    expect((await app.inject({ url: base, headers })).json()).toMatchObject({ estado: "pendiente", simuladorDisponible: true, ajustes: { chatbot: true, reservarEnChat: true } });
 
     const sesion = randomUUID();
     const simular = async (texto: string) => {
