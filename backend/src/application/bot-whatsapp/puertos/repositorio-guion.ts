@@ -26,6 +26,7 @@ export interface FichaGuardada {
   barberiaId: string;
   nombre: string;
   direccion: string | null;
+  referencias: string | null;
   ubicacion: boolean;
   ficha: unknown;
 }

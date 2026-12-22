@@ -11,7 +11,6 @@ export interface FichaBot {
   toleranciaMin: number | null;
   sinCita: boolean | null;
   domicilio: boolean | null;
-  referencias: string | null;
   parqueo: string | null;
   redes: { instagram: string | null; facebook: string | null; tiktok: string | null };
   promociones: { titulo: string; detalle: string; hasta: string | null }[];

@@ -137,8 +137,8 @@ export class GuionBotPrisma implements DatosGuion, RepositorioGuion, Repositorio
 
   async leer(barberiaId: string): Promise<FichaGuardada | null> {
     const b = await this.db.barberia.findUnique({ where: { id: barberiaId },
-      select: { id: true, nombre: true, direccion: true, latitud: true, longitud: true, fichaBot: true } });
-    return b ? { barberiaId: b.id, nombre: b.nombre, direccion: b.direccion, ubicacion: b.latitud !== null && b.longitud !== null, ficha: b.fichaBot } : null;
+      select: { id: true, nombre: true, direccion: true, referencias: true, latitud: true, longitud: true, fichaBot: true } });
+    return b ? { barberiaId: b.id, nombre: b.nombre, direccion: b.direccion, referencias: b.referencias, ubicacion: b.latitud !== null && b.longitud !== null, ficha: b.fichaBot } : null;
   }
 
   async guardar(barberiaId: string, ficha: unknown): Promise<void> {
@@ -148,8 +148,8 @@ export class GuionBotPrisma implements DatosGuion, RepositorioGuion, Repositorio
 
   async todas(): Promise<FichaGuardada[]> {
     const filas = await this.db.barberia.findMany({ where: { activa: true }, orderBy: { nombre: "asc" },
-      select: { id: true, nombre: true, direccion: true, latitud: true, longitud: true, fichaBot: true } });
-    return filas.map((b) => ({ barberiaId: b.id, nombre: b.nombre, direccion: b.direccion, ubicacion: b.latitud !== null && b.longitud !== null, ficha: b.fichaBot }));
+      select: { id: true, nombre: true, direccion: true, referencias: true, latitud: true, longitud: true, fichaBot: true } });
+    return filas.map((b) => ({ barberiaId: b.id, nombre: b.nombre, direccion: b.direccion, referencias: b.referencias, ubicacion: b.latitud !== null && b.longitud !== null, ficha: b.fichaBot }));
   }
 
   // ── no entendidas ──

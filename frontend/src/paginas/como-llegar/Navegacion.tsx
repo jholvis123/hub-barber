@@ -297,6 +297,7 @@ export function Navegacion({ barberia, destino }: { barberia: BarberiaPublica; d
             <div>
               <p className="text-white/80">{errorMapa}</p>
               {barberia.direccion && <p className="mt-2 text-sm text-white/60">{barberia.direccion}</p>}
+              {barberia.referencias && <p className="mt-1 text-sm text-white/50">{barberia.referencias}</p>}
             </div>
           </div>
         )}
@@ -392,6 +393,7 @@ export function Navegacion({ barberia, destino }: { barberia: BarberiaPublica; d
                   <div className="min-w-0">
                     <h1 className="font-[Anton,Impact,sans-serif] text-[28px] leading-none uppercase">{barberia.nombre}</h1>
                     {barberia.direccion && <p className="mt-1 text-sm text-[#B3ADA7]">{barberia.direccion}</p>}
+                    {barberia.referencias && <p className="mt-0.5 text-[13px] text-[#8E8882]">{barberia.referencias}</p>}
                   </div>
                 </div>
                 {barberia.fotoEntradaUrl && (

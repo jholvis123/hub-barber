@@ -205,7 +205,7 @@ export class ResponderGuion {
       "dia.cierra": ficha.horario?.domingo?.cierra ?? ficha.horario?.sabado?.cierra ?? null,
       "feriados.lista": ficha.feriados.map((f) => `• ${f.nombre} (${FECHA_CORTA.format(new Date(`${f.fecha}T12:00:00Z`))})`).join("\n") || null,
       "promociones.lista": promocionesVigentes(ficha, hoy).map((p) => `• *${p.titulo}*${p.detalle ? `: ${p.detalle}` : ""}`).join("\n") || null,
-      "redes.texto": textoRedes(ficha.redes), parqueo: ficha.parqueo, referencias: ficha.referencias,
+      "redes.texto": textoRedes(ficha.redes), parqueo: ficha.parqueo, referencias: e.barberia.referencias,
       "adelanto.monto": ficha.adelanto?.montoCentavos ? Dinero.deCentavos(ficha.adelanto.montoCentavos, e.barberia.moneda).formatear() : null,
       "sellos.tengo": "3", "sellos.meta": "6", "sellos.faltan": "3", "sellos.premio": "un corte gratis",
     };
@@ -338,13 +338,13 @@ export class ResponderGuion {
       case "ubicacion": {
         const b = e.barberia;
         if (!b.direccion) return { variante: "sin_dato" };
-        const valores = { direccion: b.direccion, referencias: ficha.referencias ? `\n${ficha.referencias}` : null };
+        const valores = { direccion: b.direccion, referencias: b.referencias ? `\n${b.referencias}` : null };
         return { variante: b.ubicacion ? "con_mapa" : "sin_mapa", valores };
       }
       case "parqueo":
         return ficha.parqueo ? { variante: "con_dato", valores: { parqueo: ficha.parqueo } } : { variante: "sin_dato" };
       case "referencias":
-        return ficha.referencias ? { variante: "con_dato", valores: { referencias: ficha.referencias } } : { variante: "sin_dato" };
+        return e.barberia.referencias ? { variante: "con_dato", valores: { referencias: e.barberia.referencias } } : { variante: "sin_dato" };
       case "sellos": {
         const t = await e.fuentes.sellos();
         if (!t) return { variante: "sin_tarjeta" };

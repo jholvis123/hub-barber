@@ -7,7 +7,7 @@ import type { BarberiaPublicaDto } from "../../../src/application/barberias/dto/
 
 const semana = { abre: "09:00", cierra: "20:00" };
 const barberia = {
-  id: "b1", slug: "filo", nombre: "Filo Barber Club", direccion: "Av. Arce 2345", ubicacion: { lat: -16.5, lng: -68.12 }, fotoEntradaUrl: null,
+  id: "b1", slug: "filo", nombre: "Filo Barber Club", direccion: "Av. Arce 2345", referencias: "Frente a la Plaza Colón.", ubicacion: { lat: -16.5, lng: -68.12 }, fotoEntradaUrl: null,
   whatsappNumero: null, zonaHoraria: "America/La_Paz", moneda: "BOB", tema: { id: "base", marca: {} }, pasosReserva: [], estiloServicios: "desplegable",
   estiloBarberos: "clasico",
   barberos: [{ id: "d", nombre: "Diego", especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, servicioIds: ["s1"] },
@@ -104,6 +104,9 @@ describe("responder con el guion", () => {
       expect((await responder(frase, web))?.mensaje, frase).toMatchObject({ tipo: "enlace", textoBoton: "Ver cómo llegar",
         url: "https://web/filo/como-llegar", cuerpo: expect.stringContaining("la ruta hasta la puerta") });
     }
+    // Dirección y referencias salen de la tarjeta Ubicación de la barbería, no de la ficha del bot.
+    expect((await responder("donde estan?", web))?.mensaje).toMatchObject({ cuerpo: expect.stringContaining("*Av. Arce 2345*\nFrente a la Plaza Colón.") });
+    expect((await responder("que hay cerca?", web))?.texto).toContain("Frente a la Plaza Colón.");
     // Sin la web (vista previa del panel), el botón todavía lleva al mapa.
     expect((await responder("donde estan?"))?.mensaje).toMatchObject({ url: "https://www.google.com/maps/search/?api=1&query=-16.5,-68.12" });
   });

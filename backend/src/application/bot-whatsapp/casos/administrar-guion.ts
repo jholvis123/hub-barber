@@ -56,7 +56,7 @@ const PRUEBA_APAGADA = "Funciones apagadas";
 
 function barberiaDePrueba(): BarberiaPublicaDto {
   return {
-    id: "00000000-0000-4000-8000-000000000001", slug: "ejemplo", nombre: "Barbería de ejemplo", direccion: "Av. Arce 2345, Sopocachi",
+    id: "00000000-0000-4000-8000-000000000001", slug: "ejemplo", nombre: "Barbería de ejemplo", direccion: "Av. Arce 2345, Sopocachi", referencias: "Frente a la plaza Abaroa.",
     ubicacion: { lat: -16.5106, lng: -68.1265 }, fotoEntradaUrl: null, whatsappNumero: null, zonaHoraria: "America/La_Paz", moneda: "BOB",
     tema: { id: "base", marca: {} }, pasosReserva: ["barbero", "servicio", "hora"], estiloServicios: "desplegable", estiloBarberos: "clasico",
     barberos: [
@@ -75,7 +75,7 @@ const FICHA_COMPLETA: FichaBot = leerFicha({
   horario: { lunes: semana, martes: semana, miercoles: semana, jueves: semana, viernes: semana, sabado: semana, domingo: null },
   feriados: [{ fecha: "2026-12-25", nombre: "Navidad" }], pagos: { efectivo: true, qr: true, tarjeta: false, transferencia: true },
   adelanto: { pide: false }, factura: true, toleranciaMin: 10, sinCita: true, domicilio: false,
-  referencias: "Frente a la plaza Abaroa.", parqueo: "Hay parqueo público a media cuadra.",
+  parqueo: "Hay parqueo público a media cuadra.",
   redes: { instagram: "@ejemplo" }, promociones: [{ titulo: "Martes de barba", detalle: "Perfilado a Bs 30", hasta: null }],
 });
 
@@ -218,9 +218,11 @@ export class AdministrarGuion {
       for (const e of escenarios) {
         casos++;
         const contexto: ContextoGuionBarberia = { ficha: e.ficha, fotoLocal: null, fotosTrabajos: [], fotosBarbero: {}, barberos: 2, sellos: true };
-        const salida = await this.responder.situacion({ barberia, ajustes: e.ajustes, ahora, nombre: "Carlos", texto: frases[0] ?? "",
+        // La barbería sin ficha tampoco cargó referencias en su Ubicación.
+        const barberiaEscenario = e.nombre === PRUEBA_VACIA ? { ...barberia, referencias: null } : barberia;
+        const salida = await this.responder.situacion({ barberia: barberiaEscenario, ajustes: e.ajustes, ahora, nombre: "Carlos", texto: frases[0] ?? "",
           noTexto: s.id === "no_texto" ? "audio" : s.id === "foto_referencia" ? "imagen" : undefined, nueva: true, respeto: 0,
-          fuentes: this.fuentesEjemplo(barberia, contenido, contexto, ahora, false) }, s).catch((error: unknown) => {
+          fuentes: this.fuentesEjemplo(barberiaEscenario, contenido, contexto, ahora, false) }, s).catch((error: unknown) => {
           errores.push({ situacion: s.id, barberia: e.nombre, problema: `Falló al responder: ${error instanceof Error ? error.message : "error"}` });
           return null;
         });
@@ -270,7 +272,7 @@ export class AdministrarGuion {
     const f = await this.d.fichas.leer(barberiaId);
     if (!f) throw new ErrorNoEncontrado("La barbería no existe");
     const ficha = leerFicha(f.ficha);
-    return { barberiaId, nombre: f.nombre, direccion: f.direccion, ubicacion: f.ubicacion, ficha, faltantes: datosFaltantes(ficha, f.direccion) };
+    return { barberiaId, nombre: f.nombre, direccion: f.direccion, referencias: f.referencias, ubicacion: f.ubicacion, ficha, faltantes: datosFaltantes(ficha, f.direccion, f.referencias) };
   }
 
   async guardarFicha(actor: Actor, barberiaId: string, crudo: unknown) {
@@ -279,13 +281,13 @@ export class AdministrarGuion {
     const ficha = leerFicha(crudo);
     await this.d.fichas.guardar(barberiaId, ficha);
     await this.d.auditoria.registrar(actor, { accion: "barberia.ficha-bot", entidad: "barberia", entidadId: barberiaId, barberiaId });
-    return { barberiaId, nombre: f.nombre, direccion: f.direccion, ubicacion: f.ubicacion, ficha, faltantes: datosFaltantes(ficha, f.direccion) };
+    return { barberiaId, nombre: f.nombre, direccion: f.direccion, referencias: f.referencias, ubicacion: f.ubicacion, ficha, faltantes: datosFaltantes(ficha, f.direccion, f.referencias) };
   }
 
   /** Qué barberías no tienen los datos obligatorios: el superadmin las ve marcadas. */
   async estadoFichas() {
     return (await this.d.fichas.todas()).map((f) => {
-      const faltantes = datosFaltantes(leerFicha(f.ficha), f.direccion);
+      const faltantes = datosFaltantes(leerFicha(f.ficha), f.direccion, f.referencias);
       return { barberiaId: f.barberiaId, nombre: f.nombre, faltantes: faltantes.obligatorios, opcionales: faltantes.opcionales.length,
         lista: faltantes.obligatorios.length === 0 };
     });

@@ -15,6 +15,7 @@ export const esquemaNuevaBarberia = z.object({
   slug: z.string().min(2).max(60),
   nombre: z.string().min(2).max(80),
   direccion: textoBorrable(160),
+  referencias: textoBorrable(300),
   ubicacion: esquemaUbicacion.nullable().optional(),
   zonaHoraria: z.string().max(60).optional(),
   temaId: z.string().max(30).optional(),
@@ -31,6 +32,6 @@ export const esquemaCambiosBarberia = esquemaNuevaBarberia.partial().extend({ ac
 
 /** Datos editoriales y de reserva que puede cambiar el dueño. */
 export const esquemaCambiosBarberiaDueno = esquemaNuevaBarberia
-  .pick({ nombre: true, direccion: true, ubicacion: true, marca: true, pedirServicio: true })
+  .pick({ nombre: true, direccion: true, referencias: true, ubicacion: true, marca: true, pedirServicio: true })
   .partial()
   .strict();

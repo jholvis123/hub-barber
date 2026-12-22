@@ -51,7 +51,7 @@ export interface DatosDuenoAdmin {
 }
 
 /** Lo que el dueño puede cambiar de su barbería. */
-export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "ubicacion" | "marca" | "pedirServicio">;
+export type CambiosBarberiaDueno = Pick<DatosBarberiaAdmin, "nombre" | "direccion" | "referencias" | "ubicacion" | "marca" | "pedirServicio">;
 
 /** Colores y texto de marca que edita el panel. */
 export interface MarcaAdmin {
@@ -65,6 +65,7 @@ export interface BarberiaAdmin {
   slug: string;
   nombre: string;
   direccion: string | null;
+  referencias: string | null;
   /** Punto en el mapa para "Cómo llegar". */
   ubicacion: Ubicacion | null;
   fotoEntradaUrl: string | null;
@@ -89,6 +90,7 @@ export interface DatosBarberiaAdmin {
   slug: string;
   nombre: string;
   direccion?: string | null;
+  referencias?: string | null;
   ubicacion?: Ubicacion | null;
   zonaHoraria?: string;
   temaId?: string;

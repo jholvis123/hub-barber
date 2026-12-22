@@ -27,6 +27,7 @@ export interface BarberiaPublicaLeida {
   slug: string;
   nombre: string;
   direccion: string | null;
+  referencias: string | null;
   ubicacion: Ubicacion | null;
   /** Clave en el almacén, no URL. */
   fotoEntrada: string | null;

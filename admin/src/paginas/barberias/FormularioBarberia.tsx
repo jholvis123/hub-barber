@@ -104,7 +104,8 @@ export function FormularioBarberia({ inicial, esNueva = false, alGuardar, pie }:
               cambiar("slug", e.target.value.toLowerCase());
             }}
           />
-          <Campo etiqueta="Dirección" maxLength={160} value={v.direccion} onChange={(e) => cambiar("direccion", e.target.value)} placeholder="Opcional" />
+          {/* Después del alta, la dirección se edita junto al mapa, en la tarjeta Ubicación. */}
+          {esNueva && <Campo etiqueta="Dirección" maxLength={160} value={v.direccion} onChange={(e) => cambiar("direccion", e.target.value)} placeholder="Opcional" />}
           <Selector etiqueta="Zona horaria" value={v.zonaHoraria} onChange={(e) => cambiar("zonaHoraria", e.target.value)}>
             {ZONAS_HORARIAS.map((z) => (
               <option key={z.id} value={z.id}>

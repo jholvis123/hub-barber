@@ -26,8 +26,10 @@ export function PaginaAjustes() {
     <div className="flex flex-col gap-5">
       <Encabezado titulo="Ajustes" subtitulo="Edita los datos de tu barbería, el enlace de reservas y tu cuenta." />
       <EnlaceReserva url={b.urlReserva} nombre={b.nombre} />
-      <FormularioDueno key={JSON.stringify([b.nombre, b.direccion, b.marca, b.pedirServicio])} barberia={b} />
-      <TarjetaUbicacion barberia={b} />
+      <FormularioDueno key={JSON.stringify([b.nombre, b.marca, b.pedirServicio])} barberia={b} />
+      <div id="ubicacion" className="scroll-mt-4">
+        <TarjetaUbicacion barberia={b} />
+      </div>
       <SeccionFichaBot barberiaId={b.id} />
       <CambiarContrasena />
       <Tarjeta titulo="Tu cuenta" descripcion={admin ? `${admin.nombre} · ${admin.correo}` : undefined}>
@@ -61,7 +63,6 @@ function FormularioDueno({ barberia: b }: { barberia: BarberiaAdmin }) {
   const actualizar = useActualizarBarberia(b.id);
   const [v, setV] = useState({
     nombre: b.nombre,
-    direccion: b.direccion ?? "",
     pedirServicio: b.pedirServicio,
     colorPrimario: b.marca.colorPrimario ?? "",
     colorFondo: b.marca.colorFondo ?? "",
@@ -71,10 +72,8 @@ function FormularioDueno({ barberia: b }: { barberia: BarberiaAdmin }) {
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    const opcional = (t: string) => (t.trim() === "" ? null : t.trim());
     const cambios: CambiosBarberiaDueno = {
       nombre: v.nombre.trim(),
-      direccion: opcional(v.direccion),
       pedirServicio: v.pedirServicio,
       marca: { colorPrimario: v.colorPrimario, colorFondo: v.colorFondo, logoTexto: v.logoTexto.trim() },
     };
@@ -86,7 +85,6 @@ function FormularioDueno({ barberia: b }: { barberia: BarberiaAdmin }) {
       <Tarjeta titulo="Tu barbería">
         <div className="flex flex-col gap-4">
           <Campo etiqueta="Nombre" required minLength={2} maxLength={80} value={v.nombre} onChange={(e) => cambiar("nombre", e.target.value)} />
-          <Campo etiqueta="Dirección" maxLength={160} value={v.direccion} onChange={(e) => cambiar("direccion", e.target.value)} placeholder="Opcional" />
           <Interruptor
             activo={v.pedirServicio}
             alCambiar={(x) => cambiar("pedirServicio", x)}

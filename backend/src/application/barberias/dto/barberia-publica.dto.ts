@@ -30,6 +30,8 @@ export interface BarberiaPublicaDto {
   slug: string;
   nombre: string;
   direccion: string | null;
+  /** Cómo reconocer el lugar al llegar ("frente a la plaza"). */
+  referencias: string | null;
   /** Punto en el mapa para "Cómo llegar"; null si la barbería no lo marcó. */
   ubicacion: Ubicacion | null;
   /** Foto de la entrada, para reconocer el local al llegar. */
