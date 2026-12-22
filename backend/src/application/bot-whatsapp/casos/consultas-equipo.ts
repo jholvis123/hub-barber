@@ -30,7 +30,7 @@ export interface DependenciasConsultasEquipo {
   avisos: Pick<AvisosGuion, "consulta">;
   fichas: Pick<RepositorioFichas, "leer" | "guardar">;
   /** Pasa la conversación del cliente a una persona (bandeja del panel). */
-  atencion?: { pedirPersona(clave: ClaveAtencion): Promise<unknown> };
+  atencion?: { pedirPersona(clave: ClaveAtencion): Promise<unknown>; avisar(clave: ClaveAtencion): Promise<unknown> };
   cola: Pick<ColaTareas, "encolar">;
   reloj: Reloj;
   /** Enlace firmado a la agenda web para ese cliente. */
@@ -73,10 +73,16 @@ export class ConsultasEquipo {
       ],
     };
     const id = await this.d.avisos.consulta(barberia, dueno, aviso, [`Consulta #${consulta.numero} de un cliente`,
-      consulta.nombreCliente ?? consulta.cliente, consulta.pregunta.slice(0, 120), "Responde citando este mensaje"]).catch(() => false as const);
+      conTelefono(consulta), consulta.pregunta.slice(0, 120), "Responde a este mensaje y se lo envío al cliente"]).catch(() => false as const);
+    // Si el aviso no sale (el dueño no le escribió al bot en 24 h y no hay plantilla del equipo), la consulta
+    // igual queda abierta: aparece pendiente en la bandeja del panel y el equipo le responde desde ahí.
     if (id === false) {
-      await this.d.repo.borrar(consulta.id);
-      return false;
+      const enBandeja = await this.d.atencion?.avisar({ barberiaId: barberia.id, phoneNumberId: barberia.phoneNumberId,
+        destinatario: cliente.telefono }).then(() => true, () => false);
+      if (!enBandeja) {
+        await this.d.repo.borrar(consulta.id);
+        return false;
+      }
     }
     if (id) await this.d.repo.anotarAviso(consulta.id, id);
     await this.d.cola.encolar(TAREA_DEMORA_CONSULTA, { barberiaId: barberia.id, consultaId: consulta.id } satisfies DatosDemoraConsulta,

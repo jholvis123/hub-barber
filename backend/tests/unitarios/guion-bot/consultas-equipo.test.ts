@@ -85,22 +85,23 @@ const CLIENTE = "+59171234542";
 const barberiaMsj = { id: "b1", slug: "filo", nombre: "Filo Barber Club", phoneNumberId: "123456", zonaHoraria: "America/La_Paz",
   ajustesWhatsapp: { ...AJUSTES_WHATSAPP, chatbot: true } } as unknown as BarberiaMensajeria;
 
-function preparar(opciones: { dueno?: string | null; ultimoCliente?: Date | null } = {}) {
+function preparar(opciones: { dueno?: string | null; ultimoCliente?: Date | null; avisoFalla?: boolean } = {}) {
   const ahora = new Date("2027-01-05T19:00:00Z");
   const repo = repoMemoria();
   const enviados: { para: string; m: MensajeSaliente }[] = [];
   const avisos: { para: string; m: MensajeSaliente }[] = [];
   const tareas: { nombre: string; datos: object; ejecutarEn?: Date }[] = [];
   const personas: string[] = [];
+  const bandeja: string[] = [];
   let ficha: unknown = {};
   const consultas = new ConsultasEquipo({
     repo, reloj: { ahora: () => ahora },
     directorio: { telefonoDueno: async () => opciones.dueno === undefined ? DUENO : opciones.dueno, porId: async () => barberiaMsj },
     registro: { ultimoEntrante: async () => opciones.ultimoCliente === undefined ? new Date(+ahora - 60_000) : opciones.ultimoCliente },
     enviador: { enviar: async (_b, para, m) => { enviados.push({ para, m }); return true; } },
-    avisos: { consulta: async (_b, para, m) => { avisos.push({ para, m }); return "wamid.AVISO"; } },
+    avisos: { consulta: async (_b, para, m) => { if (opciones.avisoFalla) return false; avisos.push({ para, m }); return "wamid.AVISO"; } },
     fichas: { leer: async () => ({ barberiaId: "b1", nombre: "", direccion: null, referencias: null, ubicacion: false, ficha }), guardar: async (_b, f) => { ficha = f; } },
-    atencion: { pedirPersona: async (c) => { personas.push(c.destinatario); } },
+    atencion: { pedirPersona: async (c) => { personas.push(c.destinatario); }, avisar: async (c) => { bandeja.push(c.destinatario); } },
     cola: { encolar: async (nombre, datos, o) => { tareas.push({ nombre, datos, ejecutarEn: o?.ejecutarEn }); } },
     enlaceReserva: async () => "https://web/filo?t=x",
   });
@@ -108,7 +109,7 @@ function preparar(opciones: { dueno?: string | null; ultimoCliente?: Date | null
   const responder = async (m: MensajeSaliente) => { respuestas.push(m); return true; };
   const delDueno = (extra: Partial<MensajeEntrante>): MensajeEntrante => ({ waMessageId: "w", phoneNumberId: "123456", telefono: DUENO,
     nombrePerfil: "Dueño", tipo: "texto", texto: null, botonId: null, recibidoEn: ahora, ...extra });
-  return { consultas, repo, enviados, avisos, tareas, personas, respuestas, responder, delDueno, ficha: () => ficha, ahora };
+  return { consultas, repo, enviados, avisos, tareas, personas, bandeja, respuestas, responder, delDueno, ficha: () => ficha, ahora };
 }
 
 describe("consulta al dueño: el caso de uso", () => {
@@ -123,6 +124,14 @@ describe("consulta al dueño: el caso de uso", () => {
     expect(aviso.tipo === "botones" && aviso.botones.map((b) => b.titulo)).toEqual(["Sí, se puede", "No, por ahora", "Le escribo yo"]);
     expect(p.repo.filas[0]!.waAviso).toBe("wamid.AVISO");
     expect(p.tareas[0]).toMatchObject({ nombre: TAREA_DEMORA_CONSULTA, ejecutarEn: new Date(+p.ahora + 15 * 60_000) });
+  });
+
+  it("si el aviso al dueño no sale (fuera de 24 h y sin plantilla), la consulta queda en la bandeja del panel", async () => {
+    const p = preparar({ avisoFalla: true });
+    expect(await p.consultas.abrir(barberiaMsj, { telefono: CLIENTE, nombre: "Juan" }, "hacen depilacion con hilo")).toBe(true);
+    expect(p.bandeja).toEqual([CLIENTE]);
+    expect(p.repo.filas[0]).toMatchObject({ estado: "abierta", waAviso: null });
+    expect(p.tareas[0]?.nombre).toBe(TAREA_DEMORA_CONSULTA);
   });
 
   it("sin dueño, o si pregunta el mismo dueño, no abre nada", async () => {

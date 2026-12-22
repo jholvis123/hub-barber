@@ -263,7 +263,7 @@ export class ConversarWhatsapp {
         if (texto !== "[contenido omitido]") {
           await this.d.guion.noEntendida(datos.barberiaId, texto, normalizarFrase(texto)).catch(() => {});
           // Una pregunta con contenido se le puede pasar al dueño (lo decide quien envía la respuesta).
-          if (respuesta.fallback !== "limite" && esConsultable(texto)) respuesta = { ...respuesta, consultable: texto };
+          if (esConsultable(texto)) respuesta = { ...respuesta, consultable: texto };
         }
       }
       // Web primero: el chat informa y la cita nueva se cierra siempre en la página de reservas.
