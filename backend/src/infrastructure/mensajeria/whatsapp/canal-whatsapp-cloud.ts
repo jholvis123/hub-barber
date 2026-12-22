@@ -1,6 +1,7 @@
 import type { CanalWhatsapp } from "../../../application/bot-whatsapp/puertos/canal-whatsapp.js";
-import type { MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
+import { ajustarLimites, esImagenAlmacen, type ImagenSaliente, type MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
 import { medirEtapaChat } from "../../observabilidad/contexto-medicion-chat.js";
+import type { MediosWhatsapp } from "./medios-whatsapp.js";
 
 export interface ConfigWhatsappCloud {
   /** Token de acceso permanente (usuario del sistema de Meta). */
@@ -9,6 +10,8 @@ export interface ConfigWhatsappCloud {
   versionApi: string;
   /** Solo para pruebas. */
   urlBase?: string;
+  /** Prepara las fotos del almacén; sin él, los mensajes salen sin esas fotos. */
+  medios?: MediosWhatsapp;
 }
 
 /** Error devuelto por la API de WhatsApp (código de Meta incluido para diagnosticar). */
@@ -55,6 +58,20 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
   }
 
   async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente): Promise<{ waMessageId: string | null }> {
+    const ajustado = ajustarLimites(mensaje);
+    try {
+      return await this.publicar(phoneNumberId, para, ajustado);
+    } catch (error) {
+      // Una foto que Meta no acepta (o un id que ya venció) no debe dejar al cliente sin respuesta: se envía sin ella.
+      const imagen = "imagen" in ajustado ? ajustado.imagen : undefined;
+      if (!(error instanceof ErrorWhatsapp) || error.estadoHttp !== 400 || !esImagenAlmacen(imagen)) throw error;
+      this.config.medios?.olvidar(phoneNumberId, imagen);
+      const { imagen: _foto, ...sinImagen } = ajustado as Extract<MensajeSaliente, { imagen?: ImagenSaliente }>;
+      return this.publicar(phoneNumberId, para, sinImagen);
+    }
+  }
+
+  private async publicar(phoneNumberId: string, para: string, mensaje: MensajeSaliente): Promise<{ waMessageId: string | null }> {
     const contenido = await this.armar(phoneNumberId, mensaje);
     const respuesta = await this.pedir<{ messages?: { id: string }[] }>(`${phoneNumberId}/messages`, {
       method: "POST",
@@ -78,28 +95,42 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
           type: "interactive",
           interactive: {
             type: "cta_url",
+            ...await this.cabecera(phoneNumberId, m.imagen),
             body: { text: m.cuerpo },
             ...(m.pie ? { footer: { text: m.pie } } : {}),
             action: { name: "cta_url", parameters: { display_text: m.textoBoton, url: m.url } },
           },
         };
-      case "botones": {
-        const encabezado = m.imagen
-          ? { header: { type: "image", image: { id: await this.subirImagen(phoneNumberId, m.imagen) } } }
-          : {};
+      case "botones":
         return {
           type: "interactive",
           interactive: {
             type: "button",
-            ...encabezado,
+            ...await this.cabecera(phoneNumberId, m.imagen),
             body: { text: m.cuerpo },
             ...(m.pie ? { footer: { text: m.pie } } : {}),
             action: {
-              buttons: m.botones.map((b) => ({ type: "reply", reply: { id: b.id, title: b.titulo.slice(0, 20) } })),
+              buttons: m.botones.map((b) => ({ type: "reply", reply: { id: b.id, title: b.titulo } })),
             },
           },
         };
-      }
+      case "lista":
+        return {
+          type: "interactive",
+          interactive: {
+            type: "list",
+            ...(m.encabezado ? { header: { type: "text", text: m.encabezado } } : {}),
+            body: { text: m.cuerpo },
+            ...(m.pie ? { footer: { text: m.pie } } : {}),
+            action: {
+              button: m.textoBoton,
+              sections: m.secciones.map((s) => ({
+                ...(s.titulo ? { title: s.titulo } : {}),
+                rows: s.filas.map((f) => ({ id: f.id, title: f.titulo, ...(f.descripcion ? { description: f.descripcion } : {}) })),
+              })),
+            },
+          },
+        };
       case "plantilla":
         return {
           type: "template",
@@ -112,12 +143,21 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
     }
   }
 
+  /** Cabecera de imagen; vacía si no hay imagen o si la foto del almacén ya no existe. */
+  private async cabecera(phoneNumberId: string, imagen?: ImagenSaliente): Promise<{ header?: unknown }> {
+    if (!imagen) return {};
+    const id = esImagenAlmacen(imagen)
+      ? await this.config.medios?.idPara(phoneNumberId, imagen, (jpeg) => this.subirImagen(phoneNumberId, jpeg, "image/jpeg")) ?? null
+      : await this.subirImagen(phoneNumberId, imagen, "image/png");
+    return id ? { header: { type: "image", image: { id } } } : {};
+  }
+
   /** Sube la imagen a Meta y devuelve su id (así no hace falta publicarla en una URL). */
-  private async subirImagen(phoneNumberId: string, png: Uint8Array): Promise<string> {
+  private async subirImagen(phoneNumberId: string, datos: Uint8Array, tipo: "image/png" | "image/jpeg"): Promise<string> {
     const formulario = new FormData();
     formulario.append("messaging_product", "whatsapp");
-    formulario.append("type", "image/png");
-    formulario.append("file", new Blob([new Uint8Array(png)], { type: "image/png" }), "tarjeta.png");
+    formulario.append("type", tipo);
+    formulario.append("file", new Blob([new Uint8Array(datos)], { type: tipo }), tipo === "image/png" ? "tarjeta.png" : "foto.jpg");
     const { id } = await this.pedir<{ id: string }>(`${phoneNumberId}/media`, { method: "POST", body: formulario });
     return id;
   }

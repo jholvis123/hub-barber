@@ -1,5 +1,5 @@
 import { idBoton } from "./interpretar-mensaje.js";
-import type { MensajeSaliente } from "./mensaje-saliente.js";
+import type { ImagenAlmacen, MensajeSaliente } from "./mensaje-saliente.js";
 import type { AvisoReserva } from "./aviso-reserva.js";
 
 /** Todos los textos del bot en un solo lugar: cambiar el tono o traducir no toca la lógica. */
@@ -27,9 +27,10 @@ function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string }): MensajeSaliente {
+export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: string | null; url: string; imagen?: ImagenAlmacen }): MensajeSaliente {
   return {
     tipo: "enlace",
+    ...(d.imagen ? { imagen: d.imagen } : {}),
     cuerpo: `${saludo(d.nombreCliente)} 👋 Bienvenido a *${d.nombreBarberia}*.\n\nElige barbero, servicio y hora en nuestra agenda. Toma menos de un minuto.`,
     textoBoton: "Reservar cita",
     url: d.url,

@@ -15,7 +15,16 @@ export interface AjustesWhatsapp {
   bienvenida: string;
   funciones: Record<FuncionWhatsapp, boolean>;
   plantillas: ConfigMensajeria["plantillas"];
+  /** Cómo se ven las respuestas del bot. Sin este ajuste, el bot responde solo con texto como antes. */
+  presentacion?: PresentacionWhatsapp;
 }
+
+export type PresentacionWhatsapp = {
+  /** Botones y listas de WhatsApp en lugar de comandos escritos. */
+  interactivos: boolean;
+  /** "todas": fotos del local y de los servicios; "tarjeta": solo la tarjeta de la cita; "ninguna": sin fotos. */
+  imagenes: "todas" | "tarjeta" | "ninguna";
+};
 
 export interface DatosConexionWhatsapp {
   phoneNumberId: string;

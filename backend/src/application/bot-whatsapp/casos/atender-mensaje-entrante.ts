@@ -1,6 +1,7 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
 import { interpretarMensaje } from "../mensajes/interpretar-mensaje.js";
+import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, presentacionInteractiva, tarjetaBienvenida } from "../mensajes/presentacion.js";
 import * as textos from "../mensajes/textos.js";
 import type { MensajeEntrante } from "../mensajes/mensaje-entrante.js";
 import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
@@ -127,11 +128,18 @@ export class AtenderMensajeEntrante {
       const ajustes = barberia.ajustesWhatsapp;
       if (this.d.conversar && ajustes?.chatbot) {
         const conversar = this.d.conversar;
+        const interactiva = presentacionInteractiva(ajustes);
+        if (interactiva && mensaje.botonId === BOTON_MAS_OPCIONES) {
+          return await responder(listaMasOpciones(barberia)) ? "conversacion-atendida" : "atencion-humana";
+        }
+        // Un botón del menú equivale a escribir su comando y lo resuelven las reglas, nunca la IA.
+        const comando = mensaje.tipo === "boton" ? comandoDeBoton(mensaje.botonId) : null;
         const claveConversacion = { barberiaId: barberia.id, canal: `meta:${mensaje.phoneNumberId}`, interlocutor: clave.destinatario };
         const ejecutar = () => conversar.ejecutar({
           ...claveConversacion,
           slug: barberia.slug, telefono: clave.destinatario, nombre: mensaje.nombrePerfil,
-          texto: mensaje.texto ?? "", ajustes, memoriaMensajes, memoriaHoras, recibidoEn: mensaje.recibidoEn, vigente,
+          texto: comando ?? mensaje.texto ?? "", ajustes, memoriaMensajes, memoriaHoras, recibidoEn: mensaje.recibidoEn, vigente,
+          ...(comando && { motor: "reglas" as const }),
           revisionCatalogo: barberia.revisionCatalogo,
           ...(operacion && { cliente: { clave, operacion } }),
         });
@@ -157,7 +165,10 @@ export class AtenderMensajeEntrante {
           }
           return resultado;
         }
-        if (!await responder({ tipo: "texto", texto: respuesta.texto })) return "atencion-humana";
+        const saliente: MensajeSaliente = interactiva && respuesta.vista === "menu"
+          ? tarjetaBienvenida(barberia, mensaje.nombrePerfil, respuesta.motor && respuesta.motor !== "reglas" ? respuesta.texto : undefined)
+          : { tipo: "texto", texto: respuesta.texto };
+        if (!await responder(saliente)) return "atencion-humana";
         if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
         return "conversacion-atendida";
       }
@@ -172,7 +183,8 @@ export class AtenderMensajeEntrante {
 
   private async invitar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat): Promise<ResultadoAtencion> {
     const url = await this.urlInvitacion(barberia, mensaje);
-    return await responder(textos.invitacionReserva({ nombreBarberia: barberia.nombre, nombreCliente: mensaje.nombrePerfil, url }))
+    const imagen = presentacionInteractiva(barberia.ajustesWhatsapp) ? fotoLocal(barberia) : undefined;
+    return await responder(textos.invitacionReserva({ nombreBarberia: barberia.nombre, nombreCliente: mensaje.nombrePerfil, url, imagen }))
       ? "invitacion-enviada" : "atencion-humana";
   }
 

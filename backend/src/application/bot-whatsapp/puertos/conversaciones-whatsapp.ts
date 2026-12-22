@@ -85,6 +85,8 @@ export interface RespuestaConversacion {
   muestraPropuesta?: boolean;
   intercambioPorEntregar?: EstadoConversacion["intercambioCatalogo"];
   agendaPorEntregar?: ConsultaAgendaChat;
+  /** La respuesta es el saludo o el menú: el canal puede mostrarlo como tarjeta con botones. */
+  vista?: "menu";
 }
 
 export interface ConversacionesWhatsapp {

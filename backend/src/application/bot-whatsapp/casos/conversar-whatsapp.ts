@@ -259,7 +259,7 @@ export class ConversarWhatsapp {
     if (lectura.intencion === "hola" && this.d.interpretador.prioritario) {
       if (estado.iniciada) return { ...await local(), motor: "reglas" };
       const saludo = r.saludo || (r.nombreAsistente ? `Soy ${r.nombreAsistente}, el asistente virtual de ${barberia.nombre}.` : `Te doy la bienvenida a ${barberia.nombre}.`);
-      return { estado, motor: r.motor, modelo: r.modelo, evento: "hola", texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, this.aclarar(estado, true).texto].filter(Boolean).join(" ") };
+      return { estado, motor: r.motor, modelo: r.modelo, evento: "hola", vista: "menu", texto: [cortesia(lectura.introduccion, r.emojis, r.breve), saludo, this.aclarar(estado, true).texto].filter(Boolean).join(" ") };
     }
     const respuesta = await this.natural(datos, barberia, estado, ahora, lectura, seleccion,
       lectura.compararCon ? contexto.servicios[lectura.compararCon - 1]?.id : undefined, contexto.servicios.length === barberia.servicios.length);
@@ -508,11 +508,11 @@ export class ConversarWhatsapp {
   private async reglas(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date, comando: string): Promise<RespuestaConversacion> {
     const f = datos.ajustes.funciones;
     switch (comando) {
-      case "menu": return { ...menu(datos, barberia.nombre), estado };
+      case "menu": return { ...menu(datos, barberia.nombre), estado, vista: "menu" };
       case "rechazar": return { estado: estado.paso === "confirmar" || estado.paso === "confirmar-reprogramacion"
         ? { ...estado, paso: "hora", inicio: undefined, horaSolicitada: undefined, franja: undefined, opciones: [], agenda: undefined }
         : MENU, texto: "De acuerdo, no haré ese cambio." };
-      case "hola": return estado.iniciada ? this.aclarar(estado) : { estado, texto: `¡Buenas! ${this.aclarar(estado, true).texto}` };
+      case "hola": return estado.iniciada ? this.aclarar(estado) : { estado, texto: `¡Buenas! ${this.aclarar(estado, true).texto}`, vista: "menu" };
       case "web": return { estado, texto: "Continúa la reserva en la web.", abrirWeb: true };
       case "equipo": return { estado, texto: barberia.direccion
         ? `Puedes hablar con el equipo de ${barberia.nombre} en ${barberia.direccion}.`

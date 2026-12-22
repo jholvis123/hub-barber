@@ -71,6 +71,13 @@ describe("conversación de WhatsApp", () => {
     expect(c.crear).not.toHaveBeenCalled();
   });
 
+  it("marca el primer saludo y el menú para mostrarlos como tarjeta", async () => {
+    const c = preparar();
+    expect((await c.enviar("hola")).vista).toBe("menu");
+    expect((await c.enviar("hola")).vista).toBeUndefined();
+    expect((await c.enviar("menu")).vista).toBe("menu");
+  });
+
   it("ofrece atención humana después de tres aclaraciones que no avanzan", async () => {
     const c = preparar();
     await c.enviar("Mensaje poco claro uno");
