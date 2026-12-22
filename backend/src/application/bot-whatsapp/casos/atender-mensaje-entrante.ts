@@ -1,10 +1,17 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
-import { ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
-import { botonEquipo, interpretarMensaje } from "../mensajes/interpretar-mensaje.js";
+import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
+import { botonEquipo, interpretarMensaje, type AccionBotonEquipo } from "../mensajes/interpretar-mensaje.js";
+import { idBotonBloqueo, leerBloqueo, leerBotonBloqueo } from "../../../domain/guion-bot/bloqueo-chat.js";
+import { normalizarFrase } from "../../../domain/guion-bot/guion.js";
+import { etiquetaHora, fechaLocal, instanteDesdeHoraLocal, minutoLocal } from "../../../domain/compartido/zona-horaria.js";
+import { tramoDe } from "../../../domain/guion-bot/ficha-bot.js";
+import type { AccionesAgendaEquipo, AgendaEquipo } from "../puertos/agenda-equipo.js";
+import type { EquipoGuion } from "./equipo-guion.js";
+import { ResponderGuion } from "./responder-guion.js";
 import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import type { AccionesEquipo } from "../puertos/acciones-equipo.js";
 import { numeroParaVentana } from "../puertos/directorio-barberias.js";
-import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, presentacionInteractiva, respuestaConOpciones, tarjetaBienvenida } from "../mensajes/presentacion.js";
+import { BOTON_MAS_OPCIONES, comandoDeBoton, fotoLocal, listaMasOpciones, listaMasOpcionesGuion, presentacionInteractiva, respuestaConOpciones, tarjetaBienvenida } from "../mensajes/presentacion.js";
 import * as textos from "../mensajes/textos.js";
 import type { MensajeEntrante } from "../mensajes/mensaje-entrante.js";
 import type { ConfigMensajeria } from "../puertos/config-mensajeria.js";
@@ -22,6 +29,15 @@ import type { Reloj } from "../../compartido/puertos/reloj.js";
 import { redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import type { ResultadoInterpretacion } from "../puertos/interpretador-conversacion.js";
+import type { AlmacenArchivos } from "../../compartido/puertos/almacen-archivos.js";
+import type { OptimizadorImagenes } from "../../barberos/puertos/optimizador-imagenes.js";
+import type { DatosGuion } from "../puertos/datos-guion.js";
+import type { CanalWhatsapp } from "../puertos/canal-whatsapp.js";
+import type { RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
+import { solicitaPersona } from "./atencion-whatsapp.js";
+import { estadoHorario, listaPagos, promocionesVigentes } from "../../../domain/guion-bot/ficha-bot.js";
+import type { AvisosGuion } from "./avisos-guion.js";
+import type { PreseleccionReserva } from "./responder-guion.js";
 
 type ResponderChat = (mensaje: MensajeSaliente) => Promise<boolean>;
 
@@ -53,6 +69,21 @@ export interface DependenciasAtender {
   medicion?: MedicionChat;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
+  /** Acciones del guion general: avisos al equipo y foto de referencia. */
+  guion?: {
+    avisos: AvisosGuion;
+    datos: DatosGuion;
+    fotos?: { canal: Pick<CanalWhatsapp, "descargar">; archivos: AlmacenArchivos; optimizador: OptimizadorImagenes };
+    /** El barbero responde «¿llegó?» y bloquea horarios desde WhatsApp. */
+    agenda?: { consultas: AgendaEquipo; acciones: AccionesAgendaEquipo; equipo: EquipoGuion };
+  };
+}
+
+/** Sin botones (la barbería eligió solo texto): el enlace va escrito. */
+function comoTexto(m: MensajeSaliente): MensajeSaliente {
+  if (m.tipo === "enlace") return { tipo: "texto", texto: `${m.cuerpo}\n\n${m.textoBoton}: ${m.url}` };
+  if (m.tipo === "botones" || m.tipo === "lista") return { tipo: "texto", texto: m.pie ? `${m.cuerpo}\n\n_${m.pie}_` : m.cuerpo };
+  return m;
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -98,7 +129,9 @@ export class AtenderMensajeEntrante {
 
   private async procesar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, clave: ClaveAtencion, operacion?: string, memoriaMensajes?: number,
     memoriaHoras?: number): Promise<ResultadoAtencion> {
-    const revision = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "");
+    // Con el guion, «hablar con alguien» recibe respuesta antes de pasar a la bandeja.
+    const conGuion = !!this.d.guion && !!this.d.conversar && !!barberia.ajustesWhatsapp?.chatbot;
+    const revision = await this.d.atencion?.iniciar(clave, barberia, mensaje.texto ?? "", !conGuion);
     if (revision === null) return "atencion-humana";
     const proteccion = this.d.proteccion;
     const vigente = async () => {
@@ -125,12 +158,17 @@ export class AtenderMensajeEntrante {
     }
 
     const deEquipo = this.d.equipo && botonEquipo(mensaje);
-    if (deEquipo) return this.accionEquipo(barberia, mensaje, deEquipo, responder, vigente);
+    if (deEquipo && (deEquipo.accion === "llego" || deEquipo.accion === "novino")) {
+      return this.llegada(barberia, mensaje, deEquipo.accion, deEquipo.reservaId, responder);
+    }
+    if (deEquipo) return this.accionEquipo(barberia, mensaje, deEquipo as { accion: "confirmar" | "cancelar"; reservaId: string }, responder, vigente);
 
     const intencion = interpretarMensaje(mensaje);
     if (intencion.tipo === "reservar") {
       if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
         await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
+        const bloqueo = await this.bloqueoEquipo(barberia, mensaje, responder);
+        if (bloqueo) return bloqueo;
         return await responder(textos.bienvenidaEquipo(barberia.nombre)) ? "equipo-saludado" : "atencion-humana";
       }
       const ajustes = barberia.ajustesWhatsapp;
@@ -138,7 +176,7 @@ export class AtenderMensajeEntrante {
         const conversar = this.d.conversar;
         const interactiva = presentacionInteractiva(ajustes);
         if (interactiva && mensaje.botonId === BOTON_MAS_OPCIONES) {
-          return await responder(listaMasOpciones(barberia)) ? "conversacion-atendida" : "atencion-humana";
+          return await responder(await this.masOpciones(barberia)) ? "conversacion-atendida" : "atencion-humana";
         }
         // Un botón del menú equivale a escribir su comando y lo resuelven las reglas, nunca la IA.
         const comando = mensaje.tipo === "boton" ? comandoDeBoton(mensaje.botonId) : null;
@@ -151,6 +189,9 @@ export class AtenderMensajeEntrante {
           ...(!comando && mensaje.tipo === "boton" && { botonId: mensaje.botonId }),
           revisionCatalogo: barberia.revisionCatalogo,
           ...(operacion && { cliente: { clave, operacion } }),
+          ...(mensaje.noTexto && { noTexto: mensaje.noTexto }),
+          enlaceReserva: (pre?: PreseleccionReserva) => this.urlInvitacion(barberia, mensaje, pre),
+          colorPrimario: barberia.colorPrimario,
         });
         const respuesta = await (this.d.medicion ? this.d.medicion.medir("motor", ejecutar) : ejecutar());
         if (respuesta.silenciar || !await vigente()) {
@@ -167,6 +208,12 @@ export class AtenderMensajeEntrante {
         }
         if (respuesta.fallback === "limite" && operacion && proteccion &&
           !await proteccion.control.avisarCupo(clave, operacion, proteccion.reloj.ahora())) return "limitada";
+        if (respuesta.guion) {
+          const resultado = await this.responderGuion(barberia, mensaje, clave, respuesta, responder, interactiva);
+          if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
+          return resultado;
+        }
+        const pidioPersona = conGuion && !!mensaje.texto && solicitaPersona(mensaje.texto);
         if (respuesta.abrirWeb) {
           const resultado = await this.invitar(barberia, mensaje, responder);
           if (resultado === "invitacion-enviada" && operacion && proteccion) {
@@ -185,6 +232,8 @@ export class AtenderMensajeEntrante {
           : { tipo: "texto", texto: respuesta.texto };
         if (!await responder(saliente)) return "atencion-humana";
         if (operacion && proteccion) await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
+        // El superadmin apagó la situación «hablar con alguien»: igual se respeta el pedido.
+        if (pidioPersona) await this.d.atencion?.pedir(clave);
         return "conversacion-atendida";
       }
       return this.invitar(barberia, mensaje, responder);
@@ -196,11 +245,157 @@ export class AtenderMensajeEntrante {
     return this.cambiarReserva(barberia, mensaje, intencion.tipo, intencion.reservaId, responder, vigente);
   }
 
+  private async masOpciones(barberia: BarberiaMensajeria): Promise<MensajeSaliente> {
+    const g = this.d.guion;
+    if (!g) return listaMasOpciones(barberia);
+    const { ficha, barberos, sellos } = await g.datos.contexto(barberia.id);
+    const ahora = this.d.proteccion?.reloj.ahora() ?? new Date();
+    const h = estadoHorario(ficha, ahora, barberia.zonaHoraria);
+    const horarioHoy = h.abiertoAhora ? `Abierto hoy hasta las ${h.tramoHoy!.cierra}` : h.proxima ? `Abrimos ${h.proxima.esHoy ? "hoy" : h.proxima.esManana ? "mañana" : `el ${h.proxima.dia}`} a las ${h.proxima.abre}` : null;
+    const pagos = ficha.pagos && listaPagos(ficha.pagos).length ? listaPagos(ficha.pagos).join(", ") : null;
+    return listaMasOpcionesGuion(barberia, { horarioHoy, pagos, barberos, promociones: promocionesVigentes(ficha, h.hoy).length > 0, sellos });
+  }
+
+  /** Envía la respuesta del guion y hace lo que pide: pasar a una persona, avisar al dueño o al barbero, guardar la foto. */
+  private async responderGuion(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, clave: ClaveAtencion, respuesta: RespuestaConversacion,
+    responder: ResponderChat, interactiva: boolean): Promise<ResultadoAtencion> {
+    const g = respuesta.guion!;
+    let saliente = g.mensaje;
+    if (g.accion === "guardar-foto" && g.reservaId && !await this.guardarFoto(barberia, mensaje, g.reservaId).catch(() => false)) {
+      saliente = { tipo: "texto", texto: "Recibí tu foto, pero no pude guardarla. Muéstrasela a tu barbero cuando llegues." };
+    }
+    const enviada = saliente ? await responder(interactiva ? saliente : comoTexto(saliente)) : true;
+    const cliente = { nombre: mensaje.nombrePerfil, telefono: clave.destinatario };
+    const avisos = this.d.guion?.avisos;
+    try {
+      if (g.accion === "persona" || g.accion === "queja" || g.accion === "silencio") await this.d.atencion?.pedir(clave);
+      if (g.accion === "queja") await avisos?.queja(barberia, cliente, mensaje.texto ?? "");
+      if (g.accion === "silencio") await avisos?.insultos(barberia, cliente);
+      if (g.accion === "tarde" && g.reservaId) {
+        const reserva = await this.d.reservas.obtener(barberia.id, g.reservaId);
+        if (reserva && reserva.telefono === clave.destinatario) await avisos?.tarde(barberia, reserva, null);
+      }
+    } catch {
+      // El cliente ya recibió su respuesta; un aviso que falla no la deshace.
+    }
+    return enviada ? "conversacion-atendida" : "atencion-humana";
+  }
+
+  /** Descarga la foto que mandó el cliente y la guarda en su cita. */
+  private async guardarFoto(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, reservaId: string): Promise<boolean> {
+    const fotos = this.d.guion?.fotos;
+    if (!fotos?.canal.descargar || !mensaje.mediaId || !barberia.phoneNumberId) return false;
+    const reserva = await this.d.reservas.obtener(barberia.id, reservaId);
+    if (!reserva || reserva.telefono !== mensaje.telefono) return false;
+    const foto = await fotos.canal.descargar(barberia.phoneNumberId, mensaje.mediaId, barberia.id);
+    if (!foto) return false;
+    const imagen = await fotos.optimizador.optimizar(foto.datos, { anchoMax: 1200, altoMax: 1600 });
+    const clave = `barberias/${barberia.id}/referencias/${reservaId}-${Date.now().toString(36)}.${imagen.extension}`;
+    await fotos.archivos.guardar(clave, imagen.datos);
+    await this.d.guion!.datos.guardarFotoReferencia(barberia.id, reservaId, clave);
+    return true;
+  }
+
   private async invitar(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat): Promise<ResultadoAtencion> {
     const url = await this.urlInvitacion(barberia, mensaje);
     const imagen = presentacionInteractiva(barberia.ajustesWhatsapp) ? fotoLocal(barberia) : undefined;
     return await responder(textos.invitacionReserva({ nombreBarberia: barberia.nombre, nombreCliente: mensaje.nombrePerfil, url, imagen }))
       ? "invitacion-enviada" : "atencion-humana";
+  }
+
+  /** El barbero o el dueño respondió al «¿Llegó?» de una cita. */
+  private async llegada(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, accion: Extract<AccionBotonEquipo, "llego" | "novino">,
+    reservaId: string, responder: ResponderChat): Promise<ResultadoAtencion> {
+    const agenda = this.d.guion?.agenda;
+    const reserva = await this.d.reservas.obtener(barberia.id, reservaId);
+    if (!agenda || !reserva) {
+      await responder({ tipo: "texto", texto: "No encontré esa cita." });
+      return "reserva-no-encontrada";
+    }
+    const contacto = (await this.d.directorio.contactosEquipo(barberia.id, reserva.barberoId)).find((c) => c.telefono === mensaje.telefono);
+    if (!contacto) {
+      await responder({ tipo: "texto", texto: "Esa cita no es tuya; revísala en el panel." });
+      return "accion-equipo";
+    }
+    try {
+      if (accion === "llego") await agenda.acciones.llego(barberia.id, reservaId);
+      else await agenda.acciones.noAsistio(barberia.id, reservaId);
+    } catch (error) {
+      if (!(error instanceof ErrorReglaNegocio)) throw error;
+      await responder({ tipo: "texto", texto: "Esa cita ya no se puede marcar. Revísala en el panel." });
+      return "reserva-no-modificable";
+    }
+    await responder({ tipo: "texto", texto: await agenda.equipo.respuestaLlegada(accion === "llego" ? "llego" : "no_vino") });
+    return "accion-equipo";
+  }
+
+  /** «bloquea mi tarde»: el barbero confirma con un botón y el bot crea el bloqueo y avisa a sus clientes de ese rango. */
+  private async bloqueoEquipo(barberia: BarberiaMensajeria, mensaje: MensajeEntrante, responder: ResponderChat): Promise<ResultadoAtencion | null> {
+    const g = this.d.guion;
+    if (!g?.agenda) return null;
+    const barbero = await g.agenda.consultas.barberoPorTelefono(barberia.id, mensaje.telefono);
+    if (!barbero) return null;
+    const ahora = this.d.proteccion?.reloj.ahora() ?? new Date();
+    const hoy = fechaLocal(ahora, barberia.zonaHoraria);
+    const contenido = await g.datos.publicado();
+    const guion = new ResponderGuion();
+    if (mensaje.botonId === "eq-bloquear-no") {
+      await responder({ tipo: "texto", texto: "Listo, no bloqueé nada." });
+      return "accion-equipo";
+    }
+    const tocado = mensaje.botonId ? leerBotonBloqueo(mensaje.botonId) : null;
+    if (tocado) {
+      if (tocado.fecha !== hoy) {
+        await responder({ tipo: "texto", texto: "Ese botón era de otro día. Vuelve a pedirme el bloqueo." });
+        return "accion-equipo";
+      }
+      const inicio = instanteDesdeHoraLocal(hoy, aMinutos(tocado.rango.desde), barberia.zonaHoraria);
+      const fin = instanteDesdeHoraLocal(hoy, aMinutos(tocado.rango.hasta), barberia.zonaHoraria);
+      const afectadas = await g.agenda.consultas.citas(barberia.id, barbero.id, inicio, fin);
+      try {
+        await g.agenda.acciones.bloquear(barberia.id, barbero.id, inicio < ahora ? ahora : inicio, fin);
+      } catch (error) {
+        if (!(error instanceof ErrorReglaNegocio) && !(error instanceof ErrorValidacion)) throw error;
+        await responder({ tipo: "texto", texto: "No pude bloquear ese horario (¿ya pasó?). Revísalo en el panel." });
+        return "accion-equipo";
+      }
+      let avisados = 0;
+      for (const cita of afectadas) {
+        const ultimo = await this.d.registro.ultimoEntrante(barberia.id, cita.telefono, numeroParaVentana(barberia));
+        if (!dentroDeVentana(ultimo, ahora)) continue;
+        const url = await this.urlInvitacion(barberia, { telefono: cita.telefono, nombrePerfil: cita.cliente });
+        const hora = etiquetaHora(minutoLocal(cita.inicio, barberia.zonaHoraria));
+        const enviado = await this.d.enviador.enviar(barberia, cita.telefono, { tipo: "enlace",
+          cuerpo: `Hola${cita.cliente ? ` ${cita.cliente.split(/\s+/)[0]}` : ""}. ${barbero.nombre.split(/\s+/)[0]} no podrá atenderte hoy a las ${hora}. Elige otra hora aquí y disculpa el cambio:`,
+          textoBoton: "Elegir otra hora", url }).catch(() => false);
+        if (enviado) avisados++;
+      }
+      const extra = afectadas.length
+        ? `Tenías ${afectadas.length === 1 ? "1 cita" : `${afectadas.length} citas`} en ese horario; ${avisados === afectadas.length ? "ya les avisé para que elijan otra hora" : `avisé a ${avisados}. Las demás revísalas en el panel`}.`
+        : undefined;
+      const hecho = guion.equipo(contenido, "bloquear", "hecho", { "equipo.desde": tocado.rango.desde, "equipo.hasta": tocado.rango.hasta }, { extra });
+      if (hecho) await responder(hecho);
+      return "accion-equipo";
+    }
+    if (!mensaje.texto) return null;
+    const { ficha } = await g.datos.contexto(barberia.id);
+    const rango = leerBloqueo(normalizarFrase(mensaje.texto), tramoDe(ficha, hoy));
+    if (!rango) return null;
+    if (rango === "no_entendi") {
+      const m = guion.equipo(contenido, "bloquear", "no_entendi", {});
+      if (m) await responder(m);
+      return "accion-equipo";
+    }
+    const inicio = instanteDesdeHoraLocal(hoy, aMinutos(rango.desde), barberia.zonaHoraria);
+    const fin = instanteDesdeHoraLocal(hoy, aMinutos(rango.hasta), barberia.zonaHoraria);
+    const afectadas = await g.agenda.consultas.citas(barberia.id, barbero.id, inicio, fin);
+    const pregunta = guion.equipo(contenido, "bloquear", "confirmar", {
+      "equipo.desde": rango.desde, "equipo.hasta": rango.hasta,
+      "equipo.afectadas": afectadas.length ? `Tienes ${afectadas.length === 1 ? "1 cita" : `${afectadas.length} citas`} en ese horario; les mandaré un enlace para elegir otra hora.` : "No tienes citas en ese horario.",
+    });
+    if (!pregunta || pregunta.tipo !== "botones") return null;
+    await responder({ ...pregunta, botones: pregunta.botones.map((b) => b.id === "eq-bloquear-si" ? { ...b, id: idBotonBloqueo(hoy, rango) } : b) });
+    return "accion-equipo";
   }
 
   /** El barbero o el dueño tocó «Confirmar cita» o «Cancelar cita» en su aviso. */
@@ -272,12 +467,18 @@ export class AtenderMensajeEntrante {
     return "cancelada";
   }
 
-  private async urlInvitacion(barberia: BarberiaMensajeria, mensaje: Pick<MensajeEntrante, "telefono" | "nombrePerfil">) {
+  private async urlInvitacion(barberia: BarberiaMensajeria, mensaje: Pick<MensajeEntrante, "telefono" | "nombrePerfil">, pre?: PreseleccionReserva) {
     const token = await this.d.firmador.firmarInvitacion({
       barberiaId: barberia.id,
       telefono: mensaje.telefono,
       nombre: mensaje.nombrePerfil,
     });
-    return enlaceReserva(this.d.config.urlFrontend, barberia.slug, token);
+    const url = enlaceReserva(this.d.config.urlFrontend, barberia.slug, token);
+    const extra = new URLSearchParams({ ...(pre?.barberoId && { barbero: pre.barberoId }), ...(pre?.servicioId && { servicio: pre.servicioId }) });
+    return extra.size ? `${url}&${extra}` : url;
   }
+}
+
+function aMinutos(hora: string): number {
+  return Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
 }

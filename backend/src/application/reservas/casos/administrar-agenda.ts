@@ -74,7 +74,7 @@ export class AdministrarAgenda {
    * El barbero o el dueño confirma o cancela desde el botón del aviso de WhatsApp. Quien escribe ya se
    * comprobó con su teléfono registrado en el equipo; la auditoría anota el rol y el origen.
    */
-  async cambiarDesdeWhatsapp(barberiaId: string, reservaId: string, accion: "confirmar" | "cancelar",
+  async cambiarDesdeWhatsapp(barberiaId: string, reservaId: string, accion: "confirmar" | "cancelar" | "no-asistio",
     quien: { rol: "barbero" | "dueno" }): Promise<{ id: string; estado: string }> {
     return this.aplicarCambio(null, barberiaId, reservaId, accion, { origen: "whatsapp", rol: quien.rol });
   }

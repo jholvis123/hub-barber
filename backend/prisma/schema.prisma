@@ -50,31 +50,34 @@ model Barberia {
   creadoEn              DateTime @default(now()) @map("creado_en")
   actualizadoEn         DateTime @updatedAt @map("actualizado_en")
   revisionCatalogo      BigInt   @default(0) @map("revision_catalogo")
+  /// Lo que el bot puede decir además del catálogo: horario, pagos, políticas, redes, promociones, preguntas propias.
+  fichaBot              Json     @default("{}") @map("ficha_bot")
 
-  barberos        Barbero[]
-  servicios       Servicio[]
-  clientes        Cliente[]
-  reservas        Reserva[]
-  mensajes        MensajeWhatsapp[]
-  hilosWhatsapp    HiloWhatsapp[]
-  seguridadIaWhatsapp SeguridadIaWhatsapp[]
-  latenciaChatWhatsapp LatenciaChatWhatsapp[]
-  entregasWhatsapp EntregaWhatsapp[]
-  identidadesWhatsapp IdentidadWhatsapp[]
-  contactosCoexistencia ContactoCoexistencia[]
-  administradores Administrador[]
-  acuerdos        AcuerdoPago[]
-  cobros          Cobro[]
-  cajas           Caja[]
-  cierresPeriodo  CierrePeriodo[]
-  liquidaciones   Liquidacion[]
-  devoluciones    Devolucion[]
-  conexionWhatsapp ConexionWhatsapp?
-  solicitudesPrivacidad SolicitudPrivacidad[]
-  conversacionesWhatsapp ConversacionWhatsapp[]
-  consumoIaWhatsapp ConsumoIaWhatsapp[]
+  barberos                Barbero[]
+  servicios               Servicio[]
+  clientes                Cliente[]
+  reservas                Reserva[]
+  mensajes                MensajeWhatsapp[]
+  hilosWhatsapp           HiloWhatsapp[]
+  seguridadIaWhatsapp     SeguridadIaWhatsapp[]
+  latenciaChatWhatsapp    LatenciaChatWhatsapp[]
+  entregasWhatsapp        EntregaWhatsapp[]
+  identidadesWhatsapp     IdentidadWhatsapp[]
+  contactosCoexistencia   ContactoCoexistencia[]
+  administradores         Administrador[]
+  acuerdos                AcuerdoPago[]
+  cobros                  Cobro[]
+  cajas                   Caja[]
+  cierresPeriodo          CierrePeriodo[]
+  liquidaciones           Liquidacion[]
+  devoluciones            Devolucion[]
+  conexionWhatsapp        ConexionWhatsapp?
+  solicitudesPrivacidad   SolicitudPrivacidad[]
+  conversacionesWhatsapp  ConversacionWhatsapp[]
+  consumoIaWhatsapp       ConsumoIaWhatsapp[]
   configuracionIaWhatsapp ConfiguracionIaWhatsapp?
-  movimientosSello MovimientoSello[]
+  movimientosSello        MovimientoSello[]
+  preguntasNoEntendidas   PreguntaNoEntendida[]
 
   @@map("barberias")
 }
@@ -116,24 +119,24 @@ model Barbero {
 // ─── Servicios ───────────────────────────────────────────────────────
 
 model Servicio {
-  id             String   @id @default(uuid()) @db.Uuid
-  barberiaId     String   @map("barberia_id") @db.Uuid
-  nombre         String
-  descripcion    String?
-  precioCentavos Int      @map("precio_centavos")
-  duracionMin    Int      @map("duracion_min")
+  id                 String   @id @default(uuid()) @db.Uuid
+  barberiaId         String   @map("barberia_id") @db.Uuid
+  nombre             String
+  descripcion        String?
+  precioCentavos     Int      @map("precio_centavos")
+  duracionMin        Int      @map("duracion_min")
   /// % de comisión del barbero en este servicio (barberos "por servicio"); null = sin definir.
-  comisionPorcentaje Int? @map("comision_porcentaje")
-  orden          Int      @default(0)
-  activo         Boolean  @default(true)
+  comisionPorcentaje Int?     @map("comision_porcentaje")
+  orden              Int      @default(0)
+  activo             Boolean  @default(true)
   /// "foto" o "video"; null = sin muestra.
-  mediaTipo      String?  @map("media_tipo")
+  mediaTipo          String?  @map("media_tipo")
   /// Clave del archivo en el almacén.
-  mediaClave     String?  @map("media_clave")
+  mediaClave         String?  @map("media_clave")
   /// Portada del video (webp).
-  mediaPortada   String?  @map("media_portada")
-  creadoEn       DateTime @default(now()) @map("creado_en")
-  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+  mediaPortada       String?  @map("media_portada")
+  creadoEn           DateTime @default(now()) @map("creado_en")
+  actualizadoEn      DateTime @updatedAt @map("actualizado_en")
 
   barberia Barberia          @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
   barberos BarberoServicio[]
@@ -198,7 +201,7 @@ model Cliente {
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
-  barberia Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberia Barberia          @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
   reservas Reserva[]
   sellos   MovimientoSello[]
 
@@ -235,13 +238,15 @@ model Reserva {
   /// Aviso del cliente desde "Cómo llegar": "en_camino" o "llego".
   llegada        String?
   llegadaEn      DateTime?     @map("llegada_en")
+  /// Foto de referencia que el cliente mandó por WhatsApp (clave en el almacén).
+  fotoReferencia String?       @map("foto_referencia")
   creadoEn       DateTime      @default(now()) @map("creado_en")
   actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
 
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
-  barbero  Barbero  @relation(fields: [barberoId], references: [id])
-  cliente  Cliente  @relation(fields: [clienteId], references: [id])
-  servicio Servicio @relation(fields: [servicioId], references: [id])
+  barberia Barberia         @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barbero  Barbero          @relation(fields: [barberoId], references: [id])
+  cliente  Cliente          @relation(fields: [clienteId], references: [id])
+  servicio Servicio         @relation(fields: [servicioId], references: [id])
   cobro    Cobro?
   sello    MovimientoSello?
 
@@ -449,26 +454,26 @@ model Liquidacion {
 // ─── Mensajería WhatsApp ─────────────────────────────────────────────
 
 model ConexionWhatsapp {
-  id            String   @id @default(uuid()) @db.Uuid
-  barberiaId    String   @unique @map("barberia_id") @db.Uuid
-  phoneNumberId String?  @unique @map("phone_number_id")
-  wabaId        String?  @map("waba_id")
-  numero        String?
-  expiraEn      DateTime? @map("expira_en")
-  verificadaEn  DateTime? @map("verificada_en")
-  revocadaEn    DateTime? @map("revocada_en")
-  tokenCifrado  String?   @map("token_cifrado")
-  origen        String    @default("manual")
-  coexistencia  Boolean   @default(false)
+  id                     String    @id @default(uuid()) @db.Uuid
+  barberiaId             String    @unique @map("barberia_id") @db.Uuid
+  phoneNumberId          String?   @unique @map("phone_number_id")
+  wabaId                 String?   @map("waba_id")
+  numero                 String?
+  expiraEn               DateTime? @map("expira_en")
+  verificadaEn           DateTime? @map("verificada_en")
+  revocadaEn             DateTime? @map("revocada_en")
+  tokenCifrado           String?   @map("token_cifrado")
+  origen                 String    @default("manual")
+  coexistencia           Boolean   @default(false)
   coexistenciaAceptadaEn DateTime? @map("coexistencia_aceptada_en")
-  suspendidaMetaEn DateTime? @map("suspendida_meta_en")
-  ultimoEventoMetaEn DateTime? @map("ultimo_evento_meta_en")
-  sincronizacionCoex Json? @map("sincronizacion_coex")
-  solicitudesSyncCoex Json? @map("solicitudes_sync_coex")
-  ultimaPlantillaEn DateTime? @map("ultima_plantilla_en")
-  ajustes       Json      @default("{}")
-  creadoEn      DateTime  @default(now()) @map("creado_en")
-  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+  suspendidaMetaEn       DateTime? @map("suspendida_meta_en")
+  ultimoEventoMetaEn     DateTime? @map("ultimo_evento_meta_en")
+  sincronizacionCoex     Json?     @map("sincronizacion_coex")
+  solicitudesSyncCoex    Json?     @map("solicitudes_sync_coex")
+  ultimaPlantillaEn      DateTime? @map("ultima_plantilla_en")
+  ajustes                Json      @default("{}")
+  creadoEn               DateTime  @default(now()) @map("creado_en")
+  actualizadoEn          DateTime  @updatedAt @map("actualizado_en")
 
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
@@ -476,15 +481,15 @@ model ConexionWhatsapp {
 }
 
 model IntentoConexionWhatsapp {
-  estadoHash  String   @id @map("estado_hash")
-  barberiaId  String   @map("barberia_id") @db.Uuid
-  sesionId    String   @map("sesion_id") @db.Uuid
-  codigoHash  String?  @unique @map("codigo_hash")
-  autorizacionCifrada String? @map("autorizacion_cifrada")
-  procesamientoHasta DateTime? @map("procesamiento_hasta")
-  activaciones Int @default(0)
-  creadoEn DateTime @default(now()) @map("creado_en")
-  expiraEn    DateTime @map("expira_en")
+  estadoHash          String    @id @map("estado_hash")
+  barberiaId          String    @map("barberia_id") @db.Uuid
+  sesionId            String    @map("sesion_id") @db.Uuid
+  codigoHash          String?   @unique @map("codigo_hash")
+  autorizacionCifrada String?   @map("autorizacion_cifrada")
+  procesamientoHasta  DateTime? @map("procesamiento_hasta")
+  activaciones        Int       @default(0)
+  creadoEn            DateTime  @default(now()) @map("creado_en")
+  expiraEn            DateTime  @map("expira_en")
 
   @@index([expiraEn])
   @@index([barberiaId, creadoEn])
@@ -492,15 +497,15 @@ model IntentoConexionWhatsapp {
 }
 
 model ConversacionWhatsapp {
-  barberiaId    String   @map("barberia_id") @db.Uuid
+  barberiaId    String    @map("barberia_id") @db.Uuid
   canal         String
   interlocutor  String
   estado        Json
-  turnos        Json     @default("[]")
-  actualizadoEn DateTime @map("actualizado_en")
+  turnos        Json      @default("[]")
+  actualizadoEn DateTime  @map("actualizado_en")
   expiraEn      DateTime? @map("expira_en")
   bloqueoHasta  DateTime? @map("bloqueo_hasta")
-  barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberia      Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, canal, interlocutor])
   @@index([expiraEn])
@@ -508,46 +513,46 @@ model ConversacionWhatsapp {
 }
 
 model ConfiguracionIaWhatsapp {
-  barberiaId String @id @map("barberia_id") @db.Uuid
-  version Int @default(0)
-  activa Boolean @default(false)
-  modeloActivo String? @map("modelo_activo")
-  proveedor String @default("reglas")
-  nombre String @default("")
-  tono String @default("cercano")
-  saludo String @default("")
-  personalidad String @default("")
-  promptPersonalizado String @default("") @map("prompt_personalizado")
-  mensajesMinuto Int @default(5) @map("mensajes_minuto")
-  consultasClienteDia Int @default(30) @map("consultas_cliente_dia")
-  maxCaracteres Int @default(1000) @map("max_caracteres")
-  salidaMaxima Int @default(300) @map("salida_maxima")
-  memoriaMensajes Int @default(10) @map("memoria_mensajes")
-  memoriaHoras Int @default(24) @map("memoria_horas")
-  pausaAbusoMinutos Int @default(15) @map("pausa_abuso_minutos")
-  longitud String @default("breve")
-  emojis Boolean @default(false)
-  solicitudesDia Int @default(60) @map("solicitudes_dia")
-  solicitudesMes Int @default(600) @map("solicitudes_mes")
-  tokensDia Int @default(80000) @map("tokens_dia")
-  tokensMes Int @default(800000) @map("tokens_mes")
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
-  credenciales CredencialIaWhatsapp[]
+  barberiaId          String                 @id @map("barberia_id") @db.Uuid
+  version             Int                    @default(0)
+  activa              Boolean                @default(false)
+  modeloActivo        String?                @map("modelo_activo")
+  proveedor           String                 @default("reglas")
+  nombre              String                 @default("")
+  tono                String                 @default("cercano")
+  saludo              String                 @default("")
+  personalidad        String                 @default("")
+  promptPersonalizado String                 @default("") @map("prompt_personalizado")
+  mensajesMinuto      Int                    @default(5) @map("mensajes_minuto")
+  consultasClienteDia Int                    @default(30) @map("consultas_cliente_dia")
+  maxCaracteres       Int                    @default(1000) @map("max_caracteres")
+  salidaMaxima        Int                    @default(300) @map("salida_maxima")
+  memoriaMensajes     Int                    @default(10) @map("memoria_mensajes")
+  memoriaHoras        Int                    @default(24) @map("memoria_horas")
+  pausaAbusoMinutos   Int                    @default(15) @map("pausa_abuso_minutos")
+  longitud            String                 @default("breve")
+  emojis              Boolean                @default(false)
+  solicitudesDia      Int                    @default(60) @map("solicitudes_dia")
+  solicitudesMes      Int                    @default(600) @map("solicitudes_mes")
+  tokensDia           Int                    @default(80000) @map("tokens_dia")
+  tokensMes           Int                    @default(800000) @map("tokens_mes")
+  barberia            Barberia               @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  credenciales        CredencialIaWhatsapp[]
 
   @@map("configuraciones_ia_whatsapp")
 }
 
 model CredencialIaWhatsapp {
-  barberiaId String @map("barberia_id") @db.Uuid
-  proveedor String
-  modelo String
-  claveCifrada String? @map("clave_cifrada")
-  cuentaId String? @map("cuenta_id")
-  verificada Boolean @default(false)
-  datosReales Boolean @default(false) @map("datos_reales")
-  ultimaPrueba DateTime? @map("ultima_prueba")
-  bloqueoHasta DateTime? @map("bloqueo_hasta")
-  ultimoError String? @map("ultimo_error")
+  barberiaId    String                  @map("barberia_id") @db.Uuid
+  proveedor     String
+  modelo        String
+  claveCifrada  String?                 @map("clave_cifrada")
+  cuentaId      String?                 @map("cuenta_id")
+  verificada    Boolean                 @default(false)
+  datosReales   Boolean                 @default(false) @map("datos_reales")
+  ultimaPrueba  DateTime?               @map("ultima_prueba")
+  bloqueoHasta  DateTime?               @map("bloqueo_hasta")
+  ultimoError   String?                 @map("ultimo_error")
   configuracion ConfiguracionIaWhatsapp @relation(fields: [barberiaId], references: [barberiaId], onDelete: Cascade)
 
   @@id([barberiaId, proveedor])
@@ -555,21 +560,21 @@ model CredencialIaWhatsapp {
 }
 
 model ConsumoIaWhatsapp {
-  barberiaId     String   @map("barberia_id") @db.Uuid
-  dia            DateTime @db.Date
-  proveedor      String
-  modelo         String @default("")
-  origen         String @default("historico")
-  solicitudes    Int      @default(0)
-  exitos         Int      @default(0)
-  fallos         Int      @default(0)
-  ultimoError    String?  @map("ultimo_error")
-  ultimoErrorEn  DateTime? @map("ultimo_error_en")
-  entrada        Int      @default(0)
-  salida         Int      @default(0)
-  reservados     Int      @default(0)
-  costoMicrousd  BigInt   @default(0) @map("costo_microusd")
-  barberia       Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberiaId    String    @map("barberia_id") @db.Uuid
+  dia           DateTime  @db.Date
+  proveedor     String
+  modelo        String    @default("")
+  origen        String    @default("historico")
+  solicitudes   Int       @default(0)
+  exitos        Int       @default(0)
+  fallos        Int       @default(0)
+  ultimoError   String?   @map("ultimo_error")
+  ultimoErrorEn DateTime? @map("ultimo_error_en")
+  entrada       Int       @default(0)
+  salida        Int       @default(0)
+  reservados    Int       @default(0)
+  costoMicrousd BigInt    @default(0) @map("costo_microusd")
+  barberia      Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, dia, proveedor, modelo, origen])
   @@map("consumo_ia_whatsapp")
@@ -584,18 +589,18 @@ enum DireccionMensaje {
 
 /// Registro de mensajes. waMessageId único evita procesar dos veces el mismo webhook.
 model MensajeWhatsapp {
-  id          String           @id @default(uuid()) @db.Uuid
-  barberiaId  String           @map("barberia_id") @db.Uuid
-  direccion   DireccionMensaje
-  waMessageId String?          @unique @map("wa_message_id")
-  origenAtencion String? @map("origen_atencion")
-  estadoEnvio String? @map("estado_envio")
-  eventoEn DateTime? @map("evento_en")
-  phoneNumberId String?        @map("phone_number_id")
-  telefono    String
-  tipo        String
-  contenido   Json
-  creadoEn    DateTime         @default(now()) @map("creado_en")
+  id             String           @id @default(uuid()) @db.Uuid
+  barberiaId     String           @map("barberia_id") @db.Uuid
+  direccion      DireccionMensaje
+  waMessageId    String?          @unique @map("wa_message_id")
+  origenAtencion String?          @map("origen_atencion")
+  estadoEnvio    String?          @map("estado_envio")
+  eventoEn       DateTime?        @map("evento_en")
+  phoneNumberId  String?          @map("phone_number_id")
+  telefono       String
+  tipo           String
+  contenido      Json
+  creadoEn       DateTime         @default(now()) @map("creado_en")
 
   barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
@@ -605,26 +610,26 @@ model MensajeWhatsapp {
 }
 
 model HiloWhatsapp {
-  id String @id @default(uuid()) @db.Uuid
-  barberiaId String @map("barberia_id") @db.Uuid
-  phoneNumberId String @map("phone_number_id")
-  destinatario String
-  revision Int @default(0)
-  pausaHasta DateTime? @map("pausa_hasta")
-  humana Boolean @default(false)
-  solicitada Boolean @default(false)
-  decisionEn DateTime? @map("decision_en")
-  actividadEn DateTime @map("actividad_en")
-  turnosRecientes DateTime[] @default([]) @map("turnos_recientes")
+  id                  String     @id @default(uuid()) @db.Uuid
+  barberiaId          String     @map("barberia_id") @db.Uuid
+  phoneNumberId       String     @map("phone_number_id")
+  destinatario        String
+  revision            Int        @default(0)
+  pausaHasta          DateTime?  @map("pausa_hasta")
+  humana              Boolean    @default(false)
+  solicitada          Boolean    @default(false)
+  decisionEn          DateTime?  @map("decision_en")
+  actividadEn         DateTime   @map("actividad_en")
+  turnosRecientes     DateTime[] @default([]) @map("turnos_recientes")
   incidentesRecientes DateTime[] @default([]) @map("incidentes_recientes")
-  pausaAbusoHasta DateTime? @map("pausa_abuso_hasta")
-  avisoLimiteEn DateTime? @map("aviso_limite_en")
-  procesandoHasta DateTime? @map("procesando_hasta")
-  operacionBot String? @map("operacion_bot") @db.Uuid
-  ultimoEventoBotEn DateTime? @map("ultimo_evento_bot_en")
-  diaIa DateTime? @map("dia_ia") @db.Date
-  consultasIa Int @default(0) @map("consultas_ia")
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  pausaAbusoHasta     DateTime?  @map("pausa_abuso_hasta")
+  avisoLimiteEn       DateTime?  @map("aviso_limite_en")
+  procesandoHasta     DateTime?  @map("procesando_hasta")
+  operacionBot        String?    @map("operacion_bot") @db.Uuid
+  ultimoEventoBotEn   DateTime?  @map("ultimo_evento_bot_en")
+  diaIa               DateTime?  @map("dia_ia") @db.Date
+  consultasIa         Int        @default(0) @map("consultas_ia")
+  barberia            Barberia   @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@unique([barberiaId, phoneNumberId, destinatario])
   @@index([barberiaId, phoneNumberId, actividadEn])
@@ -632,60 +637,63 @@ model HiloWhatsapp {
 }
 
 model EntregaWhatsapp {
-  barberiaId String @map("barberia_id") @db.Uuid
-  phoneNumberId String @map("phone_number_id")
-  waMessageId String @map("wa_message_id")
-  estado String
-  orden Int
-  codigo Int?
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberiaId    String   @map("barberia_id") @db.Uuid
+  phoneNumberId String   @map("phone_number_id")
+  waMessageId   String   @map("wa_message_id")
+  estado        String
+  orden         Int
+  codigo        Int?
+  barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
   @@id([barberiaId, phoneNumberId, waMessageId])
   @@map("entregas_whatsapp")
 }
 
 model SeguridadIaWhatsapp {
-  barberiaId String @map("barberia_id") @db.Uuid
-  dia DateTime @db.Date
-  motivo String
-  total Int @default(0)
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberiaId String   @map("barberia_id") @db.Uuid
+  dia        DateTime @db.Date
+  motivo     String
+  total      Int      @default(0)
+  barberia   Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, dia, motivo])
   @@map("seguridad_ia_whatsapp")
 }
 
 model LatenciaChatWhatsapp {
-  barberiaId String @map("barberia_id") @db.Uuid
-  dia DateTime @db.Date
-  etapa String
-  rango Int
-  total Int
-  sumaMs BigInt @map("suma_ms")
+  barberiaId        String    @map("barberia_id") @db.Uuid
+  dia               DateTime  @db.Date
+  etapa             String
+  rango             Int
+  total             Int
+  sumaMs            BigInt    @map("suma_ms")
   ultimaRespuestaEn DateTime? @map("ultima_respuesta_en")
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberia          Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
 
   @@id([barberiaId, dia, etapa, rango])
   @@map("latencia_chat_whatsapp")
 }
 
 model IdentidadWhatsapp {
-  barberiaId String @map("barberia_id") @db.Uuid
-  phoneNumberId String @map("phone_number_id")
-  bsuid String
-  telefono String
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberiaId    String   @map("barberia_id") @db.Uuid
+  phoneNumberId String   @map("phone_number_id")
+  bsuid         String
+  telefono      String
+  barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
   @@id([barberiaId, phoneNumberId, bsuid])
   @@map("identidades_whatsapp")
 }
 
 model ContactoCoexistencia {
-  barberiaId String @map("barberia_id") @db.Uuid
-  phoneNumberId String @map("phone_number_id")
-  identidad String
-  nombre String?
-  cambioEn DateTime @map("cambio_en")
-  eliminado Boolean @default(false)
-  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barberiaId    String   @map("barberia_id") @db.Uuid
+  phoneNumberId String   @map("phone_number_id")
+  identidad     String
+  nombre        String?
+  cambioEn      DateTime @map("cambio_en")
+  eliminado     Boolean  @default(false)
+  barberia      Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
   @@id([barberiaId, phoneNumberId, identidad])
   @@map("contactos_coexistencia")
 }
@@ -772,21 +780,21 @@ model RegistroAuditoria {
 }
 
 model SolicitudPrivacidad {
-  id           String    @id @default(uuid()) @db.Uuid
-  codigoHash   String    @unique @map("codigo_hash")
-  barberiaId   String?   @map("barberia_id") @db.Uuid
-  barberiaNombre String? @map("barberia_nombre")
-  tipo         TipoSolicitudPrivacidad
-  estado       EstadoSolicitudPrivacidad @default(pendiente)
-  contacto     String
-  descripcion  String
-  metodo       MetodoSolicitudPrivacidad?
-  nota         String?
-  revision     Json?
-  version      Int       @default(0)
-  creadoEn     DateTime  @default(now()) @map("creado_en")
-  mensajes     MensajePrivacidad[]
-  barberia     Barberia? @relation(fields: [barberiaId], references: [id], onDelete: Restrict)
+  id             String                     @id @default(uuid()) @db.Uuid
+  codigoHash     String                     @unique @map("codigo_hash")
+  barberiaId     String?                    @map("barberia_id") @db.Uuid
+  barberiaNombre String?                    @map("barberia_nombre")
+  tipo           TipoSolicitudPrivacidad
+  estado         EstadoSolicitudPrivacidad  @default(pendiente)
+  contacto       String
+  descripcion    String
+  metodo         MetodoSolicitudPrivacidad?
+  nota           String?
+  revision       Json?
+  version        Int                        @default(0)
+  creadoEn       DateTime                   @default(now()) @map("creado_en")
+  mensajes       MensajePrivacidad[]
+  barberia       Barberia?                  @relation(fields: [barberiaId], references: [id], onDelete: Restrict)
 
   @@index([creadoEn, id])
   @@index([barberiaId])
@@ -819,21 +827,21 @@ enum AutorMensajePrivacidad {
 }
 
 model MensajePrivacidad {
-  id          String @id @default(uuid()) @db.Uuid
-  solicitudId String @map("solicitud_id") @db.Uuid
+  id          String                 @id @default(uuid()) @db.Uuid
+  solicitudId String                 @map("solicitud_id") @db.Uuid
   autor       AutorMensajePrivacidad
   texto       String
-  creadoEn    DateTime @default(now()) @map("creado_en")
-  solicitud   SolicitudPrivacidad @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
+  creadoEn    DateTime               @default(now()) @map("creado_en")
+  solicitud   SolicitudPrivacidad    @relation(fields: [solicitudId], references: [id], onDelete: Cascade)
 
   @@index([solicitudId, creadoEn])
   @@map("mensajes_privacidad")
 }
 
 model LimitePrivacidad {
-  clave      String @id
-  ventana    DateTime
-  cantidad   Int
+  clave    String   @id
+  ventana  DateTime
+  cantidad Int
 
   @@index([ventana])
   @@map("limites_privacidad")
@@ -860,4 +868,40 @@ model MovimientoSello {
 
   @@index([clienteId, creadoEn])
   @@map("movimientos_sello")
+}
+
+// ─── Guion general del bot ───────────────────────────────────────────
+
+/// Versiones del guion general (igual para todas las barberías). El borrador es la fila sin `publicadaEn`;
+/// la vigente es la publicada más reciente. `contenido` guarda solo los cambios sobre el guion del código.
+model GuionBot {
+  id            String    @id @default(uuid()) @db.Uuid
+  version       Int       @unique
+  contenido     Json      @default("{}")
+  nota          String?
+  autorId       String?   @map("autor_id") @db.Uuid
+  publicadaEn   DateTime? @map("publicada_en")
+  creadoEn      DateTime  @default(now()) @map("creado_en")
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+
+  @@map("guion_bot")
+}
+
+/// Mensajes de clientes que el bot no supo responder: el superadmin los asigna a una situación o los ignora.
+model PreguntaNoEntendida {
+  id          String   @id @default(uuid()) @db.Uuid
+  barberiaId  String   @map("barberia_id") @db.Uuid
+  /// Texto minimizado (sin teléfonos ni correos).
+  texto       String
+  normalizado String
+  /// pendiente | asignada | ignorada
+  estado      String   @default("pendiente")
+  situacionId String?  @map("situacion_id")
+  creadoEn    DateTime @default(now()) @map("creado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@index([estado, creadoEn])
+  @@index([normalizado])
+  @@map("preguntas_no_entendidas")
 }

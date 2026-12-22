@@ -14,6 +14,7 @@ const COMANDO_DE_BOTON: Record<string, string> = {
   "m:barberos": "barberos",
   "m:citas": "mis citas",
   "m:cancelar": "cancelar",
+  "m:reprogramar": "reprogramar",
   "m:web": "web",
   "m:equipo": "equipo",
   "m:menu": "menu",
@@ -81,6 +82,36 @@ export function listaMasOpciones(barberia: BarberiaMensajeria): MensajeSaliente 
     textoBoton: "Ver opciones",
     secciones: [{ titulo: "Tus citas", filas: citas }, { titulo: "El local", filas: local }],
     pie: "O escribe tu consulta",
+  };
+}
+
+/** Datos de la ficha para describir las filas de «Más opciones». */
+export interface ResumenFicha {
+  horarioHoy: string | null;
+  pagos: string | null;
+  barberos: number;
+  promociones: boolean;
+  sellos: boolean;
+}
+
+/** «Más opciones» del guion general: 7 filas; las que la barbería no puede responder no aparecen. */
+export function listaMasOpcionesGuion(barberia: BarberiaMensajeria, r: ResumenFicha): MensajeSaliente {
+  const f = barberia.ajustesWhatsapp?.funciones;
+  const activa = (clave: keyof NonNullable<typeof f>) => f?.[clave] !== false;
+  const local: FilaLista[] = [
+    { id: "g:horario_local", titulo: "Horario y ubicación", descripcion: r.horarioHoy ?? barberia.direccion ?? "Cuándo abrimos y cómo llegar" },
+    { id: "g:pagos", titulo: "Formas de pago", descripcion: r.pagos ?? "Cómo puedes pagar" },
+    ...(activa("barberos") ? [{ id: "m:barberos", titulo: "Nuestros barberos", descripcion: r.barberos === 1 ? "1 barbero" : `${r.barberos} barberos` }] : []),
+  ];
+  const tuyo: FilaLista[] = [
+    { id: "m:citas", titulo: "Mis citas", descripcion: activa("cancelaciones") ? "Ver, cambiar o cancelar" : "Ver tus citas" },
+    ...(r.promociones ? [{ id: "g:promociones", titulo: "Promociones", descripcion: "Lo vigente ahora" }] : []),
+    ...(r.sellos ? [{ id: "g:sellos", titulo: "Tarjeta de sellos", descripcion: "Cuántos te faltan" }] : []),
+    { id: "g:persona", titulo: "Hablar con alguien", descripcion: "Te atiende el equipo" },
+  ];
+  return {
+    tipo: "lista", encabezado: barberia.nombre, cuerpo: "Elige lo que necesitas:", textoBoton: "Ver opciones",
+    secciones: [{ titulo: "El local", filas: local }, { titulo: "Para ti", filas: tuyo }], pie: "O escribe tu consulta",
   };
 }
 

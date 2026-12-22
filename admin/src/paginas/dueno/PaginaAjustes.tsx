@@ -13,6 +13,7 @@ import { useBarberiaActual } from "../barberia/MarcoBarberia";
 import { TarjetaUbicacion } from "../barberia/TarjetaUbicacion";
 import { SelectorColor } from "../barberias/FormularioBarberia";
 import { CambiarContrasena } from "../cuenta/PaginaCuenta";
+import { SeccionFichaBot } from "../guion/SeccionFichaBot";
 
 /** Ajustes del dueño: datos que puede cambiar, enlace de reserva y su cuenta. */
 export function PaginaAjustes() {
@@ -27,6 +28,7 @@ export function PaginaAjustes() {
       <EnlaceReserva url={b.urlReserva} nombre={b.nombre} />
       <FormularioDueno key={JSON.stringify([b.nombre, b.direccion, b.marca, b.pedirServicio])} barberia={b} />
       <TarjetaUbicacion barberia={b} />
+      <SeccionFichaBot barberiaId={b.id} />
       <CambiarContrasena />
       <Tarjeta titulo="Tu cuenta" descripcion={admin ? `${admin.nombre} · ${admin.correo}` : undefined}>
         <Boton variante="secundario" className="w-full sm:w-auto" onClick={() => salir.mutate(false, { onSettled: () => navegar("/entrar", { replace: true }) })}>
