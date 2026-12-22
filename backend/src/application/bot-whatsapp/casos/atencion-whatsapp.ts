@@ -30,14 +30,25 @@ export class AtencionWhatsapp {
     return this.repo.identificar(clave, bsuid);
   }
 
-  async iniciar(clave: ClaveAtencion, barberia: BarberiaMensajeria, texto: string) {
+  /** `derivar = false`: el guion responde primero y después pide a la persona (con `pedir`). */
+  async iniciar(clave: ClaveAtencion, barberia: BarberiaMensajeria, texto: string, derivar = true) {
     const ahora = this.reloj.ahora();
     const hilo = await this.repo.tocar(clave, ahora);
-    if (solicitaPersona(texto)) {
+    if (derivar && solicitaPersona(texto)) {
       await this.repo.decidir(clave, "pedir", ahora);
       return null;
     }
     return modoManual(barberia.ajustesWhatsapp) || pausada(hilo, ahora) ? null : hilo.revision;
+  }
+
+  /** El cliente pidió una persona (o se quejó): el bot calla y la conversación queda en la bandeja. */
+  async pedir(clave: ClaveAtencion) {
+    await this.repo.decidir(clave, "pedir", this.reloj.ahora());
+  }
+
+  /** El cliente pidió algo al equipo (un dato, un objeto olvidado): queda en la bandeja y el bot sigue atendiendo. */
+  async avisar(clave: ClaveAtencion) {
+    await this.repo.avisar(clave, this.reloj.ahora());
   }
 
   async automatico(clave: ClaveAtencion, revision: number, cuenta: string | undefined, enviar: () => Promise<boolean>) {

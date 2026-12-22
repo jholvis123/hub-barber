@@ -6,7 +6,7 @@ import { Cargando } from "../../ui/componentes/Cargando";
 import { PaginaNoEncontrado } from "../no-encontrado/PaginaNoEncontrado";
 import { EscenarioReserva } from "./EscenarioReserva";
 
-/** /:slug: carga la barbería y su tema (?t= enlace del bot, ?tema= vista previa). */
+/** /:slug: carga la barbería y su tema (?t= enlace del bot, ?barbero= y ?servicio= ya elegidos, ?tema= vista previa). */
 export function PaginaReserva() {
   const { slug = "" } = useParams();
   const [parametros] = useSearchParams();
@@ -33,7 +33,8 @@ export function PaginaReserva() {
 
   return (
     <ProveedorBarberia barberia={barberia}>
-      <EscenarioReserva tema={tema} invitacion={parametros.get("t")} />
+      <EscenarioReserva tema={tema} invitacion={parametros.get("t")}
+        preseleccion={{ barbero: parametros.get("barbero"), servicio: parametros.get("servicio") }} />
     </ProveedorBarberia>
   );
 }

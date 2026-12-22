@@ -15,6 +15,9 @@ import { fundamentarCatalogo } from "../mensajes/fundamentar-catalogo.js";
 import { redactarHechoCatalogo, redactarResumenVerificado } from "../mensajes/redaccion-conversacional.js";
 import { BuscarAgendaChat, claveHorario } from "./buscar-agenda-chat.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
+import { normalizarFrase } from "../../../domain/guion-bot/guion.js";
+import type { DatosGuion } from "../puertos/datos-guion.js";
+import { ResponderGuion, fuentesReales, type MensajeNoTexto, type PreseleccionReserva } from "./responder-guion.js";
 
 interface DatosConversacion {
   barberiaId: string;
@@ -33,8 +36,13 @@ interface DatosConversacion {
   recibidoEn?: Date;
   desdeVoz?: boolean;
   revisionCatalogo?: bigint;
-  /** Botón o fila tocada (`o:`, `a:`, `c:`, `d:`). */
+  /** Botón o fila tocada (`o:`, `a:`, `c:`, `d:`, `g:`). */
   botonId?: string | null;
+  /** El cliente mandó un audio, una foto u otra cosa que no es texto. */
+  noTexto?: MensajeNoTexto;
+  /** Enlace personal a la web de reservas, con servicio o barbero ya elegidos. */
+  enlaceReserva?: (pre?: PreseleccionReserva) => Promise<string>;
+  colorPrimario?: string | null;
 }
 
 export interface CitaConversacion {
@@ -57,6 +65,8 @@ interface Dependencias {
   interpretador?: InterpretadorConversacion;
   proteccion?: Pick<ProteccionChatWhatsapp, "registrar">;
   reprogramar?: ReprogramarReservaCliente["ejecutar"];
+  /** Guion general del bot: situaciones fuera de la agenda (horario del local, pagos, quejas…). */
+  guion?: DatosGuion;
 }
 
 const MENU: EstadoConversacion = { paso: "menu" };
@@ -178,6 +188,7 @@ function menu(datos: DatosConversacion, nombre: string): RespuestaConversacion {
 
 export class ConversarWhatsapp {
   private readonly agenda: BuscarAgendaChat;
+  private readonly responderGuion = new ResponderGuion();
 
   constructor(private readonly d: Dependencias) {
     this.agenda = new BuscarAgendaChat(d.disponibilidad, d.horizonteAgenda);
@@ -220,9 +231,15 @@ export class ConversarWhatsapp {
         return { estado, motor: "reglas", texto: `Esa opción ya no está vigente. ${pregunta.texto}`,
           tocables: tocables(barberia, { paso: "menu" }, { ...pregunta, aclaracion: true }, requiereConfirmacion(estado.paso)) };
       }
+      const delGuion = toque ? null : await this.guion(datos, barberia, estado, ahora);
       if (toque) datos = { ...datos, texto: toque, motor: "reglas" };
-      let respuesta = await this.decidir(datos, barberia, estado, ahora);
-      if (datos.ajustes.reservarEnChat === false && respuesta.estado.intencion === "reservar" && !respuesta.silenciar) {
+      let respuesta = delGuion ?? await this.decidir(datos, barberia, estado, ahora);
+      // Lo que no entendió en el menú va a la bandeja del superadmin, para sumarlo al guion.
+      if (respuesta.aclaracion && estado.paso === "menu" && !toque && !datos.botonId && datos.texto.trim() && this.d.guion) {
+        const texto = minimizarMemoria(datos.texto, datos.nombre, datos.telefono, 200);
+        if (texto !== "[contenido omitido]") await this.d.guion.noEntendida(datos.barberiaId, texto, normalizarFrase(texto)).catch(() => {});
+      }
+      if (datos.ajustes.reservarEnChat === false && respuesta.estado.intencion === "reservar" && !respuesta.silenciar && !respuesta.guion) {
         respuesta = { ...respuesta, estado: { paso: "menu", memoria: respuesta.estado.memoria }, tocables: undefined,
           texto: "Esta barbería no toma citas nuevas por chat. Si quieres el enlace para reservar, escribe «web».",
           aclaracion: false, resumenVerificado: undefined };
@@ -263,6 +280,33 @@ export class ConversarWhatsapp {
         turnos: !datos.cliente && turno ? [...turnos, turno].slice(-limite) : turnos,
       } };
     }, datos.memoriaHoras);
+  }
+
+  /** Situaciones del guion general; null si el mensaje lo resuelve el motor de citas. */
+  private async guion(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion | null> {
+    const datosGuion = this.d.guion;
+    if (!datosGuion) return null;
+    const boton = datos.botonId?.startsWith("g:") ? datos.botonId : null;
+    if (!boton && !datos.noTexto && (!datos.texto.trim() || datos.botonId)) return null;
+    const [contenido, contexto] = await Promise.all([datosGuion.publicado(), datosGuion.contexto(barberia.id)]);
+    const enlace = datos.enlaceReserva ?? (async () => `/${barberia.slug}`);
+    const salida = await this.responderGuion.responder({
+      barberia, ajustes: datos.ajustes, ahora, nombre: datos.nombre, texto: boton || datos.noTexto ? null : datos.texto,
+      botonId: boton, noTexto: datos.noTexto, respeto: estado.respeto, nueva: !estado.iniciada && !estado.historial?.length,
+      colorPrimario: datos.colorPrimario,
+      fuentes: fuentesReales({ datos: datosGuion, disponibilidad: this.d.disponibilidad, listar: this.d.listar }, barberia, datos.telefono, ahora,
+        contenido, contexto, enlace),
+    });
+    // Un botón viejo del guion (la situación se apagó): vuelve al menú.
+    if (!salida) return boton ? { estado: { ...estado, paso: "menu", opciones: undefined, intencion: undefined }, texto: "", vista: "menu" } : null;
+    // A mitad de una confirmación solo interrumpe lo urgente (persona, queja, llego tarde, insultos).
+    if (requiereConfirmacion(estado.paso) && !salida.accion && !boton && !datos.noTexto) return null;
+    return {
+      estado: { ...estado, respeto: salida.situacion === "insulto" ? (estado.respeto ?? 0) + 1 : estado.respeto },
+      texto: salida.texto, motor: "reglas",
+      guion: { situacion: salida.situacion, variante: salida.variante, mensaje: salida.mensaje,
+        ...(salida.accion && { accion: salida.accion }), ...(salida.reservaId && { reservaId: salida.reservaId }) },
+    };
   }
 
   private async decidir(datos: DatosConversacion, barberia: BarberiaPublicaDto, estado: EstadoConversacion, ahora: Date): Promise<RespuestaConversacion> {

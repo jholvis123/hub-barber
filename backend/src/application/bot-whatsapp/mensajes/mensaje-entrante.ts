@@ -15,4 +15,8 @@ export interface MensajeEntrante {
   /** Id del botón tocado (ej. "confirmar:<reservaId>"). */
   botonId: string | null;
   recibidoEn: Date;
+  /** Qué mandó, si no es texto ni botón: un audio, una foto u otra cosa (sticker, ubicación, video…). */
+  noTexto?: "audio" | "imagen" | "otro";
+  /** Id de Meta de la foto, para descargarla. */
+  mediaId?: string;
 }

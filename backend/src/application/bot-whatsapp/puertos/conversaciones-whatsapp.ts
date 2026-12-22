@@ -6,6 +6,18 @@ export interface OpcionConversacion {
 import type { AlcanceAgenda, AlcanceEquipo, HechoCatalogo, IntencionCatalogo, LecturaConversacion, PreferenciaEstiloChat, ResultadoInterpretacion } from "./interpretador-conversacion.js";
 import type { ReservaDto } from "../../reservas/dto/reserva.dto.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
+import type { AccionGuion } from "../../../domain/guion-bot/guion.js";
+import type { MensajeSaliente } from "../mensajes/mensaje-saliente.js";
+
+/** Respuesta del guion general, ya armada para WhatsApp. */
+export interface RespuestaGuion {
+  situacion: string;
+  variante: string;
+  /** null: el bot calla (insultos repetidos). */
+  mensaje: MensajeSaliente | null;
+  accion?: AccionGuion;
+  reservaId?: string;
+}
 
 export interface SeleccionConversacion {
   servicioId?: string;
@@ -53,6 +65,8 @@ export interface EstadoConversacion extends SeleccionConversacion {
   agenda?: ConsultaAgendaChat;
   aclaraciones?: number;
   simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string; barberoId?: string };
+  /** Insultos en esta conversación: al primero se avisa, después el bot calla. */
+  respeto?: number;
   intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: string[]; referencia?: string; presupuestoCentavos?: number };
 }
 
@@ -92,6 +106,8 @@ export interface RespuestaConversacion {
   /** Opciones que el cliente puede tocar en lugar de escribir (botones o lista). Las arma el código, nunca la IA. */
   tocables?: OpcionTocable[];
   fichaServicio?: { id: string; nombre: string; imagenUrl: string | null };
+  /** La respondió el guion general: se envía tal cual y el canal ejecuta su acción. */
+  guion?: RespuestaGuion;
 }
 
 export interface OpcionTocable {

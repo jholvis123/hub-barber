@@ -58,17 +58,22 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
   }
 
   async enviar(phoneNumberId: string, para: string, mensaje: MensajeSaliente, barberiaId?: string) {
-    if (!barberiaId) throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
-    const nube = await this.nubeAutorizada(barberiaId, phoneNumberId);
-    return (nube ?? this.legado.simulado!).enviar(phoneNumberId, para, mensaje);
+    return (await this.canalPara(phoneNumberId, barberiaId)).enviar(phoneNumberId, para, mensaje);
+  }
+
+  async descargar(phoneNumberId: string, mediaId: string, barberiaId?: string) {
+    const canal = await this.canalPara(phoneNumberId, barberiaId);
+    return canal.descargar ? canal.descargar(phoneNumberId, mediaId) : null;
   }
 
   async descargarNotaVoz(barberiaId: string, phoneNumberId: string, audioId: string) {
-    const nube = await this.nubeAutorizada(barberiaId, phoneNumberId);
-    return nube?.descargarNotaVoz(phoneNumberId, audioId);
+    const canal = await this.canalPara(phoneNumberId, barberiaId);
+    return canal instanceof CanalWhatsappCloud ? canal.descargarNotaVoz(phoneNumberId, audioId) : undefined;
   }
 
-  private async nubeAutorizada(barberiaId: string, phoneNumberId: string) {
+  /** El canal autorizado para ese número y esa barbería; lanza si no hay uno. */
+  private async canalPara(phoneNumberId: string, barberiaId?: string): Promise<CanalWhatsapp> {
+    if (!barberiaId) throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
     const conexion = await this.conexiones.porNumero(phoneNumberId);
     if (conexion) {
       if (conexion.barberiaId !== barberiaId || conexion.phoneNumberId !== phoneNumberId ||
@@ -86,10 +91,8 @@ export class CanalWhatsappPorBarberia implements CanalWhatsapp, VerificadorConex
     if (!legado?.activa || legado.barberiaId !== barberiaId || legado.tieneConexionDedicada) {
       throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
     }
-    if (this.legado.token && barberiaId === this.legado.barberiaId) {
-      return this.nube(this.legado.token);
-    }
-    if (!this.legado.token && this.legado.simulado) return null;
+    if (this.legado.token && barberiaId === this.legado.barberiaId) return this.nube(this.legado.token);
+    if (!this.legado.token && this.legado.simulado) return this.legado.simulado;
     throw new ErrorReglaNegocio("No hay una conexión de WhatsApp autorizada para esta barbería");
   }
 }

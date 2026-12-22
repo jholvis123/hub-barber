@@ -24,6 +24,8 @@ const esquemaMensaje = z.object({
     .optional(),
   /** Respuesta rápida de una plantilla. */
   button: z.object({ payload: z.string(), text: z.string() }).optional(),
+  /** Foto que manda el cliente (referencia de corte). */
+  image: z.object({ id: z.string().max(256), mime_type: z.string().max(100).optional() }).optional(),
 });
 
 export const esquemaWebhook = z.object({

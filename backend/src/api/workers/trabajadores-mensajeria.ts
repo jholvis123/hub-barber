@@ -19,6 +19,7 @@ import type { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-e
 import type { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
 import type { NotificarReservaCreada } from "../../application/bot-whatsapp/casos/notificar-reserva-creada.js";
 import type { ResultadoAviso } from "../../application/bot-whatsapp/dto/resultado-aviso.dto.js";
+import { TAREA_PREGUNTA_LLEGADA, TAREA_RESUMEN_DIA, type DatosPreguntaLlegada, type DatosResumenDia, type EquipoGuion } from "../../application/bot-whatsapp/casos/equipo-guion.js";
 
 /** Puerta de entrada de las tareas en segundo plano (como las rutas lo son de HTTP). */
 export async function registrarTrabajadoresMensajeria(
@@ -30,6 +31,8 @@ export async function registrarTrabajadoresMensajeria(
     avisarEquipo: AvisarEquipo;
     avisarCierreCaja: AvisarCierreCaja;
     avisarSello: AvisarSello;
+    /** Resumen del día y «¿llegó?» al barbero. */
+    equipoGuion?: EquipoGuion;
   },
   logger: Logger,
 ): Promise<void> {
@@ -40,6 +43,8 @@ export async function registrarTrabajadoresMensajeria(
 
   await cola.procesar<DatosTareaReservaCreada>(TAREA_RESERVA_CREADA, async (datos) => {
     registrar(TAREA_RESERVA_CREADA, datos, await casos.notificar.ejecutar(datos));
+    await casos.equipoGuion?.programarLlegada(datos.barberiaId, datos.reservaId)
+      .catch((error: unknown) => logger.warn({ err: error, ...datos }, "No se pudo programar la pregunta de llegada"));
   });
   await cola.procesar<DatosTareaRecordatorio>(TAREA_RECORDATORIO_RESERVA, async (datos) => {
     registrar(TAREA_RECORDATORIO_RESERVA, datos, await casos.recordar.ejecutar(datos));
@@ -56,4 +61,13 @@ export async function registrarTrabajadoresMensajeria(
   await cola.procesar<DatosTareaSelloSumado>(TAREA_SELLO_SUMADO, async (datos) => {
     registrar(TAREA_SELLO_SUMADO, datos, await casos.avisarSello.ejecutar(datos));
   });
+  const equipo = casos.equipoGuion;
+  if (equipo) {
+    await cola.procesar<DatosResumenDia>(TAREA_RESUMEN_DIA, async (datos) => {
+      logger.info({ tarea: TAREA_RESUMEN_DIA, ...datos, enviados: await equipo.enviarResumen(datos) }, "Resumen del día enviado");
+    });
+    await cola.procesar<DatosPreguntaLlegada>(TAREA_PREGUNTA_LLEGADA, async (datos) => {
+      logger.info({ tarea: TAREA_PREGUNTA_LLEGADA, ...datos, enviada: await equipo.preguntarLlegada(datos) }, "Pregunta de llegada procesada");
+    });
+  }
 }

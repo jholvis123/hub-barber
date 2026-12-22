@@ -38,6 +38,12 @@ import { AdministrarBarberos } from "../../application/barberos/casos/administra
 import { EliminarFotoBarbero } from "../../application/barberos/casos/eliminar-foto-barbero.js";
 import { BYTES_MAX_FOTO_ORIGINAL } from "../../domain/barberos/tipo-foto.js";
 import { OptimizadorImagenesSharp } from "../../infrastructure/multimedia/optimizador-imagenes-sharp.js";
+import { GuionBotPrisma } from "../../infrastructure/persistencia/bot-whatsapp/guion-bot-prisma.js";
+import { AvisosGuion } from "../../application/bot-whatsapp/casos/avisos-guion.js";
+import { EquipoGuion } from "../../application/bot-whatsapp/casos/equipo-guion.js";
+import { AdministrarGuion } from "../../application/bot-whatsapp/casos/administrar-guion.js";
+import { registrarRutasFichaBot, registrarRutasGuionBot } from "../http/bot-whatsapp/guion-bot-admin.rutas.js";
+import { AgendaEquipoPrisma } from "../../infrastructure/persistencia/bot-whatsapp/agenda-equipo-prisma.js";
 import { RepositorioBarberosAdminPrisma } from "../../infrastructure/persistencia/barberos/repositorio-barberos-admin-prisma.js";
 import { RepositorioFotosBarberoPrisma } from "../../infrastructure/persistencia/barberos/repositorio-fotos-barbero-prisma.js";
 import { BarberoAdminControlador } from "../http/barberos/barbero-admin.controlador.js";
@@ -245,6 +251,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     ids,
   };
   const crearReserva = new CrearReserva(dependenciasCrear);
+  const avisarLlegada = new AvisarLlegada(new RepositorioLlegadasPrisma(db), reloj);
   const reservaControlador = new ReservaControlador({
     resolverBarberia,
     obtener: obtenerReserva,
@@ -253,7 +260,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     cancelar: cancelarReserva,
     acceso: new AccesoReserva(firmador),
     leerInvitacion: new LeerInvitacion(firmador),
-    avisarLlegada: new AvisarLlegada(new RepositorioLlegadasPrisma(db), reloj),
+    avisarLlegada,
     tarjetaSellos,
   });
 
@@ -313,17 +320,33 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const depuracionMemoria = setInterval(depurarMemoria, 60_000).unref();
   servidor.addHook("onReady", async () => { depurarMemoria(); });
   servidor.addHook("onClose", async () => { clearInterval(depuracionMemoria); });
+  const guionBot = new GuionBotPrisma(db, new TarjetasClientesAdaptador(tarjetaSellos));
+  const avisosGuion = new AvisosGuion({ directorio, registro: registroMensajes, enviador, reloj, config: configMensajeria });
+  const agendaEquipo = new AgendaEquipoPrisma(db);
+  const equipoGuion = new EquipoGuion({ agenda: agendaEquipo, directorio, reservas: reservasCliente, avisos: avisosGuion, datos: guionBot, cola, reloj,
+    urlPanel: entorno.URL_PANEL_ADMIN });
+  // Las acciones usan casos de uso compuestos más abajo; solo se llaman al llegar un mensaje.
+  const accionesAgendaEquipo = {
+    llego: async (barberiaId: string, reservaId: string) => { await avisarLlegada.ejecutar(barberiaId, reservaId, "llego"); },
+    noAsistio: async (barberiaId: string, reservaId: string) => {
+      await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, "no-asistio", { rol: "barbero" });
+    },
+    bloquear: async (barberiaId: string, barberoId: string, inicio: Date, fin: Date) => {
+      await administrarHorarios.crearBloqueo(null, barberiaId, barberoId, { inicio, fin, motivo: "Bloqueado por WhatsApp" });
+    },
+  };
   const dependenciasConversar = {
     conversaciones: conversacionesWhatsapp, catalogo: new CatalogoChatCache(obtenerBarberiaPublica), disponibilidad: consultarDisponibilidad,
     horizonteAgenda: entorno.WHATSAPP_HORIZONTE_AGENDA_DIAS, medicion: ia.medicion,
     crear: crearReserva, reservas: reservasCliente, reloj, listar: consultasReserva.listarVigentesDelCliente.bind(consultasReserva),
-    interpretador: ia.byok,
+    interpretador: ia.byok, guion: guionBot,
   };
   const conversar = new ConversarWhatsapp({
     ...dependenciasConversar,
     proteccion: ia.proteccion,
     reprogramar: async (datos) => {
       await reprogramarReserva.ejecutar(datos);
+      await equipoGuion.programarLlegada(datos.barberiaId, datos.reservaId).catch(() => logger.warn("No se pudo programar la pregunta de llegada"));
       const cuando = new Date(datos.inicio.getTime() - configMensajeria.horasRecordatorio * 3_600_000);
       if (cuando > reloj.ahora()) {
         await programadorAvisos.programarRecordatorio({
@@ -388,7 +411,9 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       },
       // Se declara más abajo; solo se usa al llegar un mensaje, con todo ya compuesto.
       equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
-       atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion }),
+       atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion,
+       guion: { avisos: avisosGuion, datos: guionBot, fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() },
+         agenda: { consultas: agendaEquipo, acciones: accionesAgendaEquipo, equipo: equipoGuion } } }),
     {
       tokenVerificacion: entorno.WHATSAPP_TOKEN_VERIFICACION,
       verificarFirma: appSecret ? (crudo, cabecera) => firmaWebhookValida(crudo, cabecera, appSecret) : entorno.NODE_ENV === "production" ? () => false : null,
@@ -483,9 +508,25 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         reloj,
         config: configMensajeria,
       }),
+      equipoGuion,
     },
     logger,
   );
+  // El resumen del día sale a las 08:00 de cada barbería: se revisa cada 10 minutos y la cola evita duplicados.
+  const revisarResumenes = () => { void equipoGuion.revisarResumenes().catch((error: unknown) => logger.warn({ err: error }, "No se pudo revisar el resumen del día")); };
+  const intervaloResumenes = setInterval(revisarResumenes, 10 * 60_000).unref();
+  servidor.addHook("onReady", async () => { revisarResumenes(); });
+  servidor.addHook("onClose", async () => { clearInterval(intervaloResumenes); });
+
+  const administrarGuion = new AdministrarGuion({
+    guion: guionBot, fichas: guionBot, noEntendidas: guionBot, datos: guionBot,
+    catalogo: async (barberiaId) => {
+      const fila = await db.barberia.findUnique({ where: { id: barberiaId }, select: { slug: true } });
+      return fila ? obtenerBarberiaPublica.ejecutar(fila.slug) : null;
+    },
+    ajustes: async (barberiaId) => (await conexionesWhatsapp.porBarberia(barberiaId))?.ajustes ?? null,
+    disponibilidad: consultarDisponibilidad, archivos, auditoria, reloj, urlFrontend: configMensajeria.urlFrontend,
+  });
 
   // ── panel de administración ──
   const administradores = new RepositorioAdministradoresPrisma(db);
@@ -540,9 +581,8 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     actualizarFoto: new ActualizarFotoBarbero({ fotos: fotosBarbero, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
     eliminarFoto: new EliminarFotoBarbero({ fotos: fotosBarbero, archivos, auditoria }),
   });
-  const horarioAdminControlador = new HorarioAdminControlador(
-    new AdministrarHorarios({ repositorio: new RepositorioHorariosAdminPrisma(db), auditoria, reloj }),
-  );
+  const administrarHorarios = new AdministrarHorarios({ repositorio: new RepositorioHorariosAdminPrisma(db), auditoria, reloj });
+  const horarioAdminControlador = new HorarioAdminControlador(administrarHorarios);
   const auditoriaControlador = new AuditoriaControlador(new ListarAuditoria(new ConsultasAuditoriaPrisma(db)));
   const consultasAgenda = new ConsultasAgendaPrisma(db);
   const agendaBarbero = new ConsultarAgendaBarbero(consultasAgenda, reloj);
@@ -596,6 +636,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
                  consultarIa: ia.consultar,
                  slugBarberia: async (id) => (await db.barberia.findUnique({ where: { id }, select: { slug: true } }))?.slug ?? null,
                });
+                registrarRutasGuionBot(superadmin, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin);
                 registrarIaAdmin(superadmin, ia.byok, new URL(entorno.URL_PANEL_ADMIN).origin, ia.resumen, directorio, dependenciasConversar.conversaciones);
             });
 
@@ -625,6 +666,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasSellosCliente(barberia, sellosAdminControlador);
               registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
               registrarRutasPagosAdmin(barberia, pagosAdminControlador);
+              registrarRutasFichaBot(barberia, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin);
             });
           });
         },

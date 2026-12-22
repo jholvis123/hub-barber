@@ -6,10 +6,11 @@ import { useBarberiaActual } from "./MarcoBarberia";
 import { SeccionDuenos } from "./SeccionDuenos";
 import { TarjetaUbicacion } from "./TarjetaUbicacion";
 import { SeccionWhatsapp } from "./SeccionWhatsapp";
+import { SeccionFichaBot } from "../guion/SeccionFichaBot";
 
 const secciones = [
   ["datos-generales", "Datos generales"], ["diseno", "Diseño y personalización"],
-  ["whatsapp-business", "WhatsApp Business"], ["chatbot-ia", "Chatbot e inteligencia artificial"],
+  ["ficha-bot", "Ficha para el bot"], ["whatsapp-business", "WhatsApp Business"], ["chatbot-ia", "Chatbot e inteligencia artificial"],
   ["plantillas-notificaciones", "Plantillas y notificaciones"],
   ["acceso-propietario", "Acceso del propietario"],
 ] as const;
@@ -38,6 +39,7 @@ export function PestanaDatos() {
         }
       />
       <TarjetaUbicacion barberia={b} />
+      <SeccionFichaBot barberiaId={b.id} />
       <SeccionWhatsapp key={b.id} barberiaId={b.id} />
       <div id="acceso-propietario" className="scroll-mt-4">
         <SeccionDuenos barberiaId={b.id} zona={b.zonaHoraria} />

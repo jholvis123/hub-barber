@@ -83,8 +83,8 @@ export class WebhookControlador {
         const resultado = await (this.opciones.medicion
           ? this.opciones.medicion.trazar(recepcion, performance.now() - listos, ejecutar) : ejecutar());
         peticion.log.info({ waMessageId: mensaje.waMessageId, resultado }, "Mensaje de WhatsApp atendido");
-      } catch {
-        peticion.log.error({ waMessageId: mensaje.waMessageId }, "No se pudo atender el mensaje de WhatsApp");
+      } catch (error) {
+        peticion.log.error({ err: error, waMessageId: mensaje.waMessageId }, "No se pudo atender el mensaje de WhatsApp");
       }
     }
     if (verificarFirma && this.opciones.sincronizacion) {

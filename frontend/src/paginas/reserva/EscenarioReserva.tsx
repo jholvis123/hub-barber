@@ -8,16 +8,35 @@ import { ID_CAPA_SUPERIOR } from "../../motion/efectos/PantallaCompleta";
 import { TransicionPasos } from "../../motion/efectos/TransicionPasos";
 import { variablesCss, type Tema } from "../../temas/contrato";
 
+/** Barbero y servicio que el bot de WhatsApp ya dejó elegidos («Lo de siempre», «Reservar con Kevin»). */
+export interface PreseleccionReserva {
+  barbero: string | null;
+  servicio: string | null;
+}
+
 /** Monta el tema: colores, intro y pasos. */
-export function EscenarioReserva({ tema, invitacion }: { tema: Tema; invitacion: string | null }) {
+export function EscenarioReserva({ tema, invitacion, preseleccion }: { tema: Tema; invitacion: string | null; preseleccion?: PreseleccionReserva }) {
   const barberia = useBarberia();
   const iniciar = useAlmacenReserva((s) => s.iniciar);
+  const elegirBarbero = useAlmacenReserva((s) => s.elegirBarbero);
+  const avanzar = useAlmacenReserva((s) => s.avanzar);
   const [introVista, setIntroVista] = useState(false);
+  const barberoPedido = preseleccion?.barbero ?? null;
+  const servicioPedido = preseleccion?.servicio ?? null;
 
   useEffect(() => {
-    iniciar(calcularPasos(barberia.pasosReserva));
+    const pasos = calcularPasos(barberia.pasosReserva);
+    iniciar(pasos);
     setIntroVista(false);
-  }, [barberia.id, barberia.pasosReserva, iniciar, tema.id]);
+    // Solo se salta lo que sigue siendo válido: un barbero activo y un servicio que él hace.
+    const barbero = barberia.barberos.find((b) => b.id === barberoPedido);
+    if (barbero) {
+      const servicio = servicioPedido && barbero.servicioIds.includes(servicioPedido) ? servicioPedido : null;
+      elegirBarbero(barbero.id, servicio);
+      avanzar();
+      if (servicio && pasos.includes("servicio")) avanzar();
+    }
+  }, [barberia.id, barberia.pasosReserva, barberia.barberos, iniciar, elegirBarbero, avanzar, tema.id, barberoPedido, servicioPedido]);
 
   useInvitacion(invitacion);
 

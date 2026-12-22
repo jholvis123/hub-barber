@@ -32,8 +32,9 @@ export class AdministrarHorarios {
     return (await this.deps.repositorio.bloqueos(barberoId, this.deps.reloj.ahora())).map(aDto);
   }
 
+  /** `actor` null: lo pidió el barbero por WhatsApp. */
   async crearBloqueo(
-    actor: Actor,
+    actor: Actor | null,
     barberiaId: string,
     barberoId: string,
     datos: { inicio: Date; fin: Date; motivo?: string | null },

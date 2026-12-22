@@ -43,6 +43,21 @@ describe("notas de voz de WhatsApp", () => {
       expect.objectContaining({ redirect: "error" }));
   });
 
+  it("descarga fotos de referencia sin aceptar notas de voz como fotos", async () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const fetchFalso = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ mime_type: "image/jpeg", file_size: bytes.length, url: "https://lookaside.fbsbx.com/foto" }))
+      .mockResolvedValueOnce(new Response(bytes, { headers: { "content-type": "image/jpeg" } }))
+      .mockResolvedValueOnce(Response.json({ mime_type: "audio/ogg", file_size: bytes.length, url: "https://lookaside.fbsbx.com/voz" }));
+    vi.stubGlobal("fetch", fetchFalso);
+    const canal = new CanalWhatsappCloud({ token: "meta-ficticio", versionApi: "v25.0" });
+    const foto = await canal.descargar("23456", "34567");
+    expect(foto?.tipo).toBe("image/jpeg");
+    expect([...foto!.datos]).toEqual([...bytes]);
+    expect(await canal.descargar("23456", "45678")).toBeNull();
+    expect(fetchFalso).toHaveBeenCalledTimes(3);
+  });
+
   it("envía únicamente el WAV al proveedor y tolera un fallo de Groq sin usar otro proveedor", async () => {
     const fetchFalso = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ text: "¿Hay campo el domingo?" }))
