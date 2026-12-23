@@ -136,12 +136,15 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
     const guardarVoz = await app.inject({ method: "POST", url: `${ruta}/ajustes`, headers,
       payload: { version: 1, modeloVoz: "whisper-large-v3", audiosDia: 2 } });
     expect(guardarVoz.json()).toMatchObject({ configuracion: { proveedor: "reglas", modeloVoz: "whisper-large-v3", vozAutorizada: true } });
+    const guardarMisma = await app.inject({ method: "POST", url: `${ruta}/credencial`, headers,
+      payload: { version: 2, proveedor: "groq", modelo: MODELOS_IA.groq, clave: claveGroq } });
+    expect(guardarMisma.json()).toMatchObject({ configuracion: { vozAutorizada: true, version: 3 } });
     await enviar(0, nota);
     expect(transcripciones.at(-1)?.modelo).toBe("whisper-large-v3");
     expect(salidas.at(-1)).toContain("o escribir tu consulta");
     const rotar = await app.inject({ method: "POST", url: `${ruta}/credencial`, headers,
-      payload: { version: 2, proveedor: "groq", modelo: MODELOS_IA.groq, clave: "clave-ficticia-rotada-de-prueba" } });
-    expect(rotar.statusCode).toBe(204);
+      payload: { version: 3, proveedor: "groq", modelo: MODELOS_IA.groq, clave: "clave-ficticia-rotada-de-prueba" } });
+    expect(rotar.statusCode).toBe(200);
     await enviar(0, nota);
     expect(mediaConsultada).toEqual([numeros[0], numeros[0]]);
     const final = await app.inject({ url: ruta, headers });

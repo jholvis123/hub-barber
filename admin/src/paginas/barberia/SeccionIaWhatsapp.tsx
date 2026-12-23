@@ -1,6 +1,6 @@
 import type { IaWhatsappAdmin, ProveedorCatalogoIa, ProveedorIaWhatsapp, ResultadoComparacionIa, SimulacionIaWhatsapp } from "@bar/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { ErrorApiPanel, pedirAdmin } from "../../core/api/cliente";
 import { avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
@@ -10,7 +10,7 @@ import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { VistaMensajeWhatsapp } from "./VistaMensajeWhatsapp";
 
 const proveedores = {
-  reglas: { nombre: "Sin IA", descripcion: "Atención con las reglas de BarberHub." },
+  reglas: { nombre: "Reglas de BarberHub", descripcion: "Atención sin proveedor de IA para texto." },
   gemini: { nombre: "Google Gemini", descripcion: "Modelos Flash para conversación de alto volumen." },
   openai: { nombre: "OpenAI", descripcion: "Responses API con resultados estructurados." },
   deepseek: { nombre: "DeepSeek", descripcion: "Chat en modo JSON con razonamiento desactivado." },
@@ -28,7 +28,7 @@ const secciones = [
 ] as const;
 type Seccion = typeof secciones[number][0];
 
-const estados = { "sin-clave": "Sin clave", "sin-verificar": "Guardada, pendiente de verificación", verificada: "Verificada" };
+const estados = { "sin-clave": "Sin clave guardada", "sin-verificar": "Clave guardada · Pendiente de verificación", verificada: "Clave guardada · Verificada" };
 const errores: Record<string, string> = {
   credencial: "El proveedor rechazó la API Key o sus permisos.", "429": "El proveedor devolvió HTTP 429 (cuota o frecuencia).",
   "no-disponible": "No se pudo contactar al proveedor.", timeout: "El proveedor tardó demasiado en responder.",
@@ -89,44 +89,27 @@ const etapas: Record<string, string> = {
 const milisegundos = (ms: number) => ms < 0 ? "> 60.000" : Math.round(ms).toLocaleString("es-BO");
 const origenes = { whatsapp: "WhatsApp real", verificacion: "Prueba de conexión", simulacion: "Simulación", historico: "Histórico sin origen", voz: "Transcripción de voz" };
 
-function leerUltimaConexion(clave: string): ProveedorIaWhatsapp | undefined {
-  try {
-    const valor = window.localStorage.getItem(clave);
-    return valor && Object.hasOwn(proveedores, valor) ? valor as ProveedorIaWhatsapp : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
   const [seccion, setSeccion] = useState<Seccion>("proveedores");
   const [vista, setVista] = useState<{ barberiaId: string; proveedor: ProveedorIaWhatsapp }>();
   const [mensaje, setMensaje] = useState("");
-  const claveVista = `barberhub:ia:conexion:${barberiaId}`;
-  const ultimaConexion = useMemo(() => leerUltimaConexion(claveVista), [claveVista]);
   const ruta = `/barberias/${barberiaId}/whatsapp/ia`;
   const cache = useQueryClient();
   const clave = ["ia-whatsapp", barberiaId];
   const consulta = useQuery({ queryKey: clave, queryFn: () => pedirAdmin<IaWhatsappAdmin>(ruta) });
   const configuracion = consulta.data?.configuracion;
-  const pendientes = configuracion?.proveedores?.filter((p) => p.proveedor !== configuracion.proveedor &&
-    p.disponible && p.credencial === "sin-verificar" && !p.ultimoError) ?? [];
+  const guardadas = configuracion?.proveedores?.filter((p) => p.credencial !== "sin-clave") ?? [];
+  const proveedorInicial = configuracion?.proveedor === "reglas"
+    ? (guardadas.find((p) => p.credencial === "verificada") ?? guardadas[0])?.proveedor ?? "reglas"
+    : configuracion?.proveedor ?? "reglas";
   const administrar = (proveedor: ProveedorIaWhatsapp) => setVista({ barberiaId, proveedor });
-  const recordarConexion = (proveedor: ProveedorIaWhatsapp) => {
-    administrar(proveedor);
-    try {
-      // Solo la tarjeta del panel. Las credenciales y la selección de WhatsApp vienen del servidor.
-      window.localStorage.setItem(claveVista, proveedor);
-    } catch { /* El formulario también funciona sin almacenamiento del navegador. */ }
-  };
 
   return <Tarjeta titulo="Inteligencia artificial" descripcion="Usa una API Key de esta barbería y controla cuándo el asistente puede usarla.">
     {consulta.isPending ? <Cargando texto="Cargando inteligencia artificial…" /> :
       !consulta.data ? <ErrorCarga error={consulta.error} alReintentar={() => void consulta.refetch()} /> :
         <FormularioIa key={`${barberiaId}:${consulta.data.configuracion.version}`} datos={consulta.data} seccion={seccion} seleccionarSeccion={setSeccion}
-          proveedor={(vista?.barberiaId === barberiaId ? vista.proveedor : ultimaConexion) ??
-            (pendientes.length === 1 ? pendientes[0]?.proveedor : undefined) ?? consulta.data.configuracion.proveedor}
-          setProveedor={administrar} recordarConexion={recordarConexion} setMensaje={setMensaje}
+           proveedor={vista?.barberiaId === barberiaId ? vista.proveedor : proveedorInicial}
+           setProveedor={administrar} setMensaje={setMensaje}
           ruta={ruta} actualizar={async (nueva) => {
             if (nueva) {
               await cache.cancelQueries({ queryKey: clave });
@@ -140,15 +123,16 @@ export function SeccionIaWhatsapp({ barberiaId }: { barberiaId: string }) {
   </Tarjeta>;
 }
 
-function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, proveedor, setProveedor, recordarConexion, setMensaje }: {
+function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, proveedor, setProveedor, setMensaje }: {
   datos: IaWhatsappAdmin; ruta: string; actualizar: (nueva?: IaWhatsappAdmin["configuracion"]) => Promise<void>;
   seccion: Seccion; seleccionarSeccion: (seccion: Seccion) => void;
   proveedor: ProveedorIaWhatsapp; setProveedor: (proveedor: ProveedorIaWhatsapp) => void;
-  recordarConexion: (proveedor: ProveedorIaWhatsapp) => void; setMensaje: (mensaje: string) => void;
+  setMensaje: (mensaje: string) => void;
 }) {
   const { configuracion: cfg, consumo } = datos;
   const titulo = useId();
   const tituloVoz = useId();
+  const tituloConexion = useId();
   const [ocupado, setOcupado] = useState(false);
   const [simulacion, setSimulacion] = useState<SimulacionIaWhatsapp | null>(null);
   const [eliminar, setEliminar] = useState(false);
@@ -161,6 +145,11 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
   const seleccionado = catalogo.find((p) => p.proveedor === proveedor);
   const groq = catalogo.find((p) => p.proveedor === "groq");
   const modelo = seleccionado?.modelo ?? null;
+  const conexionesGuardadas = catalogo.filter((p) => p.credencial !== "sin-clave");
+  const estadoVoz = !groq || groq.credencial === "sin-clave" ? "Falta guardar la clave"
+    : !cfg.vozAutorizada ? (groq.credencial === "verificada" ? "Falta autorizar el uso de voz" : "Falta verificar la conexión")
+      : !datos.vozHabilitada ? "Transcripción apagada en el chatbot"
+        : datos.impedimentoWhatsapp || !cfg.datosRealesDisponibles || !groq.disponible ? "No disponible" : "Habilitada";
   const ultima = consumo.rendimiento?.ultimaRespuesta;
   const [ollamaInstalados, setOllamaInstalados] = useState<string[] | null>(null);
 
@@ -168,20 +157,24 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
     setOcupado(true);
     setMensaje("");
     try {
-      const r = await pedirAdmin<{ ok: boolean; error?: string } | { configuracion: IaWhatsappAdmin["configuracion"] } | undefined>(`${ruta}${sufijo}`, {
+      const r = await pedirAdmin<{ ok?: boolean; error?: string; configuracion?: IaWhatsappAdmin["configuracion"] } | undefined>(`${ruta}${sufijo}`, {
         metodo: "POST", cuerpo: { ...cuerpo, version: cfg.version },
       });
-      const nueva = r && "configuracion" in r ? r.configuracion : undefined;
-      const detalle = r && "ok" in r && !r.ok ? errores[r.error ?? ""] ?? "No se pudo verificar la conexión."
+      const nueva = r?.configuracion;
+      const guardada = nueva?.proveedores?.find((p) => p.proveedor === proveedor);
+      const detalle = r?.ok === false ? errores[r.error ?? ""] ?? "No se pudo verificar la conexión."
+        : sufijo === "/credencial" && guardada
+          ? `${proveedores[proveedor].nombre} · ${guardada.modelo}: ${estados[guardada.credencial]}.`
         : sufijo === "/seleccion" && nueva?.proveedor !== "reglas" && nueva?.impedimento
           ? `${exito} ${errores[nueva.impedimento] ?? "Queda un requisito pendiente para usar IA con clientes."}` : exito;
-      if (sufijo === "/credencial" || sufijo === "/seleccion") recordarConexion(proveedor);
       setMensaje(detalle);
       await actualizar(nueva);
+      return true;
     } catch (error) {
       avisarError(error);
       setMensaje(error instanceof Error ? error.message : "No se pudo completar la operación.");
       if (error instanceof ErrorApiPanel && error.estado === 409) await actualizar();
+      return false;
     } finally { setOcupado(false); }
   }
 
@@ -200,16 +193,16 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
     void enviar("/seleccion", { proveedor, modelo }, `${proveedores[proveedor].nombre} quedó seleccionado para WhatsApp.`);
   }
 
-  function guardarCredencial(e: FormEvent<HTMLFormElement>) {
+  async function guardarCredencial(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!seleccionado) return;
     const form = new FormData(e.currentTarget);
     const clave = String(form.get("clave") ?? "").trim();
     const cuentaId = String(form.get("cuentaId") ?? "").trim();
     const campoClave = e.currentTarget.elements.namedItem("clave");
-    if (campoClave instanceof HTMLInputElement) campoClave.value = "";
-    void enviar("/credencial", { proveedor, modelo: form.get("modelo"), ...(clave && { clave }), ...(cuentaId && { cuentaId }) },
-      `Conexión de ${proveedores[proveedor].nombre} guardada. Revisa su verificación antes de seleccionarla para WhatsApp.`);
+    const guardada = await enviar("/credencial", { proveedor, modelo: form.get("modelo"), ...(clave && { clave }), ...(cuentaId && { cuentaId }) },
+      `Conexión de ${proveedores[proveedor].nombre} guardada.`);
+    if (guardada && campoClave instanceof HTMLInputElement) campoClave.value = "";
   }
 
   async function consultarOllama() {
@@ -273,19 +266,16 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
         onClick={() => seleccionarSeccion(id)}>{etiqueta}</button>)}
     </nav>
     <div className="grid gap-1 rounded-lg border border-linea p-3 text-sm">
-      <p><strong>Proveedor seleccionado para WhatsApp:</strong> {proveedores[cfg.proveedor].nombre}{cfg.modelo && ` · ${cfg.modelo}`}</p>
-      <p><strong>Administrando:</strong> {proveedores[proveedor].nombre}{modelo && ` · ${modelo}`}</p>
+      <p><strong>Texto en WhatsApp:</strong> {proveedores[cfg.proveedor].nombre}{cfg.modelo && ` · ${cfg.modelo}`}
+        {cfg.proveedor !== "reglas" && ` · ${datos.impedimentoWhatsapp || cfg.impedimento !== null ? "No activo" : "Activo"}`}</p>
+      <p><strong>Conexiones guardadas:</strong> {conexionesGuardadas.map((p) => `${proveedores[p.proveedor].nombre} · ${p.modelo}`).join("; ") || "Ninguna"}</p>
+      <p><strong>Voz en WhatsApp:</strong> Groq Cloud · {cfg.modeloVoz ?? "whisper-large-v3-turbo"} · {estadoVoz}</p>
       <p><strong>Última respuesta por WhatsApp:</strong> {ultima ? <>
         {proveedores[ultima.motor as ProveedorIaWhatsapp]?.nombre ?? ultima.motor}{ultima.modelo && ` · ${ultima.modelo}`} ·{" "}
         <time dateTime={ultima.en}>{new Date(ultima.en).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}</time>
       </> : "Sin respuesta registrada todavía."}</p>
-      <p><strong>Credencial:</strong> {estados[cfg.credencial]}. <strong>Uso con clientes:</strong> {cfg.datosReales ? "aprobado" : "pendiente de aprobación"}.</p>
-      <p><strong>Estado en WhatsApp:</strong> {datos.impedimentoWhatsapp || cfg.impedimento
-        ? "La IA no está disponible para este flujo."
-          : cfg.impedimento === null ? "Activo para WhatsApp."
-          : "El servidor todavía no informa el estado de WhatsApp."}</p>
       {datos.impedimentoWhatsapp && <p>{errores[datos.impedimentoWhatsapp]}</p>}
-      {cfg.impedimento && <p>{errores[cfg.impedimento] ?? "La configuración actual impide usar IA."}</p>}
+      {cfg.proveedor !== "reglas" && cfg.impedimento && <p>{errores[cfg.impedimento] ?? "La configuración actual impide usar IA para texto."}</p>}
       {cfg.pausaHasta && <p>Fin de la pausa (UTC): <time dateTime={cfg.pausaHasta}>{cfg.pausaHasta.replace("T", " ").slice(0, 19)}</time>.</p>}
     </div>
     {seccion === "proveedores" && <section className="grid gap-4" aria-label="Proveedores y credenciales">
@@ -308,10 +298,12 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
                 }} />
               </span>
               <span className="text-tinta-suave">{marca.descripcion}</span>
-              <span className="break-words text-xs">{ficha ? `${ficha.modelos[0]?.plan} · ${ficha.modelos[0]?.id}` : "Incluido · disponible"}</span>
-              <span className="font-medium">{id === cfg.proveedor ? "Seleccionado para WhatsApp · " : ""}
-                {ficha ? !ficha.disponible ? "No disponible en el servidor" : ficha.ultimoError ? errores[ficha.ultimoError] ?? estados[ficha.credencial] :
-                  estados[ficha.credencial] : "Sin credenciales"}</span>
+              <span className="break-words text-xs">{ficha?.modelo ?? "Incluido"}</span>
+              <span className="font-medium">{id === cfg.proveedor ? "Seleccionado para texto · " : ""}
+                {ficha ? estados[ficha.credencial] : "Sin credenciales"}</span>
+              {ficha?.datosReales && <span>Uso con clientes aprobado</span>}
+              {ficha && !ficha.disponible && <span>No disponible en el servidor</span>}
+              {ficha?.ultimoError && <span>{errores[ficha.ultimoError] ?? "La última comprobación no fue exitosa."}</span>}
             </label>;
           })}
         </div>
@@ -319,8 +311,9 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
       {proveedor === cfg.proveedor && seleccionado && cfg.modelo !== modelo && <p className="text-sm">
         El modelo de esta conexión cambió. Verifícalo y selecciónalo para WhatsApp. Mientras no coincidan, el asistente usa reglas.
       </p>}
-      {seleccionado && <form key={proveedor} method="post" action={`/api/admin${ruta}/credencial`} onSubmit={guardarCredencial} className="grid gap-3 rounded-lg border border-linea p-4">
-        <h3 className="font-semibold">Conexión · {proveedores[proveedor].nombre}</h3>
+      {seleccionado && <form key={proveedor} method="post" action={`/api/admin${ruta}/credencial`} onSubmit={(e) => void guardarCredencial(e)}
+        aria-labelledby={tituloConexion} className="grid gap-3 rounded-lg border border-linea p-4">
+        <h3 id={tituloConexion} className="font-semibold">Conexión · {proveedores[proveedor].nombre}</h3>
         <fieldset className="grid gap-3 sm:grid-cols-2" disabled={ocupado || !seleccionado.disponible}>
           <label className="grid gap-1 text-sm">Modelo
             <select name="modelo" defaultValue={modelo ?? undefined} className="min-w-0 rounded-md border border-linea bg-papel p-2">
@@ -332,7 +325,8 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
           </label>
           <Campo etiqueta={proveedor === "cloudflare" || proveedor === "ollama" ? "Token nuevo" : "API Key nueva"}
             name="clave" type="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false} minLength={16} maxLength={512}
-            ayuda="Deja vacío para conservar la credencial del proveedor." />
+            required={seleccionado.credencial === "sin-clave"} ayuda={seleccionado.credencial === "sin-clave"
+              ? "Ingresa una clave para guardar la conexión." : "La clave guardada no se muestra. Deja el campo vacío para conservarla."} />
           {proveedor === "cloudflare" && <Campo etiqueta="Account ID de Cloudflare" name="cuentaId" pattern="[a-fA-F0-9]{32}" maxLength={32}
             ayuda="Solo es necesario al configurar o cambiar de cuenta." />}
           <Boton type="submit" className="justify-self-start">Guardar conexión</Boton>
@@ -370,7 +364,7 @@ function FormularioIa({ datos, ruta, actualizar, seccion, seleccionarSeccion, pr
         </>}
       </div>
       {seleccionado?.disponible && seleccionado.credencial === "sin-verificar" && <p className="text-sm text-tinta-suave">
-        {proveedores[proveedor].nombre} ya tiene una clave guardada. Pulsa «Probar conexión» y, cuando se verifique, «Seleccionar para WhatsApp».
+        Pulsa «Probar conexión». Cuando esté verificada, podrás aprobar su uso con clientes y seleccionarla para texto{proveedor === "groq" && ", o autorizar la transcripción en Voz"}.
       </p>}
       {seleccionado && (seleccionado.datosReales || cfg.datosRealesDisponibles && seleccionado.credencial === "verificada") && <div className="grid gap-2">
         {proveedor === "openrouter" && <p className="text-sm">Antes de aprobar, configura la cuenta o su guardrail en modo ZDR only, sin Safety Retention.</p>}

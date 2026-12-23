@@ -95,9 +95,11 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
   });
   api.post(`${base}/credencial`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
-    const datos = z.strictObject({ version, proveedor: proveedorIa, modelo, clave: claveIa.optional(), cuentaId: cuentaId.optional() }).parse(p.body);
+    const valido = z.strictObject({ version, proveedor: proveedorIa, modelo, clave: claveIa.optional(), cuentaId: cuentaId.optional() }).safeParse(p.body);
+    if (!valido.success) throw new ErrorValidacion("Revisa el modelo y el formato de la API Key o el token.");
+    const datos = valido.data;
     await ia.guardarCredencial(admin, id, datos.version, datos.proveedor, datos.modelo, datos.clave, datos.cuentaId);
-    return r.code(204).send();
+    return r.header("Cache-Control", "no-store").send({ configuracion: await ia.consultar(admin, id) });
   });
   api.post(`${base}/eliminar`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
@@ -114,7 +116,8 @@ export function registrarIaAdmin(api: FastifyInstance, ia: IaPorBarberia, origen
   api.post(`${base}/probar`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);
     const datos = z.strictObject({ version, proveedor: proveedorIa.optional() }).parse(p.body);
-    return r.header("Cache-Control", "no-store").send(await ia.probar(admin, id, datos.version, datos.proveedor));
+    const resultado = await ia.probar(admin, id, datos.version, datos.proveedor);
+    return r.header("Cache-Control", "no-store").send({ ...resultado, configuracion: await ia.consultar(admin, id) });
   });
   api.post(`${base}/aprobar-voz`, mutacion, async (p, r) => {
     const { admin, id } = ambito(p);

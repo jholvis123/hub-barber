@@ -47,7 +47,10 @@ export function useGuardarAjustesWhatsapp(barberiaId: string) {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: (cuerpo: AjustesWhatsappAdmin) => pedirAdmin(ruta(barberiaId), { metodo: "PUT", cuerpo }),
-    onSuccess: () => cache.invalidateQueries({ queryKey: clave(barberiaId) }),
+    onSuccess: () => Promise.all([
+      cache.invalidateQueries({ queryKey: clave(barberiaId) }),
+      cache.invalidateQueries({ queryKey: ["ia-whatsapp", barberiaId] }),
+    ]),
   });
 }
 

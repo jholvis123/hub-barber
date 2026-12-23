@@ -111,6 +111,7 @@ export class IaPorBarberia implements InterpretadorConversacion {
     this.autorizar(admin);
     const previa = await this.repo.leer(id, proveedor) ?? inicial;
     if (previa.version !== version) throw new ErrorConflicto("La configuración cambió. Recarga antes de guardar.");
+    if (!clave && !previa.claveCifrada) throw new ErrorReglaNegocio("Ingresa la API Key o el token del proveedor antes de guardar la conexión.");
     await this.repo.actualizar(id, version, this.cambiosCredencial(id, proveedor, previa, modelo, clave, cuentaId),
       admin.actor, clave ? "ia.guardar-clave" : "ia.configurar-modelo", proveedor);
   }
@@ -371,8 +372,9 @@ export class IaPorBarberia implements InterpretadorConversacion {
     if (proveedor === "cloudflare" && (!cuentaId || !/^[a-f0-9]{32}$/i.test(cuentaId))) throw new ErrorReglaNegocio("Cloudflare requiere un Account ID válido.");
     if (previa.claveCifrada && cuentaId !== previa.cuentaId && !clave) throw new ErrorReglaNegocio("Para cambiar de cuenta, guarda un token nuevo.");
     const cambios: Partial<ConfiguracionIa> = { modelo, cuentaId };
-    if (clave || modelo !== previa.modelo || cuentaId !== previa.cuentaId) Object.assign(cambios, reiniciarVerificacion);
-    if (clave) {
+    const reemplazarClave = !!clave && (cuentaId !== previa.cuentaId || this.descifrar(id, previa) !== clave);
+    if (reemplazarClave || modelo !== previa.modelo || cuentaId !== previa.cuentaId) Object.assign(cambios, reiniciarVerificacion);
+    if (clave && reemplazarClave) {
       if (!this.cifrado) throw new ErrorReglaNegocio("El cifrado BYOK no está configurado en el servidor.");
       cambios.claveCifrada = this.cifrado.cifrar(clave, this.ambito(id, proveedor, cuentaId));
       cambios.vozAutorizada = false;

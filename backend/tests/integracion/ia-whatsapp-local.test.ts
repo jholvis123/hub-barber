@@ -177,8 +177,16 @@ it.skipIf(!urlPrueba)("simula una conversación completa con BYOK sin autorizar 
     const base = ruta.replace(/\/simular$/, "");
     const post = (sufijo: string, payload: object) => app.inject({ method: "POST", url: `${base}${sufijo}`, headers, payload });
     const claveNueva = { proveedor: "groq", modelo: MODELOS_IA.groq, clave: "clave-ficticia-groq-simulador", version: 1 };
+    expect((await post("/credencial", { ...claveNueva, clave: undefined })).statusCode).toBe(422);
     const simultaneas = await Promise.all([post("/credencial", claveNueva), post("/credencial", claveNueva)]);
-    expect(simultaneas.map((r) => r.statusCode).sort()).toEqual([204, 409]);
+    expect(simultaneas.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    const guardada = simultaneas.find((r) => r.statusCode === 200)!;
+    expect(guardada.headers["cache-control"]).toBe("no-store");
+    expect(guardada.json()).toMatchObject({ configuracion: { version: 2, proveedor: "gemini", proveedores: expect.arrayContaining([
+      expect.objectContaining({ proveedor: "groq", modelo: MODELOS_IA.groq, credencial: "sin-verificar" }),
+    ]) } });
+    expect(guardada.body).not.toContain(claveNueva.clave);
+    expect(guardada.body).not.toContain("claveCifrada");
     expect((await post("/probar", { proveedor: "groq", version: 2 })).json()).toMatchObject({ ok: true });
     expect((await app.inject({ url: base, headers })).json().configuracion).toMatchObject({
       proveedor: "gemini", credencial: "verificada", proveedores: expect.arrayContaining([
@@ -523,7 +531,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     const credencialGroq = "credencial-groq-ficticia-paridad";
     const credencialDeepSeek = "credencial-deepseek-ficticia-paridad";
     expect((await post(id, "", superadmin, { ...conf, version: 2, proveedor: "deepseek", modelo: MODELOS_IA.deepseek, clave: credencialDeepSeek })).statusCode).toBe(204);
-    expect((await post(id, "/credencial", superadmin, { version: 3, proveedor: "groq", modelo: qwen, clave: credencialGroq })).statusCode).toBe(204);
+    expect((await post(id, "/credencial", superadmin, { version: 3, proveedor: "groq", modelo: qwen, clave: credencialGroq })).statusCode).toBe(200);
     const seleccion = { version: 4, proveedor: "groq", modelo: qwen };
     expect((await post(id, "/seleccion", superadmin, seleccion)).statusCode).toBe(422);
     expect((await post(id, "/probar", superadmin, { version: 4, proveedor: "groq" })).json()).toMatchObject({ ok: true });
@@ -556,6 +564,9 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect((await app.inject({ url: base(id), headers: nuevaSesion })).json()).toMatchObject({
       configuracion: { proveedor: "groq", modelo: qwen, version: 8, impedimento: null, ...estilo },
     });
+    expect((await post(id, "/credencial", nuevaSesion, { ...seleccion, version: 8, clave: credencialGroq })).json()).toMatchObject({
+      configuracion: { proveedor: "groq", modelo: qwen, version: 9, credencial: "verificada", datosReales: true, impedimento: null },
+    });
     const mensajeGroq = "¿Me puedes contar bien qué cortes ofrecen?";
     await hola(2, "15915550149", mensajeGroq);
     expect(llamadasCambio.at(-1)).toEqual({ host: "api.groq.com", modelo: qwen, clave: `Bearer ${credencialGroq}` });
@@ -571,7 +582,7 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
       consumo: { rendimiento: { ultimaRespuesta: { motor: "reglas", modelo: null } },
         modelos: expect.arrayContaining([expect.objectContaining({ proveedor: "groq", modelo: qwen, origen: "whatsapp", exitos: 1, fallos: 1 })]) },
     });
-    expect((await post(id, "/credencial", nuevaSesion, { version: 8, proveedor: "groq", modelo: MODELOS_IA.groq })).statusCode).toBe(204);
+    expect((await post(id, "/credencial", nuevaSesion, { version: 9, proveedor: "groq", modelo: MODELOS_IA.groq })).statusCode).toBe(200);
     expect((await app.inject({ url: base(id), headers: nuevaSesion })).json()).toMatchObject({
       configuracion: { proveedor: "groq", modelo: qwen, impedimento: "sin-verificar",
         proveedores: expect.arrayContaining([expect.objectContaining({ proveedor: "groq", modelo: MODELOS_IA.groq })]) },
