@@ -123,11 +123,11 @@ describe("el barbero elegido responde", () => {
   it("«Sí, las tomo»: se le propone a cada cliente, con él primero, y se avisa al que no viene", async () => {
     const t = await pedido();
     const r = await t.caso.responder(barberia, { id: MATEO, nombre: "Mateo Cruz" }, t.id, true);
-    expect(texto(r)).toContain("¡Gracias, Mateo! Le pregunto a cada cliente");
+    expect(texto(r)).toContain("¡Gracias, Mateo! Avisé por WhatsApp");
     expect(t.d.reubicar.proponer).toHaveBeenCalledWith(barberia, expect.objectContaining({ id: DIEGO }), FECHA, "personales",
       { preferidoId: MATEO, diaCerrado: true });
     expect(t.avisos.at(-1)).toMatchObject({ para: "+59170000001", m: { texto: "✅ *Mateo* aceptó tomar tus citas.\n\nListo. Avisé a tus clientes de mañana." } });
-    expect(texto(await t.caso.responder(barberia, { id: MATEO, nombre: "Mateo Cruz" }, t.id, true))).toBe("Ese pedido ya quedó resuelto.");
+    expect(texto(await t.caso.responder(barberia, { id: MATEO, nombre: "Mateo Cruz" }, t.id, true))).toBe("Ese pedido ya está vencido o quedó resuelto.");
     expect(t.d.reubicar.proponer).toHaveBeenCalledOnce();
   });
 
@@ -163,6 +163,6 @@ describe("el barbero elegido responde", () => {
     expect(dueno).toMatchObject({ para: DUENO, m: { texto: expect.stringContaining("le pidió a *Mateo* que tome sus citas, pero no respondió en una hora") } });
     expect(await t.caso.vencer({ barberiaId: "b1", traspasoId: t.id }, barberia)).toBe(false);
     // Una respuesta tardía ya no mueve nada.
-    expect(texto(await t.caso.responder(barberia, { id: MATEO, nombre: "Mateo Cruz" }, t.id, true))).toBe("Ese pedido ya quedó resuelto.");
+    expect(texto(await t.caso.responder(barberia, { id: MATEO, nombre: "Mateo Cruz" }, t.id, true))).toBe("Ese pedido ya está vencido o quedó resuelto.");
   });
 });

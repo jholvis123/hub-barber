@@ -15,6 +15,7 @@ import type { ClaveAtencion } from "../../application/bot-whatsapp/puertos/atenc
 import type { TurnoIa } from "../../application/bot-whatsapp/puertos/consumo-ia.js";
 import { ErrorProveedorIa } from "../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
 import { prepararNotaVoz, transcribirVozGroq } from "../../infrastructure/mensajeria/ia/transcribir-voz-groq.js";
+import type { ResultadoNotaVoz } from "../../application/bot-whatsapp/casos/atender-mensaje-entrante.js";
 
 export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
   const consumo = new ConsumoIaPrisma(db);
@@ -38,30 +39,30 @@ export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
   } : undefined;
   return {
     byok, proteccion, medicion,
-    async transcribir(clave: ClaveAtencion, operacion: string, descargar: () => Promise<Buffer | undefined>, vigente: () => Promise<boolean>) {
+    async transcribir(clave: ClaveAtencion, operacion: string, descargar: () => Promise<Buffer | undefined>, vigente: () => Promise<boolean>): Promise<ResultadoNotaVoz> {
       const id = clave.barberiaId;
       if (!e.WHATSAPP_APP_SECRET) {
         medicion.consultaIa("groq", "", undefined, "voz-webhook-sin-firma");
-        return null;
+        return { fallo: "no-disponible" };
       }
       const { cfg, clave: secreto } = await byok.credencialVoz(id);
       const modelo = MODELOS_VOZ_GROQ.find((m) => m === cfg?.modeloVoz) ?? MODELOS_VOZ_GROQ[0];
       const registrar = (error?: string, ms?: number) => medicion.consultaIa("groq", modelo, ms, error);
       if (!secreto || !cfg) {
         registrar(!e.WHATSAPP_IA_DATOS_REALES ? "voz-datos-reales-desactivados" : !cfg?.vozAutorizada ? "voz-sin-aprobacion" : "voz-sin-credencial");
-        return null;
+        return { fallo: "no-disponible" };
       }
       const turno: TurnoIa = {
         barberiaId: id, dia: diaConsumoIa(reloj.ahora()), proveedor: "groq", modelo,
         origen: "voz", reservaTokens: 0, cliente: { clave, operacion, limite: cfg.consultasClienteDia },
       };
-      if (!await vigente()) return null;
+      if (!await vigente()) return { fallo: "no-disponible" };
       const rechazo = await consumo.reservarConMotivo(turno, {
         solicitudes: cfg.audiosDia, tokens: 0, mes: { solicitudes: cfg.audiosMes, tokens: 0 },
       });
       if (rechazo) {
         registrar(`voz-${rechazo}`);
-        return null;
+        return { fallo: rechazo.startsWith("cuota-") ? "cupo" : "no-disponible" };
       }
       let segundosAudio = 0;
       let texto: string | null = null;
@@ -69,28 +70,28 @@ export function componerIaWhatsapp(e: Entorno, db: BaseDatos, reloj: Reloj) {
       let msProveedor: number | undefined;
       try {
         const ogg = await medicion.medir("voz-descarga", descargar);
-        if (!ogg) return null;
+        if (!ogg) return { fallo: "no-entendida" };
         error = "voz-audio-invalido";
         const nota = await medicion.medir("voz-decodificacion", () => prepararNotaVoz(ogg));
-        if (!nota) return null;
+        if (!nota) return { fallo: "no-entendida" };
         error = "voz-autorizacion-o-turno-cambio";
         const actual = await byok.credencialVoz(id);
-        if (!await vigente() || actual.cfg?.version !== cfg.version || actual.clave !== secreto) return null;
+        if (!await vigente() || actual.cfg?.version !== cfg.version || actual.clave !== secreto) return { fallo: "no-disponible" };
         error = "voz-proveedor";
         segundosAudio = Math.ceil(nota.segundos);
         const inicio = performance.now();
         try {
           const resultado = await medicion.medir("proveedor", () => transcribirVozGroq(secreto, nota.wav, modelo));
-          texto = resultado && [...resultado].length <= cfg.maxCaracteres ? resultado : null;
+          texto = resultado && /[\p{L}\p{N}]/u.test(resultado) && [...resultado].length <= cfg.maxCaracteres ? resultado : null;
           error = texto ? undefined : "voz-sin-transcripcion-util";
-          return texto;
+          return texto ? { texto } : { fallo: "no-entendida" };
         } finally {
           msProveedor = performance.now() - inicio;
         }
       } catch (err) {
         if (err instanceof ErrorProveedorIa) error = `voz-${err.codigo}`;
         else if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) error = `${error}-timeout`;
-        return null;
+        return { fallo: err instanceof ErrorProveedorIa && err.codigo === "429" ? "cupo" : "no-disponible" };
       } finally {
         registrar(error, msProveedor);
         const tarifa = modelo === MODELOS_VOZ_GROQ[0] ? 40_000 : 111_000;

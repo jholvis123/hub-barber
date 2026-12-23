@@ -1,8 +1,9 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaCancelacionBarberia } from "../../compartido/mensajeria/tareas-reserva.js";
-import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import { enviarDentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import * as textos from "../mensajes/textos.js";
+import { comoTexto } from "../mensajes/mensaje-saliente.js";
 import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
 import { numeroParaVentana, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
@@ -40,22 +41,23 @@ export class AvisarCancelacionBarberia {
     if (!ultimo) return { resultado: "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
-    if (!dentroDeVentana(ultimo, this.d.reloj.ahora())) {
-      const plantillas = plantillasDe(barberia, this.d.config);
-      const plantilla = plantillas.cancelacion;
-      if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
-      await this.d.enviador.enviar(barberia, reserva.telefono, {
-        tipo: "plantilla",
-        nombre: plantilla,
-        idioma: plantillas.idioma,
-        parametros: textos.parametrosPlantilla(aviso),
-      });
-      return { resultado: "plantilla-enviada" };
-    }
-
-    const token = await this.d.firmador.firmarInvitacion({ barberiaId, telefono: reserva.telefono, nombre: reserva.nombreCliente });
-    const url = enlaceReserva(this.d.config.urlFrontend, barberia.slug, token);
-    await this.d.enviador.enviar(barberia, reserva.telefono, textos.canceladaPorBarberia(aviso, url));
-    return { resultado: "enviado" };
+    const envio = await enviarDentroDeVentana(ultimo, this.d.reloj.ahora(), async () => {
+      const token = await this.d.firmador.firmarInvitacion({ barberiaId, telefono: reserva.telefono, nombre: reserva.nombreCliente });
+      const url = enlaceReserva(this.d.config.urlFrontend, barberia.slug, token);
+      const mensaje = textos.canceladaPorBarberia(aviso, url);
+      return this.d.enviador.enviar(barberia, reserva.telefono,
+        barberia.ajustesWhatsapp?.presentacion?.interactivos === false ? comoTexto(mensaje) : mensaje);
+    });
+    if (envio.entregado) return { resultado: "enviado" };
+    const plantillas = plantillasDe(barberia, this.d.config);
+    const plantilla = plantillas.cancelacion;
+    if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
+    await this.d.enviador.enviar(barberia, reserva.telefono, {
+      tipo: "plantilla",
+      nombre: plantilla,
+      idioma: plantillas.idioma,
+      parametros: textos.parametrosPlantilla(aviso),
+    });
+    return { resultado: "plantilla-enviada" };
   }
 }

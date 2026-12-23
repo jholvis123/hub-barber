@@ -1,5 +1,6 @@
 import type { BaseDatos } from "../prisma.js";
 import type { RegistroMensajes } from "../../../application/bot-whatsapp/puertos/registro-mensajes.js";
+import type { ClaveAtencion } from "../../../application/bot-whatsapp/puertos/atencion-whatsapp.js";
 import type { MensajeEntrante } from "../../../application/bot-whatsapp/mensajes/mensaje-entrante.js";
 import { esImagenAlmacen, type MensajeSaliente } from "../../../application/bot-whatsapp/mensajes/mensaje-saliente.js";
 
@@ -55,5 +56,18 @@ export class RegistroMensajesPrisma implements RegistroMensajes {
       select: { creadoEn: true, eventoEn: true },
     });
     return fila?.eventoEn ?? fila?.creadoEn ?? null;
+  }
+
+  async botonesEnviados({ barberiaId, phoneNumberId, destinatario }: ClaveAtencion, desde: Date, hasta: Date, avisoId?: string): Promise<string[]> {
+    const fila = await this.db.mensajeWhatsapp.findFirst({
+      where: { barberiaId, phoneNumberId, telefono: destinatario, direccion: "SALIENTE",
+        creadoEn: { gte: desde, lte: hasta }, waMessageId: avisoId ?? { not: null }, estadoEnvio: { in: ["aceptado", "sent", "delivered", "read"] } },
+      orderBy: [{ creadoEn: "desc" }, { id: "desc" }],
+      select: { contenido: true, tipo: true, origenAtencion: true },
+    });
+    if (fila?.tipo !== "botones" || fila.origenAtencion !== "automatico") return [];
+    const contenido = fila.contenido as { botones?: { id?: unknown }[] } | null;
+    return Array.isArray(contenido?.botones)
+      ? contenido.botones.flatMap((b) => typeof b?.id === "string" ? [b.id] : []) : [];
   }
 }

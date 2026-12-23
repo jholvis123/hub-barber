@@ -175,6 +175,15 @@ describe("aviso de reserva creada", () => {
     expect(programados).toEqual([new Date("2026-12-16T12:00:00Z")]);
   });
 
+  it("dentro de la ventana envía una confirmación legible en texto cuando los botones están apagados", async () => {
+    registro.ultimo = AHORA;
+    const propia: BarberiaMensajeria = { ...barberia, ajustesWhatsapp: {
+      ...AJUSTES_WHATSAPP, presentacion: { imagenes: "todas", interactivos: false },
+    } };
+    expect(await notificar(propia).ejecutar(datos)).toEqual({ resultado: "enviado" });
+    expect(enviados[0]!.mensaje).toMatchObject({ tipo: "texto", texto: expect.stringContaining("«mis citas»") });
+  });
+
   it("programa con el plazo de la barbería y puede apagar el recordatorio sin apagar la confirmación", async () => {
     registro.ultimo = AHORA;
     const propia = { ...barberia, ajustesWhatsapp: { ...AJUSTES_WHATSAPP, horasRecordatorio: 4 } };
@@ -280,6 +289,20 @@ describe("recordatorio", () => {
     registro.ultimo = new Date("2026-12-01T09:00:00Z");
     config.plantillas.recordatorio = "recordatorio_cita";
     expect(await recordar().ejecutar(datos)).toEqual({ resultado: "plantilla-enviada" });
+  });
+
+  it.each([true, false])("si Meta cerró la ventana, usa la plantilla solo si está configurada (%s)", async (conPlantilla) => {
+    registro.ultimo = AHORA;
+    config.plantillas.recordatorio = conPlantilla ? "recordatorio_cita" : null;
+    const intentos: MensajeSaliente["tipo"][] = [];
+    const enviador = new EnviadorMensajes({ enviar: async (_numero, _telefono, mensaje) => {
+      intentos.push(mensaje.tipo);
+      if (mensaje.tipo !== "plantilla") throw Object.assign(new Error("Ventana cerrada"), { codigoMeta: 131047, estadoHttp: 400 });
+      return { waMessageId: "wamid.plantilla" };
+    } }, registro);
+    const caso = new EnviarRecordatorio({ ...deps(), enviador, reservas, registro, config });
+    expect(await caso.ejecutar(datos)).toEqual({ resultado: conPlantilla ? "plantilla-enviada" : "fuera-de-ventana-sin-plantilla" });
+    expect(intentos).toEqual(conPlantilla ? ["botones", "plantilla"] : ["botones"]);
   });
 });
 

@@ -1,7 +1,8 @@
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaAvisoEquipo } from "../../compartido/mensajeria/tareas-reserva.js";
-import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import { enviarDentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import * as textos from "../mensajes/textos.js";
+import { comoTexto } from "../mensajes/mensaje-saliente.js";
 import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
 import { numeroParaVentana, type BarberiaMensajeria, type ContactoEquipo, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
@@ -76,10 +77,12 @@ export class AvisarEquipo {
     const aviso = armarAviso(barberia, reserva);
     const ultimo = await this.d.registro.ultimoEntrante(barberia.id, contacto.telefono, numeroParaVentana(barberia));
 
-    if (dentroDeVentana(ultimo, this.d.reloj.ahora())) {
-      await this.d.enviador.enviar(barberia, contacto.telefono, textos.avisoEquipo(evento, aviso, reserva.telefono, reserva.estado));
-      return "enviado";
-    }
+    const envio = await enviarDentroDeVentana(ultimo, this.d.reloj.ahora(), () => {
+      const mensaje = textos.avisoEquipo(evento, aviso, reserva.telefono, reserva.estado);
+      return this.d.enviador.enviar(barberia, contacto.telefono,
+        barberia.ajustesWhatsapp?.presentacion?.interactivos === false ? comoTexto(mensaje) : mensaje);
+    });
+    if (envio.entregado) return "enviado";
 
     const plantillas = plantillasDe(barberia, this.d.config);
     const plantilla = plantillas.equipo;

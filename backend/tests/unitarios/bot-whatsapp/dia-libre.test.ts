@@ -132,7 +132,7 @@ describe("día libre por WhatsApp", () => {
 
   it("con citas: no cierra la agenda y avisa al dueño con las citas", async () => {
     const inicio = new Date(Date.now() + 26 * 3_600_000);
-    const c = preparar([{ id: "r1", inicio, fin: new Date(+inicio + 1_800_000), cliente: "Juan Pérez", telefono: "+59170000009", servicio: "Corte" }]);
+    const c = preparar([{ id: "r1", inicio, fin: new Date(+inicio + 1_800_000), cliente: "Juan Pérez", telefono: "+59170000009", servicio: "Corte", servicioId: "s1" }]);
     await c.mandar({ texto: "hoy no vengo" });
     // Aunque el barbero toque un botón viejo de confirmar, con citas no se cierra.
     await c.mandar({ tipo: "boton", texto: "Sí, cerrar", botonId: idBotonDiaLibre(manana()) });
@@ -220,7 +220,7 @@ describe("asistente del equipo", () => {
   } as BarberiaMensajeria;
   function preparar(extra: Record<string, unknown> = {}) {
     const enviados: { para: string; m: MensajeSaliente }[] = [];
-    const agendaEquipo = vi.fn(async (_b: unknown, telefono: string, _f?: string, deBarbero?: string) => telefono === DUENO && deBarbero
+    const agendaEquipo = vi.fn(async (_b: unknown, telefono: string, _f?: string, deBarbero?: string | null) => telefono === DUENO && deBarbero
       ? [{ inicio: new Date("2026-12-23T15:00:00Z"), servicio: "Barba", barbero: "Ale Vargas", cliente: null }]
       : telefono === BARBERO
       ? [{ inicio: new Date("2026-12-23T14:00:00Z"), servicio: "Corte", barbero: "Diego Rojas", cliente: "Juan Pérez" }]
@@ -259,8 +259,8 @@ describe("asistente del equipo", () => {
   it("al barbero: su menú habla solo de sus citas y ofrece avisar el día libre", async () => {
     const c = preparar();
     await c.mandar(BARBERO, { texto: "Hola" });
-    expect(c.ultimo().cuerpo).toContain("Hola Diego");
-    expect(c.ultimo().cuerpo).toContain("solo *tus* citas");
+    expect(c.ultimo().cuerpo).toContain("Hola, Diego");
+    expect(c.ultimo().cuerpo).toContain("tus citas o tus horas libres");
     expect(c.ultimo().botones!.map((b) => b.id)).toEqual([idBotonCitasEquipo("hoy"), idBotonCitasEquipo("manana"), idBotonPedirLibre]);
   });
 
@@ -286,8 +286,7 @@ describe("asistente del equipo", () => {
   it("al admin: su propio menú y las citas de toda la barbería", async () => {
     const c = preparar();
     await c.mandar(DUENO, { texto: "hola" });
-    expect(c.ultimo().cuerpo).toContain("número del admin");
-    expect(c.ultimo().cuerpo).toContain("días libres que avisen los barberos");
+    expect(c.ultimo().cuerpo).toContain("las citas de todos, las de un barbero o los horarios libres");
     await c.mandar(DUENO, { texto: "citas de mañana" });
     expect(c.ultimo().texto).toContain("Mañana la barbería tiene 2 citas");
     expect(c.ultimo().texto).toContain("· Ale Vargas");
@@ -306,7 +305,7 @@ describe("asistente del equipo", () => {
     const c = preparar({ horasLibres });
     await c.mandar(BARBERO, { texto: "qué horas libres tengo mañana" });
     expect(horasLibres).toHaveBeenLastCalledWith(expect.anything(), "m1", expect.any(String));
-    expect(c.ultimo().cuerpo).toBe("Horas libres tuyas mañana: 10:00, 10:30.");
+    expect(c.ultimo().cuerpo).toBe("Tus horas libres mañana: 10:00, 10:30.");
     await c.mandar(DUENO, { texto: "horarios disponibles de hoy" });
     expect(c.ultimo().cuerpo).toBe("Horas libres hoy:\n• *Diego Rojas*: 10:00, 10:30\n• *Ale Vargas*: sin horas libres");
   });
@@ -321,6 +320,21 @@ describe("asistente del equipo", () => {
   it("lo que no entiende lo dice y muestra el menú", async () => {
     const c = preparar();
     await c.mandar(BARBERO, { texto: "pásame el wifi" });
-    expect(c.ultimo().cuerpo).toMatch(/^No entendí eso\. 👋 Hola Diego/);
+    expect(c.ultimo().cuerpo).toMatch(/^No entendí bien el pedido\. Puedo mostrarte tus citas/);
+  });
+
+  it("si la barbería usa solo texto, un barbero puede consultar sus citas y responder sin menú", async () => {
+    const soloTexto = { ...barberia, ajustesWhatsapp: {
+      ...AJUSTES_WHATSAPP, chatbot: true, presentacion: { ...AJUSTES_WHATSAPP.presentacion, interactivos: false },
+    } };
+    const c = preparar({
+      directorio: { porPhoneNumberId: async () => soloTexto, porId: async () => soloTexto, contactosEquipo: async () => [],
+        telefonoDueno: async () => DUENO, esDelEquipo: async () => true },
+      horasLibres: vi.fn(async () => []),
+    });
+    await c.mandar(BARBERO, { texto: "Mis citas de mañana" });
+    expect(c.ultimo()).toMatchObject({ tipo: "texto", texto: expect.stringContaining("Mañana tienes 1 cita") });
+    await c.mandar(BARBERO, { texto: "Muchas gracias" });
+    expect(c.ultimo()).toMatchObject({ tipo: "texto", texto: "¡Con gusto! Si necesitas algo más de la agenda, dime." });
   });
 });

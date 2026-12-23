@@ -1,6 +1,6 @@
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaRecordatorio } from "../../compartido/mensajeria/tareas-reserva.js";
-import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import { enviarDentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import * as textos from "../mensajes/textos.js";
 import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
@@ -39,15 +39,14 @@ export class EnviarRecordatorio {
     if (!ultimo) return { resultado: "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
-    if (dentroDeVentana(ultimo, ahora)) {
-      const ajustes = barberia.ajustesWhatsapp;
-      await this.d.enviador.enviar(barberia, reserva.telefono, textos.recordatorio(aviso, {
+    const ajustes = barberia.ajustesWhatsapp;
+    const envio = await enviarDentroDeVentana(ultimo, this.d.reloj.ahora(), () =>
+      this.d.enviador.enviar(barberia, reserva.telefono, textos.recordatorio(aviso, {
         interactivos: ajustes?.presentacion?.interactivos !== false,
         cancelar: ajustes?.funciones.cancelaciones !== false,
         reprogramar: !!ajustes?.chatbot && ajustes.funciones.reservas,
-      }));
-      return { resultado: "enviado" };
-    }
+      })));
+    if (envio.entregado) return { resultado: "enviado" };
 
     const plantillas = plantillasDe(barberia, this.d.config);
     const plantilla = plantillas.recordatorio;

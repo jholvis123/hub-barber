@@ -6,10 +6,17 @@ import type { EntradaInterpretacion } from "../puertos/interpretador-conversacio
 const COMANDOS = new Set(["hola", "menu", "web", "equipo", "servicios", "barberos", "horarios", "reservar", "cancelar", "reprogramar", "mas", "anterior", "confirmar", "confirmar cita"]);
 const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const ORDINALES = ["primer[oa]?", "segund[oa]", "tercer[oa]?", "cuart[oa]", "quint[oa]", "sext[oa]", "septim[oa]", "octav[oa]"];
+const CONSULTA_CITAS = /\b(?:mis (?:citas|reservas|turnos)|que (?:citas|reservas|turnos|horarios) tengo|(?:tengo|me queda) (?:alguna|una) (?:cita|reserva)|cuando es mi (?:cita|reserva))\b/;
+const SEGUIR_CON_CITAS = /^(?:y )?las? (?:de|del) (?:hoy|manana|pasado|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/;
+export const CANCELAR_TODAS = /^(?:(?:hola|buenas)[, ]+)?(?:(?:quiero|quisiera|necesito|puedes) )?cancel(?:ar|a|ame) (?:todo|tod[oa]s(?: (?:mis |las |los )?(?:citas|turnos|reservas))?)(?:,? (?:por favor|porfa))?$/;
 export const OPCIONES_CHAT_POR_PAGINA = 4;
 
 export function normalizarChat(texto: string): string {
   return texto.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/^[¿¡]+|[.!?]+$/g, "").trim();
+}
+
+export function esAgradecimiento(texto: string): boolean {
+  return /^(?:muchas |mil )?gracias(?: por (?:la ayuda|ayudarme))?$/.test(normalizarChat(texto));
 }
 
 export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string): string | null {
@@ -29,12 +36,14 @@ export function reglaChat(texto: string, estado: EstadoConversacion, hoy: string
   if (/\b(?:no se que (?:hacerme|corte|elegir)|que me (?:puedes recomendar|recomiendas))\b/.test(comando)) {
     return /\b(?:reserva|reservar|agendar)\b/.test(comando) ? "recomendar_reserva" : "recomendar";
   }
-  if (/^(mis citas|mis reservas|ver mis citas)$/.test(comando)) return "mis_citas";
+  if (CANCELAR_TODAS.test(comando)) return "cancelar-todas";
+  if (CONSULTA_CITAS.test(comando) && !/\b(?:cancel\w*|anul\w*|reprogram\w*|cambi\w*|mover|confirm\w*|libres|disponibles)\b/.test(comando)) return "mis_citas";
+  if (estado.viendoCitas && SEGUIR_CON_CITAS.test(comando) && !/\b(?:cancel\w*|anul\w*|mover|cambi\w*|confirm\w*)\b/.test(comando)) return "mis_citas";
   if (estado.opciones?.length || estado.agenda?.opciones.length && (estado.intencion === "horarios" || !estado.intencion || estado.paso === "hora")) {
-    const ordinal = ORDINALES.findIndex((patron) => new RegExp(`^(?:con )?(?:(?:el|la) )?${patron}(?: opcion| horario)?$`).test(comando));
+    const ordinal = ORDINALES.findIndex((patron) => new RegExp(`^(?:con )?(?:(?:el|la) )?${patron}(?: opcion| horario| cita)?$`).test(comando));
     if (ordinal >= 0) return String(ordinal + 1);
   }
-  if (/^(si|si,? (?:confirmo|confirmame|confirmala)|de acuerdo|si,? cancela(la)?|si,? reserva(la)?)$/.test(comando)) {
+  if (/^(si|si,? (?:acepto|confirmo|confirmame|confirmala)|de acuerdo|si,? cancela(la)?|si,? reserva(la)?)$/.test(comando)) {
     if (estado.paso === "confirmar" && !comando.includes("cancela")) return "confirmar";
     if (estado.paso === "confirmar-cancelacion" && !comando.includes("reserva")) return "confirmar";
     if (estado.paso === "confirmar-cita" && !comando.includes("cancela")) return "confirmar cita";
@@ -65,6 +74,7 @@ export function intencionPorPalabras(texto: string): string | null {
   if (/\b(mis citas|mis reservas|mi cita|mi reserva|tengo (?:una )?(?:cita|reserva))\b/.test(t)) return "mis_citas";
   if (/\b(ayuda|opciones|menu|informacion|info)\b/.test(t)) return "menu";
   if (/\b(precios?|cuanto (?:cuesta|sale|vale|cobran)|servicios|catalogo|que hacen)\b/.test(t)) return "servicios";
+  if (/\b(?:que|cuales|cuantos) (?:horarios|turnos|cupos|horas) (?:tienen|hay|quedan)\b|\b(?:turnos|cupos|horas) (?:libres?|disponibles?)\b/.test(t)) return "horarios";
   if (/\b(reserv\w*|agend\w*|turno|cita|citas|sacar hora)\b/.test(t)) return "reservar";
   if (/\b(horarios?|disponib\w*|libres?|atienden|abren|hay campo|queda campo)\b/.test(t)) return "horarios";
   if (/\b(barberos?|estilistas?|equipo|quien atiende)\b/.test(t)) return "barberos";

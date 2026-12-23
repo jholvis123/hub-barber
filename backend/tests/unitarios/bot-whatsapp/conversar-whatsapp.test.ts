@@ -16,7 +16,7 @@ const barberia: BarberiaPublicaDto = {
   whatsappNumero: null, zonaHoraria: "America/La_Paz", moneda: "BOB", tema: { id: "base", marca: {} },
   pasosReserva: [], estiloServicios: "desplegable", estiloBarberos: "clasico",
   servicios: [{ id: "s1", nombre: "Corte", descripcion: null, precioCentavos: 4000, precioTexto: "Bs 40", duracionMin: 30, media: null }],
-  barberos: [{ id: "m1", nombre: "Barbero", especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, servicioIds: ["s1"] }],
+  barberos: [{ id: "m1", nombre: "Barbero", especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, servicioIds: ["s1"], trabajos: [] }],
 };
 const reserva: ReservaDto = {
   id: "r1", estado: "PENDIENTE", fecha, hora: "10:00", inicio, fin: `${fecha}T14:30:00.000Z`,
@@ -30,7 +30,7 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
   const confirmar = vi.fn().mockResolvedValue(undefined);
   const cancelar = vi.fn().mockResolvedValue(undefined);
   const reprogramar = vi.fn().mockResolvedValue(undefined);
-  const obtener = vi.fn().mockResolvedValue({ id: reserva.id, telefono });
+  const obtener = vi.fn().mockResolvedValue({ id: reserva.id, telefono, inicio: new Date(inicio) });
   const listar = vi.fn().mockResolvedValue([{ id: reserva.id, inicio: new Date(inicio), servicio: reserva.servicio, barbero: reserva.barbero }]);
   const disponibilidad = vi.fn().mockResolvedValue({
     fecha, zonaHoraria: barberia.zonaHoraria, horarios: [{ inicio, fin: reserva.fin, hora: "10:00", disponible: true }],
@@ -72,10 +72,11 @@ describe("cómo empieza la respuesta según cómo llegó el pedido", () => {
     expect(r.texto.startsWith("¡Hola! Estos son los horarios")).toBe(true);
   });
 
-  it("una nota de voz que no se entendió pide repetirla", async () => {
+  it("una nota de voz sin intención clara ofrece atajos para seguir", async () => {
     const c = preparar(undefined, barberia, false);
     const r = await c.enviar("eh mmm la cosa esa del otro", undefined, undefined, undefined, true);
     expect(r.texto).toBe(PEDIR_REPETIR_VOZ);
+    expect(r.tocables?.map((t) => t.id)).toEqual(["m:horarios", "m:citas", "m:cancelar"]);
   });
 
   it("el mismo pedido escrito no lleva «Entendí», pero sí un «¡Hola!» corto", async () => {
@@ -99,6 +100,56 @@ describe("cómo empieza la respuesta según cómo llegó el pedido", () => {
     expect(r.tocables?.map((t) => t.id)).toEqual(["m:cancelar", "m:reprogramar"]);
     c.ajustes.funciones.cancelaciones = false;
     expect((await c.enviar("mis citas")).tocables?.map((t) => t.id)).toEqual(["m:reprogramar"]);
+  });
+
+  it("consulta los horarios propios por voz y entiende el día en la pregunta siguiente", async () => {
+    const c = preparar();
+    const oir = (texto: string) => c.enviar(texto, undefined, undefined, undefined, true);
+    const citas = await oir("Buenas, ¿qué horarios tengo el domingo?");
+    expect(citas.texto).toContain("Corte con Barbero");
+    expect(citas.evento).toBe("mis_citas");
+    expect((await oir("¿Y las de mañana?")).texto).toBe("No tienes citas para los días que pediste.");
+    expect(c.disponibilidad).not.toHaveBeenCalled();
+  });
+
+  it("distingue turnos libres de las citas propias aunque no haya interpretación de IA", async () => {
+    const c = preparar(undefined, barberia, false);
+    const respuesta = await c.enviar("¿Qué turnos tienen el domingo?", undefined, undefined, undefined, true);
+    expect(respuesta.texto).toContain("horarios libres");
+    expect(c.disponibilidad).toHaveBeenCalled();
+    expect(c.listar).not.toHaveBeenCalled();
+    expect(c.crear).not.toHaveBeenCalled();
+  });
+
+  it("la voz propone la cancelación y deja la decisión en botones o texto", async () => {
+    const c = preparar();
+    const oir = (texto: string) => c.enviar(texto, undefined, undefined, undefined, true);
+    const solicitud = await oir("Quiero cancelar mi cita, por favor.");
+    expect(solicitud.texto).toContain("Corte con Barbero");
+    expect(solicitud.tocables?.map(({ titulo }) => titulo)).toEqual(["Sí, cancelar", "Conservar cita"]);
+    const confirmacionHablada = await oir("Sí, acepto.");
+    expect(confirmacionHablada.texto).toContain("Tu cita sigue agendada");
+    expect(c.cancelar).not.toHaveBeenCalled();
+    expect((await c.tocar(confirmacionHablada.tocables![0]!.id)).texto).toBe("Cita cancelada.");
+    expect(c.cancelar).toHaveBeenCalledExactlyOnceWith("b1", "r1");
+  });
+
+  it("un pedido de cancelar todo muestra las citas sin cancelar en bloque", async () => {
+    const c = preparar();
+    const oir = (texto: string) => c.enviar(texto, undefined, undefined, undefined, true);
+    const lista = await oir("Quiero cancelar todas mis citas");
+    expect(lista.texto).toMatch(/una cita a la vez[\s\S]*1\. .*Corte/);
+    const propuesta = await oir("La primera cita");
+    expect(propuesta.estado.paso).toBe("confirmar-cancelacion");
+    expect(c.cancelar).not.toHaveBeenCalled();
+  });
+
+  it("un botón de cancelación no cancela si la cita cambió de hora", async () => {
+    const c = preparar();
+    const r = await c.enviar("Quiero cancelar mi cita", undefined, undefined, undefined, true);
+    c.obtener.mockResolvedValueOnce({ id: "r1", telefono, inicio: new Date(Date.parse(inicio) + 3600_000) });
+    expect((await c.tocar(r.tocables![0]!.id)).texto).toContain("La hora de esa cita cambió");
+    expect(c.cancelar).not.toHaveBeenCalled();
   });
 });
 
@@ -233,11 +284,11 @@ describe("conversación de WhatsApp", () => {
     const propuesta = await c.tocar(agenda.tocables![0]!.id);
     expect(propuesta.estado.paso).toBe("confirmar");
     expect(c.crear).not.toHaveBeenCalled();
-    expect((await c.enviar("sí", undefined, undefined, undefined, true)).texto).toContain("Para confirmar, escribe");
+    expect((await c.enviar("Sí, acepto", undefined, undefined, undefined, true)).texto).toContain("Para confirmar, escribe");
     expect(c.crear).not.toHaveBeenCalled();
     c.crear.mockRejectedValueOnce(new CotizacionReservaCambio());
-    expect((await c.enviar("sí")).texto).toContain("Cambió el precio o la duración");
-    expect((await c.enviar("sí")).estado.paso).toBe("menu");
+    expect((await c.enviar("Sí, acepto")).texto).toContain("Cambió el precio o la duración");
+    expect((await c.enviar("Sí, acepto")).estado.paso).toBe("menu");
     expect(c.crear).toHaveBeenCalledOnce();
   });
 

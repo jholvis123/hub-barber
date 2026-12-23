@@ -1,5 +1,5 @@
 import type { RepositorioTraspasos, TraspasoCitas } from "../../../application/bot-whatsapp/puertos/traspasos-citas.js";
-import { ESTADOS_TRASPASO, MOTIVOS_REUBICACION, type EstadoTraspaso, type MotivoReubicacion } from "../../../domain/reservas/reubicacion.js";
+import { ESTADOS_TRASPASO, MINUTOS_RESPUESTA_TRASPASO, MOTIVOS_REUBICACION, type EstadoTraspaso, type MotivoReubicacion } from "../../../domain/reservas/reubicacion.js";
 import type { BaseDatos } from "../prisma.js";
 
 type Fila = { id: string; barberiaId: string; barberoOrigenId: string; barberoDestinoId: string; fecha: string; motivo: string; estado: string };
@@ -34,13 +34,16 @@ export class TraspasosCitasPrisma implements RepositorioTraspasos {
     return (await this.db.traspasoCitas.findMany({ where: { barberiaId, barberoOrigenId, fecha }, orderBy: { creadoEn: "asc" } })).map(aTraspaso);
   }
 
-  async pendientePara(barberiaId: string, barberoDestinoId: string): Promise<TraspasoCitas | null> {
-    const f = await this.db.traspasoCitas.findFirst({ where: { barberiaId, barberoDestinoId, estado: "pendiente" }, orderBy: { creadoEn: "desc" } });
+  async pendientePara(barberiaId: string, barberoDestinoId: string, desde: Date): Promise<TraspasoCitas | null> {
+    const f = await this.db.traspasoCitas.findFirst({ where: { barberiaId, barberoDestinoId, estado: "pendiente", creadoEn: { gte: desde } },
+      orderBy: { creadoEn: "desc" } });
     return f ? aTraspaso(f) : null;
   }
 
   async cerrar(barberiaId: string, id: string, a: Exclude<EstadoTraspaso, "pendiente">, ahora: Date): Promise<boolean> {
-    const r = await this.db.traspasoCitas.updateMany({ where: { id, barberiaId, estado: "pendiente" }, data: { estado: a, respondidoEn: ahora } });
+    const r = await this.db.traspasoCitas.updateMany({ where: { id, barberiaId, estado: "pendiente",
+      ...(a !== "vencido" && { creadoEn: { gte: new Date(+ahora - MINUTOS_RESPUESTA_TRASPASO * 60_000) } }) },
+      data: { estado: a, respondidoEn: ahora } });
     return r.count === 1;
   }
 }

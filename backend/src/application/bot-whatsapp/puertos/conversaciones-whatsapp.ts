@@ -1,6 +1,7 @@
 export interface OpcionConversacion {
   id: string;
   texto: string;
+  inicio?: string;
 }
 
 import type { AlcanceAgenda, AlcanceEquipo, HechoCatalogo, IntencionCatalogo, LecturaConversacion, PreferenciaEstiloChat, ResultadoInterpretacion } from "./interpretador-conversacion.js";
@@ -64,6 +65,7 @@ export interface EstadoConversacion extends SeleccionConversacion {
   propuestaVisibleEn?: number;
   agenda?: ConsultaAgendaChat;
   aclaraciones?: number;
+  viendoCitas?: boolean;
   simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string; barberoId?: string };
   /** Insultos en esta conversación: al primero se avisa, después el bot calla. */
   respeto?: number;

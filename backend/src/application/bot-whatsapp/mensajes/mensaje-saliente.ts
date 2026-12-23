@@ -42,6 +42,13 @@ export type MensajeSaliente =
   /** Plantilla aprobada por Meta (para escribir fuera de las 24 h). */
   | { tipo: "plantilla"; nombre: string; idioma: string; parametros: string[] };
 
+export function comoTexto(m: MensajeSaliente): MensajeSaliente {
+  if (m.tipo === "enlace") return { tipo: "texto", texto: `${m.cuerpo}\n\n${m.textoBoton}: ${m.url}` };
+  if (m.tipo === "botones" || m.tipo === "lista") return { tipo: "texto", texto: m.pie ? `${m.cuerpo}\n\n_${m.pie}_` : m.cuerpo };
+  if (m.tipo === "imagen") return { tipo: "texto", texto: m.cuerpo };
+  return m;
+}
+
 export function esImagenAlmacen(imagen: ImagenSaliente | undefined): imagen is ImagenAlmacen {
   return !!imagen && !(imagen instanceof Uint8Array);
 }

@@ -1,6 +1,7 @@
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaReservaCreada } from "../../compartido/mensajeria/tareas-reserva.js";
-import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import { enviarDentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import { comoTexto } from "../mensajes/mensaje-saliente.js";
 import * as textos from "../mensajes/textos.js";
 import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
@@ -48,32 +49,35 @@ export class NotificarReservaCreada {
     if (!ultimo) return { resultado: confirmada ? "reserva-ya-confirmada" : "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
+    const envio = await enviarDentroDeVentana(ultimo, this.d.reloj.ahora(), async (): Promise<ResultadoAviso> => {
+      if (barberia.ajustesWhatsapp?.presentacion?.interactivos === false) {
+        await this.d.enviador.enviar(barberia, reserva.telefono, comoTexto(
+          confirmada ? textos.citaConfirmada(aviso) : textos.confirmacionReserva(aviso, undefined, false)));
+        return { resultado: "enviado" };
+      }
+      let imagen: Uint8Array | undefined;
+      let errorImagen: unknown;
+      try {
+        imagen = await this.d.tarjetas.generar({ aviso, temaId: barberia.temaId, colorPrimario: barberia.colorPrimario });
+      } catch (error) {
+        errorImagen = error;
+      }
+      await this.d.enviador.enviar(barberia, reserva.telefono,
+        confirmada ? textos.citaConfirmada(aviso, imagen) : textos.confirmacionReserva(aviso, imagen));
+      return imagen ? { resultado: "enviado" } : { resultado: "enviado-sin-imagen", detalle: errorImagen };
+    });
+    if (envio.entregado) return envio.resultado;
+    if (confirmada) return { resultado: "reserva-ya-confirmada" };
     const plantillas = plantillasDe(barberia, this.d.config);
     const plantilla = plantillas.confirmacion;
-
-    if (!dentroDeVentana(ultimo, this.d.reloj.ahora())) {
-      if (confirmada) return { resultado: "reserva-ya-confirmada" };
-      if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
-      await this.d.enviador.enviar(barberia, reserva.telefono, {
-        tipo: "plantilla",
-        nombre: plantilla,
-        idioma: plantillas.idioma,
-        parametros: textos.parametrosPlantilla(aviso),
-      });
-      return { resultado: "plantilla-enviada" };
-    }
-
-    // La imagen es un plus: si no se puede generar, se envía igual el mensaje con los botones.
-    let imagen: Uint8Array | undefined;
-    let errorImagen: unknown;
-    try {
-      imagen = await this.d.tarjetas.generar({ aviso, temaId: barberia.temaId, colorPrimario: barberia.colorPrimario });
-    } catch (error) {
-      errorImagen = error;
-    }
-    await this.d.enviador.enviar(barberia, reserva.telefono,
-      confirmada ? textos.citaConfirmada(aviso, imagen) : textos.confirmacionReserva(aviso, imagen));
-    return imagen ? { resultado: "enviado" } : { resultado: "enviado-sin-imagen", detalle: errorImagen };
+    if (!plantilla) return { resultado: "fuera-de-ventana-sin-plantilla" };
+    await this.d.enviador.enviar(barberia, reserva.telefono, {
+      tipo: "plantilla",
+      nombre: plantilla,
+      idioma: plantillas.idioma,
+      parametros: textos.parametrosPlantilla(aviso),
+    });
+    return { resultado: "plantilla-enviada" };
   }
 
   private async programarRecordatorio(barberiaId: string, reservaId: string, inicio: Date, horas: number): Promise<void> {

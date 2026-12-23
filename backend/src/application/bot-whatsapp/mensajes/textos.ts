@@ -39,11 +39,13 @@ export function invitacionReserva(d: { nombreBarberia: string; nombreCliente: st
   };
 }
 
-export function confirmacionReserva(a: AvisoReserva, imagen?: Uint8Array): MensajeSaliente {
+export function confirmacionReserva(a: AvisoReserva, imagen?: Uint8Array, interactivos = true): MensajeSaliente {
+  const cuerpo = `*¡Tu cita quedó agendada${a.nombreCliente ? `, ${primerNombre(a.nombreCliente)}` : ""}!*\n\n${detalle(a)}`;
+  if (!interactivos) return { tipo: "texto", texto: `${cuerpo}\n\nEscribe «mis citas» para consultar tu reserva.` };
   return {
     tipo: "botones",
     imagen,
-    cuerpo: `*¡Tu cita quedó agendada${a.nombreCliente ? `, ${primerNombre(a.nombreCliente)}` : ""}!*\n\n${detalle(a)}\n\n¿Nos confirmas que vienes?`,
+    cuerpo: `${cuerpo}\n\n¿Nos confirmas que vienes?`,
     botones: [
       { id: idBoton("confirmar", a.reservaId), titulo: "Confirmar" },
       { id: idBoton("cancelar", a.reservaId), titulo: "Cancelar cita" },

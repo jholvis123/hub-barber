@@ -18,7 +18,7 @@ export interface RepositorioTraspasos {
   /** Pedidos de ese barbero y día, para no volver a ofrecer a quien ya dijo que no. */
   delDia(barberiaId: string, barberoOrigenId: string, fecha: string): Promise<TraspasoCitas[]>;
   /** El pedido pendiente más reciente dirigido a ese barbero. */
-  pendientePara(barberiaId: string, barberoDestinoId: string): Promise<TraspasoCitas | null>;
+  pendientePara(barberiaId: string, barberoDestinoId: string, desde: Date): Promise<TraspasoCitas | null>;
   /** Pasa de pendiente a `a` solo si sigue pendiente: dos toques a la vez no hacen dos cambios. */
   cerrar(barberiaId: string, id: string, a: Exclude<EstadoTraspaso, "pendiente">, ahora: Date): Promise<boolean>;
 }

@@ -189,7 +189,7 @@ describe("saludo con botones en la conversación", () => {
   });
 
   it("transcribe solo para una barbería habilitada, deduplica el audio y continúa en el mismo motor", async () => {
-    const transcribir = vi.fn().mockResolvedValue("¿Hay campo el domingo?");
+    const transcribir = vi.fn().mockResolvedValue({ texto: "¿Hay campo el domingo?" });
     const registrarEntrante = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     const deps = {
       transcribir,
@@ -210,12 +210,13 @@ describe("saludo con botones en la conversación", () => {
     const apagado = preparar({}, ajustes, { ...deps, registro: { ...deps.registro, registrarEntrante: async () => true } });
     await apagado.recibir(nota);
     expect(transcribir).toHaveBeenCalledOnce();
-    expect(apagado.enviados[0]).toMatchObject({ tipo: "texto", texto: expect.stringContaining("¿Me escribes tu consulta?") });
+    expect(apagado.enviados[0]).toMatchObject({ tipo: "botones", cuerpo: expect.stringContaining("¿Me escribes tu consulta?"),
+      botones: expect.arrayContaining([{ id: "m:citas", titulo: "Mis citas" }]) });
   });
 
   describe("nota de voz con la misma presentación que un texto", () => {
     const deps = (transcripcion: string) => ({
-      transcribir: vi.fn().mockResolvedValue(transcripcion),
+      transcribir: vi.fn().mockResolvedValue({ texto: transcripcion }),
       proteccion: { reloj: { ahora: () => new Date() }, control: {
         admitir: async () => ({ operacion: "voz", memoriaMensajes: 5, memoriaHoras: 24 }),
         vigente: async () => true, liberar: async () => {}, avisarCupo: async () => false, registrar: async () => {},

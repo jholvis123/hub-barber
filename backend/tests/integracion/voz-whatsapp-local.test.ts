@@ -31,6 +31,8 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
   const ogg = execFileSync(ffmpeg.path, ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
     "-t", "1", "-ac", "1", "-c:a", "libopus", "-f", "ogg", "pipe:1"]);
   const salidas: string[] = [];
+  let botones: string[] = [];
+  let transcripcion = "¿Cuánto sale?";
   const mediaConsultada: string[] = [];
   const transcripciones: { modelo: FormDataEntryValue | null; lenguaje: FormDataEntryValue | null; temperature: FormDataEntryValue | null }[] = [];
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (entrada, init) => {
@@ -38,6 +40,7 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
     if (url.hostname === "graph.facebook.com" && url.pathname.endsWith("/messages")) {
       const payload = JSON.parse(String(init?.body));
       salidas.push(payload.text?.body ?? payload.interactive?.body?.text);
+      botones = (payload.interactive?.action?.buttons ?? []).map((b: { reply: { id: string } }) => b.reply.id);
       return Response.json({ messages: [{ id: `wamid.salida.${randomUUID()}` }] });
     }
     if (url.hostname === "graph.facebook.com" && url.pathname.endsWith(`/${mediaId}`)) {
@@ -55,7 +58,7 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
       expect(form.get("file")).toBeInstanceOf(Blob);
       transcripciones.push({ modelo: form.get("model"), lenguaje: form.get("language"), temperature: form.get("temperature") });
       if (transcripciones.length === 2) return new Response(null, { status: 429 });
-      return Response.json({ text: "¿Cuánto sale?" });
+      return Response.json({ text: transcripcion });
     }
     throw new Error("Petición externa inesperada en integración de voz.");
   }));
@@ -111,7 +114,7 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
     const nota = { type: "audio", audio: { id: mediaId, voice: true, url: "https://example.invalid/no-usar" } };
     expect((await enviar(0, nota, undefined, false)).statusCode).toBe(401);
     await enviar(1, nota);
-    expect(salidas.at(-1)).toContain("No pude escuchar bien");
+    expect(salidas.at(-1)).toContain("Por ahora no puedo escuchar notas de voz");
     expect(mediaConsultada).toEqual([]);
     await enviar(0, { type: "text", text: { body: "¿Cuánto cuesta el Corte Ficticio?" } });
     expect(salidas.at(-1)).toContain("Corte Ficticio");
@@ -123,7 +126,7 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
     await enviar(0, nota, idNota);
     expect(transcripciones).toEqual([{ modelo: "whisper-large-v3-turbo", lenguaje: "es", temperature: "0" }]);
     await enviar(0, nota);
-    expect(salidas.at(-1)).toContain("o escribir tu consulta");
+    expect(salidas.at(-1)).toContain("Se alcanzó el límite de audios");
     expect(mediaConsultada).toEqual([numeros[0]]);
     expect(await db.mensajeWhatsapp.findUnique({ where: { waMessageId: idNota }, select: { contenido: true } }))
       .toMatchObject({ contenido: { texto: "[Nota de voz]" } });
@@ -134,22 +137,42 @@ it.skipIf(!urlPrueba)("recibe voz en el webhook firmado, usa solo BYOK autorizad
     expect(await db.consumoIaWhatsapp.count({ where: { barberiaId: b } })).toBe(0);
 
     const guardarVoz = await app.inject({ method: "POST", url: `${ruta}/ajustes`, headers,
-      payload: { version: 1, modeloVoz: "whisper-large-v3", audiosDia: 2 } });
+      payload: { version: 1, modeloVoz: "whisper-large-v3", audiosDia: 4 } });
     expect(guardarVoz.json()).toMatchObject({ configuracion: { proveedor: "reglas", modeloVoz: "whisper-large-v3", vozAutorizada: true } });
     const guardarMisma = await app.inject({ method: "POST", url: `${ruta}/credencial`, headers,
       payload: { version: 2, proveedor: "groq", modelo: MODELOS_IA.groq, clave: claveGroq } });
     expect(guardarMisma.json()).toMatchObject({ configuracion: { vozAutorizada: true, version: 3 } });
     await enviar(0, nota);
     expect(transcripciones.at(-1)?.modelo).toBe("whisper-large-v3");
-    expect(salidas.at(-1)).toContain("o escribir tu consulta");
+    expect(salidas.at(-1)).toContain("Se alcanzó el límite de audios");
+
+    const otroCliente = "59170000021";
+    const persona = await db.cliente.create({ data: { barberiaId: a, telefono: `+${otroCliente}` } });
+    const barbero = await db.barbero.create({ data: { barberiaId: a, nombre: "Barbero de prueba" } });
+    const servicio = await db.servicio.findFirstOrThrow({ where: { barberiaId: a, nombre: "Corte Ficticio" } });
+    const cita = await db.reserva.create({ data: { barberiaId: a, clienteId: persona.id, barberoId: barbero.id, servicioId: servicio.id,
+      inicio: new Date(Date.now() + 86_400_000), fin: new Date(Date.now() + 88_200_000), precioCentavos: 4700, estado: "CONFIRMADA" } });
+    transcripcion = "Quiero cancelar mi cita, por favor.";
+    await enviar(0, { ...nota, from: otroCliente });
+    expect(salidas.at(-1)).toContain("¿Quieres cancelar esta cita?");
+    transcripcion = "Sí, acepto.";
+    await enviar(0, { ...nota, from: otroCliente });
+    expect(salidas.at(-1)).toContain("Tu cita sigue agendada");
+    expect(await db.reserva.findUnique({ where: { id: cita.id } })).toMatchObject({ estado: "CONFIRMADA" });
+    expect(botones[0]).toMatch(/^c:si:confirmar-cancelacion:/);
+    await enviar(0, { from: otroCliente, type: "interactive", interactive: { type: "button_reply",
+      button_reply: { id: botones[0], title: "Sí, cancelar" } } });
+    expect(salidas.at(-1)).toBe("Cita cancelada.");
+    expect(await db.reserva.findUnique({ where: { id: cita.id } })).toMatchObject({ estado: "CANCELADA" });
+
     const rotar = await app.inject({ method: "POST", url: `${ruta}/credencial`, headers,
       payload: { version: 3, proveedor: "groq", modelo: MODELOS_IA.groq, clave: "clave-ficticia-rotada-de-prueba" } });
     expect(rotar.statusCode).toBe(200);
     await enviar(0, nota);
-    expect(mediaConsultada).toEqual([numeros[0], numeros[0]]);
+    expect(mediaConsultada).toEqual(Array(4).fill(numeros[0]));
     const final = await app.inject({ url: ruta, headers });
     expect(final.json()).toMatchObject({ configuracion: { vozAutorizada: false }, consumo: {
-      voz: { dia: { solicitudes: 2, exitos: 1, fallos: 1, ultimoError: "voz-429" } },
+      voz: { dia: { solicitudes: 4, exitos: 3, fallos: 1 } },
     } });
   } finally {
     vi.unstubAllGlobals();

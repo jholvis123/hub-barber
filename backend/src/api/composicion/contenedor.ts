@@ -434,13 +434,16 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       imagenSellos: imagenTarjetaSellos,
       ultimasVisitas: consultasReserva.ultimasVisitasDelCliente.bind(consultasReserva),
       agendaEquipo: async (barberia, telefono, fecha, deBarbero) => {
-        const propios = await db.barbero.findMany({ where: { barberiaId: barberia.id, activo: true, whatsapp: telefono },
-          take: 2, select: { id: true } });
-        // El barbero solo ve lo suyo; el dueño ve todo o, si lo pide, lo de un barbero.
-        const barberoId = propios[0]?.id ?? deBarbero;
+        const [propios, telefonoDueno] = await Promise.all([
+          db.barbero.findMany({ where: { barberiaId: barberia.id, activo: true, whatsapp: telefono }, take: 2, select: { id: true } }),
+          directorio.telefonoDueno(barberia.id),
+        ]);
+        // Un alcance explícito (incluso null, toda la barbería) requiere el número del dueño.
+        const vistaDueno = deBarbero !== undefined || !propios.length;
         const funciones = barberia.ajustesWhatsapp?.funciones;
-        if (propios.length > 1 || (barberoId ? funciones?.avisarBarbero === false
-          : funciones?.avisarDueno === false || await directorio.telefonoDueno(barberia.id) !== telefono)) return null;
+        if (vistaDueno ? telefonoDueno !== telefono || funciones?.avisarDueno === false
+          : propios.length !== 1 || funciones?.avisarBarbero === false) return null;
+        const barberoId = vistaDueno ? deBarbero ?? undefined : propios[0]!.id;
         const zona = barberia.zonaHoraria;
         const dia = fecha ?? fechaLocal(reloj.ahora(), zona);
         const citas = await consultasAgenda.listar({ barberiaId: barberia.id, barberoId,

@@ -110,7 +110,8 @@ export class TraspasarCitas {
     const traspaso = await this.d.traspasos.crear({ barberiaId: barberia.id, barberoOrigenId: origen.id, barberoDestinoId: destinoId, fecha, motivo });
     if (!traspaso) return { tipo: "texto", texto: "Ya le estoy preguntando a un barbero por esas citas. Te aviso cuando responda." };
     const enviado = await this.d.avisos.aEquipo(barberia, elegido.barbero.telefono!, this.pregunta(barberia, origen.nombre, traspaso, citas, elegido.libres),
-      ["Te piden tomar citas", origen.nombre, this.dia(barberia, fecha), `${citas.length} cita(s)`]).catch(() => false);
+      ["Te piden tomar citas", origen.nombre, this.dia(barberia, fecha),
+        `${citas.length === 1 ? "1 cita" : `${citas.length} citas`}. Responde «ver solicitud» para ver los detalles.`]).catch(() => false);
     if (!enviado) {
       await this.d.traspasos.cerrar(barberia.id, traspaso.id, "vencido", this.d.reloj.ahora());
       return this.elegir(barberia, origen, fecha, `No pude escribirle a *${primerNombre(elegido.barbero.nombre)}*. `);
@@ -147,10 +148,11 @@ export class TraspasarCitas {
       botones: [{ id: idBotonTraspaso.si(t.id), titulo: "Sí, las tomo" }, { id: idBotonTraspaso.no(t.id), titulo: "No puedo" }] };
   }
 
-  /** Si el barbero tiene un pedido pendiente y escribe otra cosa, se le vuelve a mostrar la pregunta con sus botones. */
+  /** Muestra los botones al barbero que vuelve al chat desde un aviso de plantilla. */
   async pendiente(barberia: BarberiaMensajeria, barberoId: string): Promise<MensajeSaliente | null> {
-    const t = await this.d.traspasos.pendientePara(barberia.id, barberoId);
-    if (!t) return null;
+    const ahora = this.d.reloj.ahora();
+    const t = await this.d.traspasos.pendientePara(barberia.id, barberoId, new Date(+ahora - MINUTOS_RESPUESTA_TRASPASO * 60_000));
+    if (!t || t.fecha < fechaLocal(ahora, barberia.zonaHoraria)) return null;
     const { desde, fin } = this.rango(barberia, t.fecha);
     const [citas, equipo] = await Promise.all([this.d.agenda.citas(barberia.id, t.barberoOrigenId, desde, fin), this.d.agenda.barberosActivos(barberia.id)]);
     const origen = equipo.find((b) => b.id === t.barberoOrigenId);
@@ -167,8 +169,10 @@ export class TraspasarCitas {
   async responder(barberia: BarberiaMensajeria, barbero: { id: string; nombre: string }, traspasoId: string, acepta: boolean): Promise<MensajeSaliente> {
     const t = await this.d.traspasos.obtener(barberia.id, traspasoId);
     if (!t || t.barberoDestinoId !== barbero.id) return { tipo: "texto", texto: "No encontré ese pedido." };
-    if (!await this.d.traspasos.cerrar(barberia.id, t.id, acepta ? "aceptado" : "rechazado", this.d.reloj.ahora())) {
-      return { tipo: "texto", texto: "Ese pedido ya quedó resuelto." };
+    const ahora = this.d.reloj.ahora();
+    if (t.fecha < fechaLocal(ahora, barberia.zonaHoraria)
+      || !await this.d.traspasos.cerrar(barberia.id, t.id, acepta ? "aceptado" : "rechazado", ahora)) {
+      return { tipo: "texto", texto: "Ese pedido ya está vencido o quedó resuelto." };
     }
     const origen = (await this.d.agenda.barberosActivos(barberia.id)).find((b) => b.id === t.barberoOrigenId);
     if (!origen) return { tipo: "texto", texto: "Ese barbero ya no está activo; no moví nada." };
@@ -186,7 +190,9 @@ export class TraspasarCitas {
       await this.d.avisos.aEquipo(barberia, origen.telefono, { tipo: "texto", texto: `✅ *${nombre}* aceptó tomar tus citas.\n\n${r.texto}` },
         ["Barbero aceptó tus citas", nombre, this.dia(barberia, t.fecha), `${r.enviadas} cliente(s) avisados`]).catch(() => false);
     }
-    return { tipo: "texto", texto: `¡Gracias, ${nombre}! Le pregunto a cada cliente si acepta atenderse contigo. Cuando alguno acepte, te llega la cita.` };
+    return { tipo: "texto", texto: `¡Gracias, ${nombre}! ${r.enviadas
+      ? "Avisé por WhatsApp a los clientes que pude contactar. Cuando alguno acepte, te llega la cita."
+      : "No se movió ninguna cita. El equipo puede revisar en el panel a quién falta contactar."}` };
   }
 
   /** Pasó una hora sin respuesta: se le vuelve a preguntar al que no viene, sin ese barbero, y se avisa al dueño. */

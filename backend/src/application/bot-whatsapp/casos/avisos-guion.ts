@@ -1,6 +1,6 @@
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { MensajeSaliente } from "../mensajes/mensaje-saliente.js";
-import { dentroDeVentana } from "../mensajes/ventana-conversacion.js";
+import { enviarDentroDeVentana } from "../mensajes/ventana-conversacion.js";
 import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import { numeroParaVentana, type BarberiaMensajeria, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
@@ -102,9 +102,9 @@ export class AvisosGuion {
   private async enviarConId(barberia: BarberiaMensajeria, telefono: string, mensaje: string | MensajeSaliente,
     parametros: ParametrosEquipo): Promise<string | null | false> {
     const ultimo = await this.d.registro.ultimoEntrante(barberia.id, telefono, numeroParaVentana(barberia));
-    if (dentroDeVentana(ultimo, this.d.reloj.ahora())) {
-      return this.d.enviador.enviarConId(barberia, telefono, typeof mensaje === "string" ? { tipo: "texto", texto: mensaje } : mensaje);
-    }
+    const envio = await enviarDentroDeVentana(ultimo, this.d.reloj.ahora(),
+      () => this.d.enviador.enviarConId(barberia, telefono, typeof mensaje === "string" ? { tipo: "texto", texto: mensaje } : mensaje));
+    if (envio.entregado) return envio.resultado;
     const plantillas = plantillasDe(barberia, this.d.config);
     if (!plantillas.equipo) return false;
     return this.d.enviador.enviarConId(barberia, telefono, { tipo: "plantilla", nombre: plantillas.equipo, idioma: plantillas.idioma,

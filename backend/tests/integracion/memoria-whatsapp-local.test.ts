@@ -14,7 +14,7 @@ const telefono = "+12025550109";
 const inicial = new Date("2027-01-01T16:00:00Z");
 const servicio = { id: "s", nombre: "Corte clásico", descripcion: null, precioCentavos: 4500, precioTexto: "Bs 45", duracionMin: 30, media: null };
 const barberos = ["Alex", "Dani"].map((nombre) => ({
-  id: nombre, nombre, especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, servicioIds: [servicio.id],
+  id: nombre, nombre, especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, servicioIds: [servicio.id], trabajos: [],
 }));
 
 function urlLocal() {
