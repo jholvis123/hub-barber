@@ -158,6 +158,8 @@ import { BandejaWhatsappPrisma } from "../../infrastructure/persistencia/bot-wha
 import { ReprogramarReservaCliente } from "../../application/reservas/casos/reprogramar-reserva-cliente.js";
 import { ReasignarReserva } from "../../application/reservas/casos/reasignar-reserva.js";
 import { ReubicarCitas } from "../../application/bot-whatsapp/casos/reubicar-citas.js";
+import { TraspasarCitas } from "../../application/bot-whatsapp/casos/traspasar-citas.js";
+import { TraspasosCitasPrisma } from "../../infrastructure/persistencia/bot-whatsapp/traspasos-citas-prisma.js";
 import { PropuestasReubicacionPrisma } from "../../infrastructure/persistencia/bot-whatsapp/propuestas-reubicacion-prisma.js";
 import { componerIaWhatsapp } from "./ia-whatsapp.js";
 import { componerAltaWhatsapp } from "./alta-whatsapp.js";
@@ -383,6 +385,12 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     enlaceReserva: async (barberia, telefono) => enlaceReserva(configMensajeria.urlFrontend, barberia.slug,
       await firmador.firmarInvitacion({ barberiaId: barberia.id, telefono, nombre: null })),
   });
+  const traspasarCitas = new TraspasarCitas({
+    agenda: agendaEquipo, traspasos: new TraspasosCitasPrisma(db), reubicar: reubicarCitas, bloquear: accionesAgendaEquipo.bloquear,
+    directorio, avisos: avisosGuion, cola, reloj,
+    libre: (barberiaId, barberoId, servicioId, inicio, zonaHoraria) =>
+      dependenciasCrear.verificador.estaDisponible({ barberiaId, barberoId, servicioId, inicio, zonaHoraria }),
+  });
   const dependenciasConversar = {
     conversaciones: conversacionesWhatsapp, catalogo: new CatalogoChatCache(obtenerBarberiaPublica), disponibilidad: consultarDisponibilidad,
     horizonteAgenda: entorno.WHATSAPP_HORIZONTE_AGENDA_DIAS, medicion: ia.medicion,
@@ -464,6 +472,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
       consultas: consultasEquipo,
       reubicar: reubicarCitas,
+      traspasar: traspasarCitas,
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion,
        guion: { avisos: avisosGuion, datos: guionBot, fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() },
          agenda: { consultas: agendaEquipo, acciones: accionesAgendaEquipo, equipo: equipoGuion } } }),
@@ -564,6 +573,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       equipoGuion,
       consultasEquipo,
       reubicacion: { vencer: async (datos) => reubicarCitas.vencer(datos, await directorio.porId(datos.barberiaId)) },
+      traspasos: { vencer: async (datos) => traspasarCitas.vencer(datos, await directorio.porId(datos.barberiaId)) },
       atencion: atencionWhatsapp,
     },
     logger,

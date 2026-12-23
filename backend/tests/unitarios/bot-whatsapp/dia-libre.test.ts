@@ -163,6 +163,34 @@ describe("día libre por WhatsApp", () => {
     expect(c.enviados.at(-1)!.m).toMatchObject({ texto: "Listo. Avisé a tus clientes" });
   });
 
+  it("con traspaso: «Pasar a otro barbero» muestra la lista, pide el motivo y le pregunta al elegido", async () => {
+    const inicio = new Date(Date.now() + 26 * 3_600_000);
+    const elegir = vi.fn(async () => ({ tipo: "lista", cuerpo: "¿A qué barbero…?", textoBoton: "Elegir barbero", secciones: [] }) as MensajeSaliente);
+    const solicitar = vi.fn(async () => ({ tipo: "texto", texto: "Le pregunté a *Ale*" }) as MensajeSaliente);
+    const pendiente = vi.fn(async () => null);
+    const c = preparar([{ id: "r1", inicio, fin: new Date(+inicio + 1_800_000), cliente: "Juan Pérez", telefono: "+59170000009", servicio: "Corte", servicioId: "s1" }],
+      [], { reubicar: { proponer: vi.fn(), responder: vi.fn() }, traspasar: { elegir, solicitar, responder: vi.fn(), pendiente } });
+    await c.mandar({ texto: "Mañana no trabajo" });
+    const opciones = c.enviados.at(-1)!.m as Extract<MensajeSaliente, { tipo: "botones" }>;
+    expect(opciones.botones.map((b) => b.titulo)).toEqual(["Pasar a otro barbero", "Que lo vea el admin", "No, sí voy"]);
+    await c.mandar({ tipo: "boton", texto: "Pasar a otro barbero", botonId: opciones.botones[0]!.id });
+    expect(elegir).toHaveBeenCalledWith(barberia, expect.objectContaining({ id: "m1" }), manana());
+    await c.mandar({ tipo: "boton", texto: "Ale Vargas", botonId: `eq-pasar:${manana()}:${EQUIPO[1]!.id}` });
+    const motivos = c.enviados.at(-1)!.m as Extract<MensajeSaliente, { tipo: "botones" }>;
+    expect(motivos.botones.map((b) => b.titulo)).toEqual(["Motivos personales", "Salud", "Sin motivo"]);
+    await c.mandar({ tipo: "boton", texto: "Sin motivo", botonId: motivos.botones[2]!.id });
+    expect(solicitar).toHaveBeenCalledWith(barberia, expect.objectContaining({ id: "m1" }), EQUIPO[1]!.id, manana(), "ninguno");
+    expect(c.enviados.at(-1)!.m).toMatchObject({ texto: "Le pregunté a *Ale*" });
+  });
+
+  it("el barbero elegido responde con los botones del pedido", async () => {
+    const responder = vi.fn(async () => ({ tipo: "texto", texto: "¡Gracias, Diego!" }) as MensajeSaliente);
+    const c = preparar([], [], { traspasar: { elegir: vi.fn(), solicitar: vi.fn(), responder, pendiente: vi.fn(async () => null) } });
+    await c.mandar({ tipo: "boton", texto: "Sí, las tomo", botonId: "tr:si:00000000-0000-4000-8000-0000000000a1" });
+    expect(responder).toHaveBeenCalledWith(barberia, expect.objectContaining({ id: "m1" }), "00000000-0000-4000-8000-0000000000a1", true);
+    expect(c.enviados.at(-1)!.m).toMatchObject({ texto: "¡Gracias, Diego!" });
+  });
+
   it("«Que lo vea el admin» solo avisa al dueño, como antes", async () => {
     const inicio = new Date(Date.now() + 26 * 3_600_000);
     const proponer = vi.fn();

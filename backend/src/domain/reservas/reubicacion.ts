@@ -69,3 +69,23 @@ export function leerBotonReubicacion(boton: string | null | undefined): Respuest
   const hora = new RegExp(`^rb:h:(${UUID}):(${UUID}):(\\d{7,9})$`).exec(boton ?? "");
   return hora ? { tipo: "hora", propuestaId: hora[1]!, barberoId: hora[2]!, inicio: new Date(Number(hora[3]) * 60_000) } : null;
 }
+
+/**
+ * Traspaso: el barbero que no viene elige a otro barbero para sus citas del día, y ese barbero acepta o no.
+ * pendiente: esperando la respuesta del elegido. Las demás son finales.
+ */
+export const ESTADOS_TRASPASO = ["pendiente", "aceptado", "rechazado", "vencido"] as const;
+export type EstadoTraspaso = typeof ESTADOS_TRASPASO[number];
+
+/** Minutos que tiene el barbero elegido para responder; luego se le vuelve a preguntar al que no viene y se avisa al dueño. */
+export const MINUTOS_RESPUESTA_TRASPASO = 60;
+
+export const idBotonTraspaso = {
+  si: (id: string) => `tr:si:${id}`,
+  no: (id: string) => `tr:no:${id}`,
+};
+
+export function leerBotonTraspaso(boton: string | null | undefined): { acepta: boolean; traspasoId: string } | null {
+  const m = new RegExp(`^tr:(si|no):(${UUID})$`).exec(boton ?? "");
+  return m ? { acepta: m[1] === "si", traspasoId: m[2]! } : null;
+}

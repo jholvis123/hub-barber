@@ -42,6 +42,13 @@ export interface DependenciasReubicar {
   reloj: Reloj;
 }
 
+export interface OpcionesReubicacion {
+  /** Barbero que aceptó tomar las citas: se le propone al cliente donde esté libre. */
+  preferidoId?: string;
+  /** El día ya se cerró al pedir el traspaso: no se vuelve a bloquear. */
+  diaCerrado?: boolean;
+}
+
 export interface ResultadoReubicacion {
   /** Lo que se le responde al barbero. */
   texto: string;
@@ -67,7 +74,7 @@ export class ReubicarCitas {
   }
 
   async proponer(barberia: BarberiaMensajeria, barbero: { id: string; nombre: string; telefono: string }, fecha: string,
-    motivo: MotivoReubicacion): Promise<ResultadoReubicacion> {
+    motivo: MotivoReubicacion, opciones: OpcionesReubicacion = {}): Promise<ResultadoReubicacion> {
     const zona = barberia.zonaHoraria;
     const ahora = this.d.reloj.ahora();
     const inicioDia = instanteDesdeHoraLocal(fecha, 0, zona);
@@ -91,7 +98,9 @@ export class ReubicarCitas {
           && await this.d.libre(barberia.id, b.id, cita.servicioId, cita.inicio, zona).catch(() => false);
         return { id: b.id, nombre: b.nombre, servicioIds: b.servicioIds, libre, citasDelDia: (await citasDe(b)).length };
       }));
-      const reemplazo = elegirReemplazo(cita.servicioId, candidatos);
+      // El barbero que aceptó las citas va primero; donde está ocupado, se elige otro como siempre.
+      const preferido = candidatos.find((c) => c.id === opciones.preferidoId && c.libre && c.servicioIds.includes(cita.servicioId));
+      const reemplazo = preferido ?? elegirReemplazo(cita.servicioId, candidatos.filter((c) => c.id !== opciones.preferidoId));
       const ultimo = await this.d.registro.ultimoEntrante(barberia.id, cita.telefono, numeroParaVentana(barberia));
       const enVentana = dentroDeVentana(ultimo, ahora);
       const propuesta = await this.d.propuestas.crear({
@@ -128,11 +137,13 @@ export class ReubicarCitas {
     }
     // Se cierra el día después de avisar: nadie más puede reservar con él. Las citas siguen hasta que cada cliente decida.
     let cerrado = true;
-    try {
-      await this.d.bloquear(barberia.id, barbero.id, inicioDia < ahora ? ahora : inicioDia, finDia);
-    } catch (error) {
-      if (!(error instanceof ErrorReglaNegocio) && !(error instanceof ErrorValidacion)) throw error;
-      cerrado = false;
+    if (!opciones.diaCerrado) {
+      try {
+        await this.d.bloquear(barberia.id, barbero.id, inicioDia < ahora ? ahora : inicioDia, finDia);
+      } catch (error) {
+        if (!(error instanceof ErrorReglaNegocio) && !(error instanceof ErrorValidacion)) throw error;
+        cerrado = false;
+      }
     }
     const dia = this.dia(fecha, ahora, zona);
     const resumen = lineas.join("\n");

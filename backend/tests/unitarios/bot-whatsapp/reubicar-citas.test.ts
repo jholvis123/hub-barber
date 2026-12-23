@@ -134,6 +134,19 @@ describe("el barbero no viene y tiene citas", () => {
     expect(otra.texto).toContain("ya tenía una propuesta en curso");
   });
 
+  it("con el barbero que aceptó las citas: se le propone a él aunque tenga más citas, y no se vuelve a cerrar el día", async () => {
+    const t = preparar();
+    await t.caso.proponer(barberia, diego, "2026-12-23", "personales", { preferidoId: ALE, diaCerrado: true });
+    expect(texto(t.enviados[0]!.m)).toContain("Te recomendamos a *Ale*");
+    expect(t.d.bloquear).not.toHaveBeenCalled();
+  });
+
+  it("si el que aceptó está ocupado a esa hora, se elige otro como siempre", async () => {
+    const t = preparar({ aleLibre: false });
+    await t.caso.proponer(barberia, diego, "2026-12-23", "personales", { preferidoId: ALE, diaCerrado: true });
+    expect(texto(t.enviados[0]!.m)).toContain("Te recomendamos a *Mateo*");
+  });
+
   it("fuera de las 24 h no le escribe: el dueño lo llama", async () => {
     const t = preparar({ enVentana: false });
     const r = await t.caso.proponer(barberia, diego, "2026-12-23", "personales");

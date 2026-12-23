@@ -30,7 +30,7 @@ it.skipIf(!urlPrueba)("el barbero no viene: al cliente se le propone otro barber
       const botones = (datos.interactive?.action?.buttons ?? []) as { reply: { id: string; title: string } }[];
       envios.push({ to: datos.to, texto: datos.text?.body ?? datos.interactive?.body?.text ?? "",
         botones: botones.map((b) => b.reply.id), titulos: botones.map((b) => b.reply.title) });
-      return Response.json({ messages: [{ id: `wamid.reub.${envios.length}` }] });
+      return Response.json({ messages: [{ id: `wamid.reub.${randomUUID()}` }] });
     }
     throw new Error(`Petición de prueba inesperada: ${u.pathname}`);
   }));
@@ -60,10 +60,9 @@ it.skipIf(!urlPrueba)("el barbero no viene: al cliente se le propone otro barber
       entorno: cargarEntorno({ DATABASE_URL: url.href, URL_FRONTEND: "https://web.example.invalid", URL_PANEL_ADMIN: "https://panel.example.invalid",
         WHATSAPP_APP_SECRET: firma, WHATSAPP_TOKEN_VERIFICACION: "verificacion-ficticia", WHATSAPP_SIGNUP_APP_ID: "33594",
         WHATSAPP_SIGNUP_CLAVE: claves, SECRETO_ENLACES: "secreto-ficticio-de-reubicacion-equipo" }) });
-    let n = 0;
     const entrante = (desde: string, mensaje: object) => {
       const value = { metadata: { phone_number_id: numero, display_phone_number: "59170000400" },
-        messages: [{ id: `wamid.entra.${n++}`, from: desde, timestamp: `${Math.floor(Date.now() / 1000)}`, ...mensaje }] };
+        messages: [{ id: `wamid.entra.${randomUUID()}`, from: desde, timestamp: `${Math.floor(Date.now() / 1000)}`, ...mensaje }] };
       const cuerpo = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "22594", changes: [{ field: "messages", value }] }] });
       return app.inject({ method: "POST", url: "/api/whatsapp/webhook", payload: cuerpo, headers: { "content-type": "application/json",
         "x-hub-signature-256": `sha256=${createHmac("sha256", firma).update(cuerpo).digest("hex")}` } });
@@ -79,9 +78,15 @@ it.skipIf(!urlPrueba)("el barbero no viene: al cliente se le propone otro barber
     const opciones = envios.at(-1)!;
     expect(opciones.to).toBe(diegoTel);
     expect(opciones.texto).toMatch(/^Tienes 1 cita mañana \(.*10:00 Juan\)/);
-    expect(opciones.titulos).toEqual(["Avisar y proponer", "Que lo vea el admin", "No, sí voy"]);
+    expect(opciones.titulos).toEqual(["Pasar a otro barbero", "Que lo vea el admin", "No, sí voy"]);
 
-    await boton(diegoTel, opciones.botones[0]!, "Avisar y proponer");
+    // Ale no tiene WhatsApp: no se le puede preguntar, así que se ofrece avisar a los clientes.
+    await boton(diegoTel, opciones.botones[0]!, "Pasar a otro barbero");
+    const sinNadie = envios.at(-1)!;
+    expect(sinNadie.texto).toMatch(/^No tengo otro barbero libre a quien preguntarle/);
+    expect(sinNadie.titulos).toEqual(["Avisar a clientes", "Que lo vea el admin", "No, sí voy"]);
+
+    await boton(diegoTel, sinNadie.botones[0]!, "Avisar a clientes");
     const motivos = envios.at(-1)!;
     expect(motivos.titulos).toEqual(["Motivos personales", "Salud", "Sin motivo"]);
 

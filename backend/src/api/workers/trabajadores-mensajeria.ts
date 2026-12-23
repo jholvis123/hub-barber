@@ -20,6 +20,7 @@ import type { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/en
 import type { NotificarReservaCreada } from "../../application/bot-whatsapp/casos/notificar-reserva-creada.js";
 import type { ResultadoAviso } from "../../application/bot-whatsapp/dto/resultado-aviso.dto.js";
 import { TAREA_ESPERA_PERSONA, type AtencionWhatsapp, type DatosEsperaPersona } from "../../application/bot-whatsapp/casos/atencion-whatsapp.js";
+import { TAREA_VENCE_TRASPASO, type DatosVenceTraspaso } from "../../application/bot-whatsapp/casos/traspasar-citas.js";
 import { TAREA_VENCE_REUBICACION, type DatosVenceReubicacion } from "../../application/bot-whatsapp/casos/reubicar-citas.js";
 import { TAREA_DEMORA_CONSULTA, type ConsultasEquipo, type DatosDemoraConsulta } from "../../application/bot-whatsapp/casos/consultas-equipo.js";
 import { TAREA_PREGUNTA_LLEGADA, TAREA_RESUMEN_DIA, type DatosPreguntaLlegada, type DatosResumenDia, type EquipoGuion } from "../../application/bot-whatsapp/casos/equipo-guion.js";
@@ -38,6 +39,7 @@ export async function registrarTrabajadoresMensajeria(
     equipoGuion?: EquipoGuion;
     consultasEquipo?: Pick<ConsultasEquipo, "avisarDemora">;
     reubicacion?: { vencer: (datos: DatosVenceReubicacion) => Promise<boolean> };
+    traspasos?: { vencer: (datos: DatosVenceTraspaso) => Promise<boolean> };
     /** Fin de la espera de una persona: el bot vuelve con la web. */
     atencion?: Pick<AtencionWhatsapp, "vencerEspera">;
   },
@@ -78,6 +80,12 @@ export async function registrarTrabajadoresMensajeria(
   if (reubicacion) {
     await cola.procesar<DatosVenceReubicacion>(TAREA_VENCE_REUBICACION, async (datos) => {
       logger.info({ tarea: TAREA_VENCE_REUBICACION, ...datos, avisado: await reubicacion.vencer(datos) }, "Cambio de barbero sin respuesta revisado");
+    });
+  }
+  const traspasos = casos.traspasos;
+  if (traspasos) {
+    await cola.procesar<DatosVenceTraspaso>(TAREA_VENCE_TRASPASO, async (datos) => {
+      logger.info({ tarea: TAREA_VENCE_TRASPASO, ...datos, avisado: await traspasos.vencer(datos) }, "Pedido de traspaso sin respuesta revisado");
     });
   }
   const atencion = casos.atencion;

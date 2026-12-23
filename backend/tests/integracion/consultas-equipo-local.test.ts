@@ -27,7 +27,7 @@ it.skipIf(!urlPrueba)("lo que el bot no entiende se le pregunta al dueño y su r
     const u = new URL(String(recurso));
     const datos = JSON.parse(String(opts?.body ?? "{}"));
     if (u.pathname.endsWith("/messages")) {
-      const id = `wamid.consulta.${envios.length}`;
+      const id = `wamid.consulta.${randomUUID()}`;
       envios.push({ to: datos.to, id, texto: datos.text?.body ?? datos.interactive?.body?.text ?? "",
         botones: (datos.interactive?.action?.buttons ?? []).map((b: { reply: { id: string } }) => b.reply.id) });
       return Response.json({ messages: [{ id }] });
@@ -47,10 +47,9 @@ it.skipIf(!urlPrueba)("lo que el bot no entiende se le pregunta al dueño y su r
       entorno: cargarEntorno({ DATABASE_URL: url.href, URL_FRONTEND: "https://web.example.invalid", URL_PANEL_ADMIN: "https://panel.example.invalid",
         WHATSAPP_APP_SECRET: firma, WHATSAPP_TOKEN_VERIFICACION: "verificacion-ficticia", WHATSAPP_SIGNUP_APP_ID: "33593",
         WHATSAPP_SIGNUP_CLAVE: claves, SECRETO_ENLACES: "secreto-ficticio-de-consultas-al-equipo" }) });
-    let n = 0;
     const entrante = (desde: string, mensaje: object) => {
       const value = { metadata: { phone_number_id: numero, display_phone_number: "59170000300" },
-        messages: [{ id: `wamid.entra.${n++}`, from: desde, timestamp: `${Math.floor(Date.now() / 1000)}`, ...mensaje }] };
+        messages: [{ id: `wamid.entra.${randomUUID()}`, from: desde, timestamp: `${Math.floor(Date.now() / 1000)}`, ...mensaje }] };
       const cuerpo = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "22593", changes: [{ field: "messages", value }] }] });
       return app.inject({ method: "POST", url: "/api/whatsapp/webhook", payload: cuerpo, headers: { "content-type": "application/json",
         "x-hub-signature-256": `sha256=${createHmac("sha256", firma).update(cuerpo).digest("hex")}` } });
