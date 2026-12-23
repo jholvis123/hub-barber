@@ -129,6 +129,18 @@ export function leerBotonReubicar(id: string | null | undefined): { fecha: strin
   return m ? { fecha: m[1]!, motivo: (m[2] as MotivoDiaLibre | undefined) ?? null } : null;
 }
 
+/**
+ * «Pasar a otro barbero»: sin barbero abre la lista; con barbero pide el motivo; con motivo le pregunta a ese barbero.
+ * La fecha va en el id: un toque viejo no cambia otro día.
+ */
+export const idBotonPasar = (fecha: string, destinoId?: string, motivo?: MotivoDiaLibre) =>
+  `eq-pasar:${fecha}${destinoId ? `:${destinoId}${motivo ? `:${motivo}` : ""}` : ""}`;
+
+export function leerBotonPasar(id: string | null | undefined): { fecha: string; destinoId: string | null; motivo: MotivoDiaLibre | null } | null {
+  const m = /^eq-pasar:(\d{4}-\d{2}-\d{2})(?::([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::(personales|salud|ninguno))?)?$/.exec(id ?? "");
+  return m ? { fecha: m[1]!, destinoId: m[2] ?? null, motivo: (m[3] as MotivoDiaLibre | undefined) ?? null } : null;
+}
+
 export function leerBotonSoloAdmin(id: string | null | undefined): string | null {
   return /^eq-admin:(\d{4}-\d{2}-\d{2})$/.exec(id ?? "")?.[1] ?? null;
 }

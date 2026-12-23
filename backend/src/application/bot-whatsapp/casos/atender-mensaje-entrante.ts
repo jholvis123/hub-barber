@@ -1,7 +1,7 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { botonEquipo, interpretarMensaje, type AccionBotonEquipo } from "../mensajes/interpretar-mensaje.js";
-import { idBotonBloqueo, idBotonCitasEquipo, idBotonDiaLibre, idBotonPedirLibre, idBotonReubicar, idBotonSoloAdmin, leerBloqueo, leerBotonBloqueo, leerBotonDiaLibre, leerBotonReubicar, leerBotonSoloAdmin, leerDiaLibre,
+import { idBotonBloqueo, idBotonCitasEquipo, idBotonDiaLibre, idBotonPedirLibre, idBotonPasar, idBotonReubicar, idBotonSoloAdmin, leerBloqueo, leerBotonPasar, leerBotonBloqueo, leerBotonDiaLibre, leerBotonReubicar, leerBotonSoloAdmin, leerDiaLibre,
   type MotivoDiaLibre,   idBotonConsultaEquipo, leerBotonConsultaEquipo, leerPedidoEquipo, type PedidoEquipo } from "../../../domain/guion-bot/bloqueo-chat.js";
 import { normalizarFrase } from "../../../domain/guion-bot/guion.js";
 import { diaSemana, etiquetaHora, fechaLocal, instanteDesdeHoraLocal, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
@@ -39,7 +39,8 @@ import type { CanalWhatsapp } from "../puertos/canal-whatsapp.js";
 import type { RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
 import type { AvisosGuion } from "./avisos-guion.js";
 import type { ReubicarCitas } from "./reubicar-citas.js";
-import { leerBotonReubicacion } from "../../../domain/reservas/reubicacion.js";
+import type { TraspasarCitas } from "./traspasar-citas.js";
+import { leerBotonReubicacion, leerBotonTraspaso } from "../../../domain/reservas/reubicacion.js";
 import type { PreseleccionReserva } from "./responder-guion.js";
 import type { ConsultasEquipo } from "./consultas-equipo.js";
 
@@ -82,6 +83,8 @@ export interface DependenciasAtender {
   horasLibres?: (barberia: BarberiaMensajeria, barberoId: string, fecha: string) => Promise<string[]>;
   /** Día libre con citas: avisa a los clientes y les propone otro barbero; también recibe sus respuestas. */
   reubicar?: Pick<ReubicarCitas, "proponer" | "responder">;
+  /** El barbero que no viene elige a otro barbero para sus citas, y ese barbero acepta o no. */
+  traspasar?: Pick<TraspasarCitas, "elegir" | "solicitar" | "responder" | "pendiente">;
   transcribir?: (clave: ClaveAtencion, operacion: string, audioId: string, vigente: () => Promise<boolean>) => Promise<string | null>;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
@@ -505,6 +508,19 @@ export class AtenderMensajeEntrante {
     if (libre) return this.diaLibre(barberia, barbero, libre, !!mensaje.botonId && !pideLibre, hoy, ahora, responder);
     const reubicar = leerBotonReubicar(mensaje.botonId);
     if (reubicar) return this.reubicar(barberia, barbero, reubicar.fecha, reubicar.motivo, hoy, responder);
+    const traspaso = this.d.traspasar && leerBotonTraspaso(mensaje.botonId);
+    if (traspaso) {
+      await responder(await this.d.traspasar!.responder(barberia, barbero, traspaso.traspasoId, traspaso.acepta));
+      return "accion-equipo";
+    }
+    const pasar = leerBotonPasar(mensaje.botonId);
+    if (pasar) return this.pasar(barberia, barbero, pasar, hoy, responder);
+    // Le pidieron tomar citas y escribió otra cosa: primero esa pregunta, con sus botones.
+    const pendiente = !mensaje.botonId && this.d.traspasar ? await this.d.traspasar.pendiente(barberia, barbero.id).catch(() => null) : null;
+    if (pendiente) {
+      await responder(pendiente);
+      return "accion-equipo";
+    }
     const soloAdmin = leerBotonSoloAdmin(mensaje.botonId);
     if (soloAdmin) return this.diaLibre(barberia, barbero, soloAdmin, true, hoy, ahora, responder, true);
     const tocado = mensaje.botonId ? leerBotonBloqueo(mensaje.botonId) : null;
@@ -680,8 +696,10 @@ export class AtenderMensajeEntrante {
       if (this.d.reubicar && !soloAdmin) {
         const esDueno = await this.d.directorio.telefonoDueno(barberia.id) === barbero.telefono;
         await responder({ tipo: "botones",
-          cuerpo: `${resumen}\n\n¿Aviso a tus clientes y les propongo otro barbero libre a la misma hora? Cada uno decide con un botón; nada se mueve sin su «sí».`,
-          botones: [{ id: idBotonReubicar(fecha), titulo: "Avisar y proponer" },
+          cuerpo: this.d.traspasar
+            ? `${resumen}\n\n¿Se las paso a otro barbero? Primero le pregunto a él y luego a cada cliente; nada se mueve sin su «sí».`
+            : `${resumen}\n\n¿Aviso a tus clientes y les propongo otro barbero libre a la misma hora? Cada uno decide con un botón; nada se mueve sin su «sí».`,
+          botones: [this.d.traspasar ? { id: idBotonPasar(fecha), titulo: "Pasar a otro barbero" } : { id: idBotonReubicar(fecha), titulo: "Avisar y proponer" },
             ...(esDueno ? [] : [{ id: idBotonSoloAdmin(fecha), titulo: "Que lo vea el admin" }]),
             { id: "eq-libre-no", titulo: "No, sí voy" }] });
         return "accion-equipo";
@@ -722,6 +740,24 @@ export class AtenderMensajeEntrante {
     }
     const r = await this.d.reubicar.proponer(barberia, barbero, fecha, motivo);
     await responder({ tipo: "texto", texto: r.texto });
+    return "accion-equipo";
+  }
+
+  /** «Pasar a otro barbero»: lista de barberos, luego el motivo, luego se le pregunta al elegido. */
+  private async pasar(barberia: BarberiaMensajeria, barbero: { id: string; nombre: string; telefono: string },
+    { fecha, destinoId, motivo }: { fecha: string; destinoId: string | null; motivo: MotivoDiaLibre | null }, hoy: string,
+    responder: ResponderChat): Promise<ResultadoAtencion> {
+    const t = this.d.traspasar;
+    if (!t || fecha < hoy) {
+      await responder({ tipo: "texto", texto: "Ese botón ya no vale. Vuelve a escribirme, por ejemplo: «mañana no trabajo»." });
+      return "accion-equipo";
+    }
+    if (!destinoId) await responder(await t.elegir(barberia, barbero, fecha));
+    else if (!motivo) {
+      await responder({ tipo: "botones", cuerpo: "¿Qué motivo les digo a tus clientes? Elige uno; no doy más detalles.",
+        botones: [{ id: idBotonPasar(fecha, destinoId, "personales"), titulo: "Motivos personales" },
+          { id: idBotonPasar(fecha, destinoId, "salud"), titulo: "Salud" }, { id: idBotonPasar(fecha, destinoId, "ninguno"), titulo: "Sin motivo" }] });
+    } else await responder(await t.solicitar(barberia, barbero, destinoId, fecha, motivo));
     return "accion-equipo";
   }
 

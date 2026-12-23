@@ -81,6 +81,7 @@ model Barberia {
   movimientosSello        MovimientoSello[]
   preguntasNoEntendidas   PreguntaNoEntendida[]
   consultasEquipo         ConsultaEquipo[]
+  traspasosCitas          TraspasoCitas[]
 
   @@map("barberias")
 }
@@ -987,4 +988,26 @@ model PropuestaReubicacion {
 
   @@index([barberiaId, reservaId])
   @@map("propuestas_reubicacion")
+}
+
+/// El barbero que no viene le pide a otro que tome sus citas de un día. El elegido acepta o no; nada cambia sin su respuesta.
+model TraspasoCitas {
+  id               String    @id @default(uuid()) @db.Uuid
+  barberiaId       String    @map("barberia_id") @db.Uuid
+  barberoOrigenId  String    @map("barbero_origen_id") @db.Uuid
+  barberoDestinoId String    @map("barbero_destino_id") @db.Uuid
+  /// Día local (AAAA-MM-DD) de las citas.
+  fecha            String
+  /// personales | salud | ninguno
+  motivo           String
+  /// pendiente | aceptado | rechazado | vencido
+  estado           String
+  creadoEn         DateTime  @default(now()) @map("creado_en")
+  respondidoEn     DateTime? @map("respondido_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@index([barberiaId, barberoOrigenId, fecha])
+  @@index([barberiaId, barberoDestinoId, estado])
+  @@map("traspasos_citas")
 }
