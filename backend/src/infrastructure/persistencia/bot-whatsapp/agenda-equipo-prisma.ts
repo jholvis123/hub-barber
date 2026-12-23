@@ -1,4 +1,4 @@
-import type { AgendaEquipo, BarberoEquipo, CitaEquipo } from "../../../application/bot-whatsapp/puertos/agenda-equipo.js";
+import type { AgendaEquipo, BarberoActivo, BarberoEquipo, CitaEquipo } from "../../../application/bot-whatsapp/puertos/agenda-equipo.js";
 import type { BaseDatos } from "../prisma.js";
 
 export class AgendaEquipoPrisma implements AgendaEquipo {
@@ -10,6 +10,12 @@ export class AgendaEquipoPrisma implements AgendaEquipo {
       select: { id: true },
     });
     return filas.map((f) => f.id);
+  }
+
+  async barberosActivos(barberiaId: string): Promise<BarberoActivo[]> {
+    const filas = await this.db.barbero.findMany({ where: { barberiaId, activo: true },
+      select: { id: true, nombre: true, whatsapp: true, servicios: { select: { servicioId: true } } }, orderBy: { nombre: "asc" } });
+    return filas.map((b) => ({ id: b.id, nombre: b.nombre, telefono: b.whatsapp, servicioIds: b.servicios.map((s) => s.servicioId) }));
   }
 
   async barberosConWhatsapp(barberiaId: string): Promise<BarberoEquipo[]> {
@@ -27,8 +33,9 @@ export class AgendaEquipoPrisma implements AgendaEquipo {
     const filas = await this.db.reserva.findMany({
       where: { barberiaId, barberoId, estado: { in: ["PENDIENTE", "CONFIRMADA"] }, inicio: { lt: hasta }, fin: { gt: desde } },
       orderBy: { inicio: "asc" }, take: 50,
-      select: { id: true, inicio: true, fin: true, servicio: { select: { nombre: true } }, cliente: { select: { nombre: true, telefono: true } } },
+      select: { id: true, inicio: true, fin: true, servicioId: true, servicio: { select: { nombre: true } }, cliente: { select: { nombre: true, telefono: true } } },
     });
-    return filas.map((r) => ({ id: r.id, inicio: r.inicio, fin: r.fin, cliente: r.cliente.nombre, telefono: r.cliente.telefono, servicio: r.servicio.nombre }));
+    return filas.map((r) => ({ id: r.id, inicio: r.inicio, fin: r.fin, cliente: r.cliente.nombre, telefono: r.cliente.telefono,
+      servicio: r.servicio.nombre, servicioId: r.servicioId }));
   }
 }

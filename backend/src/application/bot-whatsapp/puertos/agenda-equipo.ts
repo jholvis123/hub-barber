@@ -6,6 +6,7 @@ export interface CitaEquipo {
   cliente: string | null;
   telefono: string;
   servicio: string;
+  servicioId: string;
 }
 
 export interface BarberoEquipo {
@@ -15,7 +16,17 @@ export interface BarberoEquipo {
   telefono: string;
 }
 
+/** Barbero activo con los servicios que hace (para recomendar a otro cuando uno falta). */
+export interface BarberoActivo {
+  id: string;
+  nombre: string;
+  telefono: string | null;
+  servicioIds: string[];
+}
+
 export interface AgendaEquipo {
+  /** Todos los barberos activos de la barbería, tengan o no WhatsApp. */
+  barberosActivos(barberiaId: string): Promise<BarberoActivo[]>;
   /** Barberías activas con WhatsApp conectado. */
   barberiasConWhatsapp(): Promise<string[]>;
   barberosConWhatsapp(barberiaId: string): Promise<BarberoEquipo[]>;

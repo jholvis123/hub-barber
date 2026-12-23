@@ -83,6 +83,15 @@ export class Reserva {
     this.props.horario = nuevoHorario;
   }
 
+  /**
+   * Pasa la cita a otro barbero (cuando el suyo no puede atender), a la misma hora o a otra.
+   * Mismas reglas que reprogramar: no se mueve lo cancelado, lo cerrado ni lo que ya empezó.
+   */
+  reasignar(barberoId: string, nuevoHorario: RangoTiempo, ahora: Date): void {
+    this.reprogramar(nuevoHorario, ahora);
+    this.props.barberoId = barberoId;
+  }
+
   completar(ahora: Date): void {
     this.exigirVigenteYEmpezada(ahora, "completar");
     this.props.estado = "COMPLETADA";

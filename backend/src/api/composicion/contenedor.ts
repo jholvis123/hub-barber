@@ -156,6 +156,9 @@ import { registrarAtencionAdmin } from "../http/bot-whatsapp/atencion-admin.ruta
 import { AtencionWhatsapp } from "../../application/bot-whatsapp/casos/atencion-whatsapp.js";
 import { BandejaWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/bandeja-whatsapp-prisma.js";
 import { ReprogramarReservaCliente } from "../../application/reservas/casos/reprogramar-reserva-cliente.js";
+import { ReasignarReserva } from "../../application/reservas/casos/reasignar-reserva.js";
+import { ReubicarCitas } from "../../application/bot-whatsapp/casos/reubicar-citas.js";
+import { PropuestasReubicacionPrisma } from "../../infrastructure/persistencia/bot-whatsapp/propuestas-reubicacion-prisma.js";
 import { componerIaWhatsapp } from "./ia-whatsapp.js";
 import { componerAltaWhatsapp } from "./alta-whatsapp.js";
 import { CifradoTokenWhatsapp } from "../../infrastructure/persistencia/bot-whatsapp/cifrado-token-whatsapp.js";
@@ -346,6 +349,40 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       await administrarHorarios.crearBloqueo(null, barberiaId, barberoId, { inicio, fin, motivo: "Bloqueado por WhatsApp" });
     },
   };
+  const reasignarReserva = new ReasignarReserva({ reservas: repositorioReservas, catalogo: dependenciasCrear.catalogo,
+    verificador: dependenciasCrear.verificador, auditoria, reloj });
+  /** Tras mover una cita (otra hora u otro barbero), su recordatorio y la pregunta de llegada siguen a la nueva hora. */
+  const reprogramarAvisos = async (barberiaId: string, reservaId: string, inicio: Date) => {
+    await equipoGuion.programarLlegada(barberiaId, reservaId).catch(() => logger.warn("No se pudo programar la pregunta de llegada"));
+    const cuando = new Date(inicio.getTime() - configMensajeria.horasRecordatorio * 3_600_000);
+    if (cuando > reloj.ahora()) {
+      await programadorAvisos.programarRecordatorio({ barberiaId, reservaId, inicio }, cuando)
+        .catch(() => logger.warn("No se pudo programar el recordatorio de una cita movida"));
+    }
+  };
+  const reubicarCitas = new ReubicarCitas({
+    agenda: agendaEquipo, propuestas: new PropuestasReubicacionPrisma(db), registro: registroMensajes, enviador, directorio,
+    avisos: avisosGuion, cola, reloj, reservas: reservasCliente, bloquear: accionesAgendaEquipo.bloquear,
+    libre: (barberiaId, barberoId, servicioId, inicio, zonaHoraria) =>
+      dependenciasCrear.verificador.estaDisponible({ barberiaId, barberoId, servicioId, inicio, zonaHoraria }),
+    huecos: async (barberia, servicioId, excluirBarberoId, desde) => {
+      // Próximos 3 días desde la cita, con los demás barberos que hacen el servicio.
+      const otros = (await agendaEquipo.barberosActivos(barberia.id)).filter((b) => b.id !== excluirBarberoId && b.servicioIds.includes(servicioId));
+      const ahora = reloj.ahora();
+      const dias = [0, 1, 2].map((n) => sumarDias(desde, n));
+      const libres = await Promise.all(otros.flatMap((b) => dias.map(async (fecha) => {
+        const { horarios } = await consultarDisponibilidad.ejecutar({ barberiaId: barberia.id, barberoId: b.id, servicioId, fecha }).catch(() => ({ horarios: [] }));
+        return horarios.filter((h) => h.disponible).map((h) => ({ barberoId: b.id, nombre: b.nombre, inicio: new Date(h.inicio) }));
+      })));
+      return libres.flat().filter((h) => h.inicio > ahora).sort((a, b) => +a.inicio - +b.inicio);
+    },
+    reasignar: async (datos) => {
+      await reasignarReserva.ejecutar({ ...datos, origen: "whatsapp-cliente" });
+      await reprogramarAvisos(datos.barberiaId, datos.reservaId, datos.inicio);
+    },
+    enlaceReserva: async (barberia, telefono) => enlaceReserva(configMensajeria.urlFrontend, barberia.slug,
+      await firmador.firmarInvitacion({ barberiaId: barberia.id, telefono, nombre: null })),
+  });
   const dependenciasConversar = {
     conversaciones: conversacionesWhatsapp, catalogo: new CatalogoChatCache(obtenerBarberiaPublica), disponibilidad: consultarDisponibilidad,
     horizonteAgenda: entorno.WHATSAPP_HORIZONTE_AGENDA_DIAS, medicion: ia.medicion,
@@ -357,13 +394,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     proteccion: ia.proteccion,
     reprogramar: async (datos) => {
       await reprogramarReserva.ejecutar(datos);
-      await equipoGuion.programarLlegada(datos.barberiaId, datos.reservaId).catch(() => logger.warn("No se pudo programar la pregunta de llegada"));
-      const cuando = new Date(datos.inicio.getTime() - configMensajeria.horasRecordatorio * 3_600_000);
-      if (cuando > reloj.ahora()) {
-        await programadorAvisos.programarRecordatorio({
-          barberiaId: datos.barberiaId, reservaId: datos.reservaId, inicio: datos.inicio,
-        }, cuando).catch(() => logger.warn("No se pudo programar el recordatorio de una cita reprogramada"));
-      }
+      await reprogramarAvisos(datos.barberiaId, datos.reservaId, datos.inicio);
     },
   });
   const baseLocal = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(entorno.DATABASE_URL).hostname);
@@ -394,10 +425,11 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       tarjetaSellos: tarjetaSellos.porTelefono.bind(tarjetaSellos),
       imagenSellos: imagenTarjetaSellos,
       ultimasVisitas: consultasReserva.ultimasVisitasDelCliente.bind(consultasReserva),
-      agendaEquipo: async (barberia, telefono, fecha) => {
+      agendaEquipo: async (barberia, telefono, fecha, deBarbero) => {
         const propios = await db.barbero.findMany({ where: { barberiaId: barberia.id, activo: true, whatsapp: telefono },
           take: 2, select: { id: true } });
-        const barberoId = propios[0]?.id;
+        // El barbero solo ve lo suyo; el dueño ve todo o, si lo pide, lo de un barbero.
+        const barberoId = propios[0]?.id ?? deBarbero;
         const funciones = barberia.ajustesWhatsapp?.funciones;
         if (propios.length > 1 || (barberoId ? funciones?.avisarBarbero === false
           : funciones?.avisarDueno === false || await directorio.telefonoDueno(barberia.id) !== telefono)) return null;
@@ -407,6 +439,14 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
           desde: instanteDesdeHoraLocal(dia, 0, zona), hasta: instanteDesdeHoraLocal(sumarDias(dia, 1), 0, zona) });
         return citas.filter((c) => c.estado === "PENDIENTE" || c.estado === "CONFIRMADA")
           .map((c) => ({ inicio: c.inicio, servicio: c.servicio.nombre, barbero: c.barbero.nombre, cliente: c.cliente?.nombre ?? null }));
+      },
+      horasLibres: async (barberia, barberoId, fecha) => {
+        // Las horas se calculan con el servicio más corto que hace el barbero: es cuando todavía le cabe algo.
+        const servicio = await db.servicio.findFirst({ where: { barberiaId: barberia.id, activo: true, barberos: { some: { barberoId } } },
+          orderBy: { duracionMin: "asc" }, select: { id: true } });
+        if (!servicio) return [];
+        const { horarios } = await consultarDisponibilidad.ejecutar({ barberiaId: barberia.id, barberoId, servicioId: servicio.id, fecha });
+        return horarios.filter((h) => h.disponible).map((h) => h.hora);
       },
       transcribir: (clave, operacion, audioId, vigente) => ia.transcribir(clave, operacion,
         () => canal.descargarNotaVoz(clave.barberiaId, clave.phoneNumberId, audioId), async () => {
@@ -423,6 +463,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       // Se declara más abajo; solo se usa al llegar un mensaje, con todo ya compuesto.
       equipo: { cambiar: async (barberiaId, reservaId, accion, quien) => { await administrarAgenda.cambiarDesdeWhatsapp(barberiaId, reservaId, accion, quien); } },
       consultas: consultasEquipo,
+      reubicar: reubicarCitas,
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion,
        guion: { avisos: avisosGuion, datos: guionBot, fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() },
          agenda: { consultas: agendaEquipo, acciones: accionesAgendaEquipo, equipo: equipoGuion } } }),
@@ -522,6 +563,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       }),
       equipoGuion,
       consultasEquipo,
+      reubicacion: { vencer: async (datos) => reubicarCitas.vencer(datos, await directorio.porId(datos.barberiaId)) },
       atencion: atencionWhatsapp,
     },
     logger,

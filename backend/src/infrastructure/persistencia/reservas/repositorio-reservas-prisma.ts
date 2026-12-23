@@ -75,4 +75,18 @@ export class RepositorioReservasPrisma implements RepositorioReservas {
       throw error;
     }
   }
+
+  /** Guarda el cambio de barbero (y de hora) solo si la cita sigue como se leyó: mismo barbero, misma hora, mismo estado. */
+  async guardarReasignacion(reserva: Reserva, anterior: { barberoId: string; inicio: Date }): Promise<void> {
+    const { id, barberiaId, barberoId, inicio, fin, estado } = reservaAFila(reserva);
+    try {
+      const cambio = await this.db.reserva.updateMany({
+        where: { id, barberiaId, barberoId: anterior.barberoId, inicio: anterior.inicio, estado }, data: { barberoId, inicio, fin },
+      });
+      if (!cambio.count) throw new ErrorConflicto("La cita cambió. Vuelve a consultar tus citas.");
+    } catch (error) {
+      if (error instanceof Error && error.message.includes(RESTRICCION_SIN_SOLAPE)) throw new ErrorConflicto(MENSAJE_OCUPADO);
+      throw error;
+    }
+  }
 }

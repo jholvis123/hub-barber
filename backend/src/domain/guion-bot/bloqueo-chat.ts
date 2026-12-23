@@ -1,3 +1,4 @@
+import type { MotivoReubicacion } from "../reservas/reubicacion.js";
 import { sumarDias } from "../compartido/zona-horaria.js";
 import type { TramoHorario } from "./ficha-bot.js";
 
@@ -70,15 +71,40 @@ export function leerDiaLibre(normalizado: string, hoy: string, diaSemanaHoy: num
   return leerDia(normalizado, hoy, diaSemanaHoy) ?? hoy;
 }
 
-export type PedidoEquipo = { tipo: "citas"; fecha: string } | { tipo: "nombre" } | { tipo: "menu" };
+/** `barberoId`: el dueño preguntó por un barbero concreto («las citas de Mateo»). */
+export type PedidoEquipo = { tipo: "citas"; fecha: string; barberoId?: string }
+  | { tipo: "libres"; fecha: string; barberoId?: string; /** También preguntó cuántas citas hay. */ conCitas?: boolean }
+  | { tipo: "nombre" } | { tipo: "menu" };
+
+const PIDE_LIBRES = /\b(?:libres?|disponibles?|disponibilidad|huecos?|espacios?|(?:horas?|horarios?|turnos?) (?:le |me )?(?:quedan|queda|tiene libre|tengo libre|hay)|(?:le|me) quedan?)\b/;
+
+/** Barbero que nombra el texto: por su nombre completo o su primer nombre, si no lo comparte con otro del equipo. */
+export function leerBarberoNombrado(normalizado: string, barberos: { id: string; nombre: string }[]): string | undefined {
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const palabra = (t: string) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(normalizado);
+  const completo = barberos.filter((b) => norm(b.nombre).length > 2 && palabra(norm(b.nombre)));
+  if (completo.length === 1) return completo[0]!.id;
+  const primeros = barberos.map((b) => ({ id: b.id, primero: norm(b.nombre).split(/\s+/)[0]! }));
+  const nombrados = primeros.filter((b) => b.primero.length > 2 && palabra(b.primero)
+    && primeros.filter((o) => o.primero === b.primero).length === 1);
+  return nombrados.length === 1 ? nombrados[0]!.id : undefined;
+}
 
 /**
  * Lo que alguien del equipo pide por WhatsApp, fuera de bloqueos y días libres:
- * «mis citas de hoy», «qué tengo mañana», «cómo aparezco en la web». Lo demás («hola», algo que no entiende) es "menu".
+ * «mis citas de hoy», «qué tengo mañana», «cuántas citas tiene Mateo», «qué horas le quedan a Brayan mañana»,
+ * «cómo aparezco en la web». Lo demás («hola», algo que no entiende) es "menu".
  */
-export function leerPedidoEquipo(normalizado: string, hoy: string, diaSemanaHoy: number): PedidoEquipo {
+export function leerPedidoEquipo(normalizado: string, hoy: string, diaSemanaHoy: number,
+  barberos: { id: string; nombre: string }[] = []): PedidoEquipo {
   const dia = leerDia(normalizado, hoy, diaSemanaHoy);
-  if (/\b(?:citas?|agenda|turnos?|reservas?|clientes?|que tengo|tengo algo|atiendo)\b/.test(normalizado)) return { tipo: "citas", fecha: dia ?? hoy };
+  const barberoId = leerBarberoNombrado(normalizado, barberos);
+  const de = barberoId ? { barberoId } : {};
+  const pideCitas = /\b(?:citas?|agenda|turnos?|reservas?|clientes?|que tengo|tengo algo|atiendo|cuantas|cuantos|que tiene|tiene algo|atiende)\b/.test(normalizado);
+  if (PIDE_LIBRES.test(normalizado)) return { tipo: "libres", fecha: dia ?? hoy, ...de, ...(/\bcuant[ao]s\b/.test(normalizado) && { conCitas: true }) };
+  if (pideCitas) {
+    return { tipo: "citas", fecha: dia ?? hoy, ...de };
+  }
   if (/\b(?:nombre|como (?:me )?(?:llamo|aparezco|salgo|figuro)|aparezco|salgo en la web|mi perfil)\b/.test(normalizado)) return { tipo: "nombre" };
   return { tipo: "menu" };
 }
@@ -90,6 +116,33 @@ export function leerBotonDiaLibre(id: string | null | undefined): string | null 
   return /^eq-libre:(\d{4}-\d{2}-\d{2})$/.exec(id ?? "")?.[1] ?? null;
 }
 
+/**
+ * Día libre con citas: «Avisar y proponer» pregunta el motivo; con el motivo se avisa a los clientes y se les propone
+ * otro barbero. «Que lo vea el admin» solo avisa al dueño (como antes). La fecha va en el id: un toque viejo no cambia otro día.
+ */
+export type MotivoDiaLibre = MotivoReubicacion;
+export const idBotonReubicar = (fecha: string, motivo?: MotivoDiaLibre) => `eq-reub:${fecha}${motivo ? `:${motivo}` : ""}`;
+export const idBotonSoloAdmin = (fecha: string) => `eq-admin:${fecha}`;
+
+export function leerBotonReubicar(id: string | null | undefined): { fecha: string; motivo: MotivoDiaLibre | null } | null {
+  const m = /^eq-reub:(\d{4}-\d{2}-\d{2})(?::(personales|salud|ninguno))?$/.exec(id ?? "");
+  return m ? { fecha: m[1]!, motivo: (m[2] as MotivoDiaLibre | undefined) ?? null } : null;
+}
+
+export function leerBotonSoloAdmin(id: string | null | undefined): string | null {
+  return /^eq-admin:(\d{4}-\d{2}-\d{2})$/.exec(id ?? "")?.[1] ?? null;
+}
+
 /** Botones del menú del equipo: ver citas de un día o pedir el día libre (pide confirmar). */
 export const idBotonCitasEquipo = (dia: "hoy" | "manana") => `eq-citas:${dia}`;
 export const idBotonPedirLibre = "eq-libre-pide:manana";
+
+/** Botones de consulta del equipo: citas u horas libres de un día, de un barbero (o de todos con «todos»). */
+export const idBotonConsultaEquipo = (tipo: "citas" | "libres", fecha: string, barberoId?: string) =>
+  `eq-${tipo === "citas" ? "ver" : "libres"}:${fecha}:${barberoId ?? "todos"}`;
+
+export function leerBotonConsultaEquipo(id: string | null | undefined): Extract<PedidoEquipo, { tipo: "citas" | "libres" }> | null {
+  const m = /^eq-(ver|libres):(\d{4}-\d{2}-\d{2}):([0-9a-f-]{36}|todos)$/.exec(id ?? "");
+  if (!m) return null;
+  return { tipo: m[1] === "ver" ? "citas" : "libres", fecha: m[2]!, ...(m[3] !== "todos" && { barberoId: m[3]! }) };
+}
