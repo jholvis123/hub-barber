@@ -7,6 +7,7 @@ import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Interruptor } from "../../ui/componentes/Interruptor";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
 import { useBarberiaActual } from "./MarcoBarberia";
+import { SeccionAdelantoQr } from "../adelantos/SeccionAdelantoQr";
 
 const MODALIDADES: { id: ModalidadPago; texto: string; detalle: string }[] = [
   { id: "sueldo", texto: "Sueldo fijo", detalle: "Monto fijo por periodo, sin importar los cortes." },
@@ -66,6 +67,7 @@ export function PestanaReglas() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SeccionAdelantoQr barberiaId={b.id} />
       <Tarjeta titulo="Pagos al equipo" descripcion="Qué formas de pago puede usar el dueño al acordar con cada barbero.">
         <div className="flex flex-col gap-5">
           <div className="grid gap-3 sm:grid-cols-2">

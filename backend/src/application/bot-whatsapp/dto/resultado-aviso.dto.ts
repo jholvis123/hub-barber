@@ -13,6 +13,7 @@ export interface ResultadoAviso {
     | "no-encontrado"
     | "sin-equipo"
     | "aviso-desactivado"
+    | "esperando-adelanto"
     | "error-envio";
   /** Error no fatal, por ejemplo si la imagen no se pudo generar. */
   detalle?: unknown;

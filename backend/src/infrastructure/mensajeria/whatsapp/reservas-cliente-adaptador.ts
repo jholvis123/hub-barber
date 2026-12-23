@@ -33,6 +33,7 @@ export class ReservasClienteAdaptador implements ReservasCliente {
         barbero: reserva.barbero.nombre,
         precioTexto: reserva.precioTexto,
         duracionMin: Math.round((Date.parse(reserva.fin) - Date.parse(reserva.inicio)) / 60_000),
+        adelanto: reserva.adelanto ? { estado: reserva.adelanto.estado, montoTexto: reserva.adelanto.montoTexto } : null,
       };
     } catch (error) {
       if (error instanceof ErrorNoEncontrado) return null;

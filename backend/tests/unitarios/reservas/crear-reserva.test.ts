@@ -45,7 +45,7 @@ class ReservasEnMemoria implements RepositorioReservas, ConsultasReserva {
       precioCentavos: r.precio.centavos, notas: r.notas, moneda: "BOB", zonaHoraria: "America/La_Paz",
       barbero: { id: r.barberoId, nombre: "Mateo", fotoRetrato: null },
       servicio: { id: r.servicioId, nombre: "Corte y barba", duracionMin: 45 },
-      cliente: { nombre: "Andrés" },
+      cliente: { nombre: "Andrés" }, adelanto: null,
     };
   }
   async obtenerContacto() { return { telefono: "+59171234567", nombre: "Andrés" }; }

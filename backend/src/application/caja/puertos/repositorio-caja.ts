@@ -17,6 +17,8 @@ export interface CobroDeCaja {
   id: string;
   metodo: MetodoCobro;
   cobradoCentavos: number;
+  /** Adelanto por QR incluido en el cobro. */
+  adelantoCentavos: number;
   creadoEn: Date;
   cliente: string | null;
   servicio: string;

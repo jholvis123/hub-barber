@@ -20,6 +20,8 @@ export interface CitaACerrar {
   hora: string;
   precioCentavos: number;
   barbero: { id: string; nombre: string };
+  /** Adelanto verificado que el cliente ya pagó por QR. */
+  adelantoCentavos?: number;
 }
 
 interface Props {
@@ -59,6 +61,9 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
       : Math.round((cita.precioCentavos * descuento) / 100);
   const montoValido = descuentoCentavos !== null && descuentoCentavos <= cita.precioCentavos;
   const cobrado = cita.precioCentavos - (montoValido ? descuentoCentavos : 0);
+  // El adelanto ya entró por QR: en la barbería solo se cobra el resto.
+  const adelanto = premio ? 0 : Math.min(cita.adelantoCentavos ?? 0, cobrado);
+  const resto = cobrado - adelanto;
   const activos = barberos.data?.filter((b) => b.activo) ?? [];
   // Si el reservado ya no está activo igual se muestra, para no perderlo de vista.
   const opcionesBarbero = activos.some((b) => b.id === cita.barbero.id) ? activos : [{ id: cita.barbero.id, nombre: cita.barbero.nombre }, ...activos];
@@ -78,7 +83,7 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
           const sinCaja = !r.enCaja && r.metodo === "EFECTIVO" && !r.premioUsado ? " Ojo: no había caja abierta." : "";
           const t = r.tarjeta;
           const sello = !t ? "" : r.premioUsado ? " Premio usado: la tarjeta vuelve a empezar." : ` Sumó un sello: ${t.sellos}/${t.meta}.`;
-          avisar(`${r.premioUsado ? "Cita cerrada con premio." : `Cita cerrada: ${r.cobradoTexto} cobrados.`}${comision}${sello}${sinCaja}`);
+          avisar(`${r.premioUsado ? "Cita cerrada con premio." : `Cita cerrada: ${r.cobradoTexto} cobrados${r.adelantoCentavos ? ` (${r.restoTexto} ahora + adelanto QR)` : ""}.`}${comision}${sello}${sinCaja}`);
           alCerrar();
         },
         onError: avisarError,
@@ -96,7 +101,7 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
         <>
           <Boton variante="secundario" onClick={alCerrar} disabled={cerrar.isPending}>Cancelar</Boton>
           <Boton onClick={confirmar} cargando={cerrar.isPending} disabled={!montoValido || !barberoId} className="flex-1 sm:flex-none">
-            {premio ? "Cerrar con premio" : `Cobrar ${dinero(cobrado)}`}
+            {premio ? "Cerrar con premio" : `Cobrar ${dinero(resto)}`}
           </Boton>
         </>
       }
@@ -216,9 +221,18 @@ export function HojaCerrarCita({ barberiaId, moneda, cita, alCerrar }: Props) {
             <dd className="tabular-nums">{montoValido && (descuentoCentavos ?? 0) > 0 ? `− ${dinero(descuentoCentavos ?? 0)}` : "—"}</dd>
           </div>
           <div className="flex items-baseline justify-between border-t border-dashed border-linea pt-2">
-            <dt className="font-semibold">Cobrado</dt>
-            <dd className="font-cifra text-2xl">{dinero(cobrado)}</dd>
+            <dt className="font-semibold">{adelanto > 0 ? "Total" : "Cobrado"}</dt>
+            <dd className={adelanto > 0 ? "tabular-nums font-semibold" : "font-cifra text-2xl"}>{dinero(cobrado)}</dd>
           </div>
+          {adelanto > 0 && (
+            <>
+              <div className="flex justify-between"><dt className="text-tinta-suave">Adelanto pagado por QR</dt><dd className="tabular-nums">− {dinero(adelanto)}</dd></div>
+              <div className="flex items-baseline justify-between border-t border-dashed border-linea pt-2">
+                <dt className="font-semibold">Por cobrar ahora</dt>
+                <dd className="font-cifra text-2xl">{dinero(resto)}</dd>
+              </div>
+            </>
+          )}
         </dl>
       </div>
     </Dialogo>

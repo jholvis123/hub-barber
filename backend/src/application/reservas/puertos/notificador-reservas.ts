@@ -12,4 +12,6 @@ export interface NotificadorReservas {
   reservaCanceladaPorCliente(evento: EventoReserva): Promise<void>;
   /** La barbería la canceló (no el cliente): el cliente debe enterarse. */
   reservaCanceladaPorBarberia(evento: EventoReserva): Promise<void>;
+  /** El admin verificó el adelanto con QR: la cita quedó confirmada y el barbero recién se entera. */
+  adelantoVerificado?(evento: EventoReserva): Promise<void>;
 }

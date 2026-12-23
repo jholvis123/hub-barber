@@ -17,7 +17,8 @@ export interface DatosTareaRecordatorio {
 }
 
 /** Qué le pasó a la cita, contado al barbero y al dueño. */
-export type EventoEquipo = "creada" | "confirmada" | "cancelada";
+/** pagada: el admin verificó el adelanto con QR (la cita no se anunció al crearse). */
+export type EventoEquipo = "creada" | "confirmada" | "cancelada" | "pagada";
 
 /** Avisar al barbero de la cita y al dueño de la barbería. */
 export interface DatosTareaAvisoEquipo {

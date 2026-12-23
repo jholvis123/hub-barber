@@ -33,6 +33,10 @@ export class NotificadorReservasCola implements NotificadorReservas {
     await this.avisarEquipo(evento, "cancelada");
   }
 
+  async adelantoVerificado(evento: EventoReserva): Promise<void> {
+    await this.avisarEquipo(evento, "pagada");
+  }
+
   async reservaCanceladaPorBarberia(evento: EventoReserva): Promise<void> {
     const datos: DatosTareaCancelacionBarberia = { barberiaId: evento.barberiaId, reservaId: evento.reservaId };
     await this.encolar(TAREA_CANCELACION_BARBERIA, datos, `cancelacion-${evento.reservaId}`, "No se pudo encolar el aviso de cancelación");

@@ -66,7 +66,7 @@ export async function simularConversacionByok(barberiaId: string, ahora: Date, i
         inicio: inicio.toISOString(), fin: new Date(+inicio + servicioCita.duracionMin * 60_000).toISOString(),
       };
       return { ...cita, notas: null, precioCentavos: servicioCita.precioCentavos, precioTexto: servicioCita.precioTexto,
-        servicio: servicioCita, barbero: barberoCita, cliente: { nombre: null } };
+        servicio: servicioCita, barbero: barberoCita, cliente: { nombre: null }, adelanto: null };
     } },
     listar: async () => cita && cita.estado !== "CANCELADA" ? [{ ...cita, inicio: new Date(cita.inicio), servicio: servicioCita, barbero: barberoCita }] : [],
     reservas: {

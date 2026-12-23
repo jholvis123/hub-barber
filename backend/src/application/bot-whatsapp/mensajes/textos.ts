@@ -119,6 +119,7 @@ const TITULOS_EQUIPO = {
   creada: { icono: "🆕", titulo: "Nueva cita" },
   confirmada: { icono: "✅", titulo: "Cita confirmada por el cliente" },
   cancelada: { icono: "❌", titulo: "Cita cancelada por el cliente" },
+  pagada: { icono: "💳", titulo: "Nueva cita con adelanto pagado" },
 } as const;
 
 export type EventoAvisoEquipo = keyof typeof TITULOS_EQUIPO;
@@ -140,6 +141,7 @@ export function avisoEquipo(evento: EventoAvisoEquipo, a: AvisoReserva, telefono
     `🕐 ${a.horaTexto}${a.duracionMin ? ` · ${a.duracionMin} min` : ""}`,
   ];
   if (evento === "cancelada") lineas.push("", "El horario quedó libre en la agenda.");
+  if (evento === "pagada") lineas.push("", "✅ Confirmada: el admin verificó el adelanto por QR.");
   // En una cita nueva, el equipo puede confirmarla o cancelarla sin abrir el panel.
   if (evento === "creada" && (estado === "PENDIENTE" || estado === "CONFIRMADA")) {
     if (estado === "CONFIRMADA") lineas.push("", "✅ El cliente ya la confirmó.");

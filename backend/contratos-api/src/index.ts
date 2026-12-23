@@ -6,3 +6,4 @@ export type * from "./tipos/pagos.js";
 export type * from "./tipos/whatsapp.js";
 export * from "./tipos/privacidad.js";
 export type * from "./tipos/ia-whatsapp.js";
+export type * from "./tipos/adelantos.js";

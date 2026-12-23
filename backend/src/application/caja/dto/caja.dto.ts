@@ -16,6 +16,10 @@ export interface CobroRegistradoDto {
   reservaId: string;
   cobradoCentavos: number;
   cobradoTexto: string;
+  /** Adelanto ya pagado por QR (0 si no hubo). */
+  adelantoCentavos: number;
+  /** Lo que se cobra en la barbería: cobrado menos el adelanto. */
+  restoTexto: string;
   comisionCentavos: number;
   comisionTexto: string;
   porcentajeComision: number;
