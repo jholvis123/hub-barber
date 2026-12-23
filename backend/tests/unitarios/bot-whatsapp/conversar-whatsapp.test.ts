@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ConversarWhatsapp } from "../../../src/application/bot-whatsapp/casos/conversar-whatsapp.js";
+import { ConversarWhatsapp, PEDIR_REPETIR_VOZ } from "../../../src/application/bot-whatsapp/casos/conversar-whatsapp.js";
 import { AJUSTES_WHATSAPP, type AjustesWhatsapp } from "../../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
 import type { EstadoConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
 import type { BarberiaPublicaDto } from "../../../src/application/barberias/dto/barberia-publica.dto.js";
@@ -64,11 +64,18 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
 }
 
 describe("cómo empieza la respuesta según cómo llegó el pedido", () => {
-  it("una nota de voz que pide horarios repite lo que se entendió, sin el saludo", async () => {
+  it("una nota de voz entendida recibe la respuesta directa, sin repetir lo que dijo", async () => {
     const c = preparar(undefined, barberia, false);
     const r = await c.enviar("Hola, buenas, quiero ver horarios", undefined, undefined, undefined, true);
-    expect(r.texto.split("\n")[0]).toBe("🎤 _Entendí: «quiero ver horarios»_");
-    expect(r.texto).toContain("¡Hola! ");
+    expect(r.texto).not.toContain("Entendí");
+    expect(r.texto).not.toContain("quiero ver horarios");
+    expect(r.texto.startsWith("¡Hola! Estos son los horarios")).toBe(true);
+  });
+
+  it("una nota de voz que no se entendió pide repetirla", async () => {
+    const c = preparar(undefined, barberia, false);
+    const r = await c.enviar("eh mmm la cosa esa del otro", undefined, undefined, undefined, true);
+    expect(r.texto).toBe(PEDIR_REPETIR_VOZ);
   });
 
   it("el mismo pedido escrito no lleva «Entendí», pero sí un «¡Hola!» corto", async () => {

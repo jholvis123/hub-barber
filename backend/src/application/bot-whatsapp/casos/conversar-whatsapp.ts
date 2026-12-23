@@ -157,29 +157,23 @@ function leerToque(botonId: string, estado: EstadoConversacion): string | null |
 
 /** Qué puede tocar el cliente después de esta respuesta; solo cuando la respuesta acaba de mostrarlo. */
 const SALUDO_INICIAL = /^(hola+|holi+s?|ola+|buenas+|buen(?:os|as)? (?:dias?|tardes|noches)|buen dia|que tal|hey)\b/;
-const ACCIONES_CON_ECO = new Set(["reservar", "horarios", "cancelar", "reprogramar", "mis_citas", "otro_barbero", "continuar"]);
+/** Lo que se le dice al cliente cuando su audio no se entendió: que lo repita, sin repetirle lo que dijo. */
+export const PEDIR_REPETIR_VOZ = "No te entendí bien. ¿Me lo repites, por favor? 🙏";
 
 /**
  * Cómo empieza la respuesta, según cómo llegó el pedido:
  * - «Hola, quería un corte mañana»: un «¡Hola!» corto delante de la respuesta al pedido (el saludo solo ya recibe la bienvenida).
- * - Nota de voz que lleva a una acción (horarios, reservar, cancelar, cambiar): «🎤 Entendí: …» arriba, para que el
- *   cliente vea un error de transcripción antes de tocar «Sí». No se agrega a preguntas del guion ni al menú.
+ * - Nota de voz que no se entendió: se le pide al cliente que la repita. A un audio entendido se responde directo,
+ *   sin repetirle lo que dijo.
  */
 function conEntrada(r: RespuestaConversacion, datos: DatosConversacion): RespuestaConversacion {
+  if (datos.desdeVoz && r.aclaracion && r.fallback !== "limite" && !r.silenciar && !datos.botonId) return { ...r, texto: PEDIR_REPETIR_VOZ };
   if (r.guion || r.vista === "menu" || r.silenciar || r.aclaracion || datos.botonId || !datos.texto.trim() || !r.texto.trim()) return r;
   const normal = normalizarChat(datos.texto).replace(/[,;:!¡?¿.]+/g, " ").replace(/\s+/g, " ").trim();
   const yaSaluda = /^[\s¡!*_]*(hola|buen[oa]s?|que tal)/i.test(r.texto);
   // Un saludo solo ya recibe la bienvenida (vista menú); aquí el saludo vino con un pedido.
-  const hola = SALUDO_INICIAL.test(normal) && !yaSaluda ? "¡Hola! " : "";
-  const e = r.estado;
-  const accion = r.abrirWeb || requiereConfirmacion(e.paso) || e.paso.includes("cancel") || !!e.agenda?.opciones.length
-    || ACCIONES_CON_ECO.has(r.evento ?? "") || (!!e.intencion && ACCIONES_CON_ECO.has(e.intencion));
-  const pedido = datos.texto.replace(/[*_~`«»\n]+/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/^(?:hola+|holi+s?|ola+|buenas+|buen(?:os|as)? (?:d[ií]as?|tardes|noches)|buen d[ií]a|qu[eé] tal|hey)[\s,.!¡]*(?:buen(?:os|as)?[\s,.!¡]*(?:d[ií]as?|tardes|noches)?[\s,.!¡]*)?/i, "");
-  const eco = datos.desdeVoz && accion && pedido
-    ? `🎤 _Entendí: «${pedido.length > 90 ? `${pedido.slice(0, 89).trimEnd()}…` : pedido}»_\n` : "";
-  if (!hola && !eco) return r;
-  const poner = (texto: string) => `${eco}${hola}${texto}`;
+  if (!SALUDO_INICIAL.test(normal) || yaSaluda) return r;
+  const poner = (texto: string) => `¡Hola! ${texto}`;
   return { ...r, texto: poner(r.texto), ...(r.web?.cuerpo && { web: { ...r.web, cuerpo: poner(r.web.cuerpo) } }) };
 }
 
