@@ -113,19 +113,6 @@ function rechazadoPorMeta(error: unknown): boolean {
   return error instanceof Error && "estadoHttp" in error && typeof error.estadoHttp === "number" && error.estadoHttp === 400;
 }
 
-/** «🎤 Entendí: «…»», con lo que se transcribió de un audio (recortado). */
-export function lineaEntendi(transcripcion: string): string {
-  const pedido = transcripcion.replace(/[*_~`«»\n]+/g, " ").replace(/\s+/g, " ").trim();
-  return pedido ? `🎤 _Entendí: «${pedido.length > 90 ? `${pedido.slice(0, 89).trimEnd()}…` : pedido}»_\n` : "";
-}
-
-/** Pone una línea arriba del cuerpo del mensaje, sea texto, botones, lista o enlace. */
-function anteponer(m: MensajeSaliente, linea: string): MensajeSaliente {
-  if (m.tipo === "texto") return { ...m, texto: `${linea}${m.texto}` };
-  if (m.tipo === "plantilla") return m;
-  return { ...m, cuerpo: `${linea}${m.cuerpo}` };
-}
-
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
 export class AtenderMensajeEntrante {
   constructor(private readonly d: DependenciasAtender) {}
@@ -240,8 +227,7 @@ export class AtenderMensajeEntrante {
       };
       if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
         await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
-        // El dueño y los barberos también hablan por audio: se transcribe y la respuesta repite lo que se entendió.
-        let delEquipo = responder;
+        // El dueño y los barberos también hablan por audio: se transcribe y se responde como a un texto.
         if (mensaje.tipo === "audio") {
           const transcripcion = await transcribirNota();
           if (!await vigente()) return "limitada";
@@ -252,16 +238,10 @@ export class AtenderMensajeEntrante {
             return await responder({ tipo: "texto", texto }) ? "equipo-saludado" : "atencion-humana";
           }
           mensaje = { ...mensaje, texto: transcripcion, noTexto: undefined };
-          let eco = lineaEntendi(transcripcion);
-          delEquipo = (saliente) => {
-            const conEco = eco ? anteponer(saliente, eco) : saliente;
-            eco = "";
-            return responder(conEco);
-          };
         }
-        const bloqueo = await this.bloqueoEquipo(barberia, mensaje, delEquipo);
+        const bloqueo = await this.bloqueoEquipo(barberia, mensaje, responder);
         if (bloqueo) return bloqueo;
-        return await this.asistenteEquipo(barberia, mensaje, delEquipo) ? "equipo-saludado" : "atencion-humana";
+        return await this.asistenteEquipo(barberia, mensaje, responder) ? "equipo-saludado" : "atencion-humana";
       }
       if (mensaje.tipo === "audio") {
         const transcripcion = await transcribirNota();
@@ -657,7 +637,7 @@ export class AtenderMensajeEntrante {
       return responder({ tipo: "texto", texto: `En la web de *${barberia.nombre}* apareces como *${barbero.nombre}*. Si quieres cambiar tu nombre o tu foto, pídeselo al admin.` });
     }
     const saludo = esSaludoEquipo(normalizado) || !!mensaje.botonId;
-    const intro = saludo ? "" : "No entendí eso. ";
+    const intro = saludo ? "" : mensaje.tipo === "audio" ? "No te entendí bien. ¿Me lo repites, por favor? " : "No entendí eso. ";
     if (barbero) {
       return responder({ tipo: "botones", cuerpo: `${intro}👋 Hola ${barbero.nombre.split(/\s+/)[0]}. Soy el asistente de *${barberia.nombre}* para el equipo.\n\n`
         + "Por aquí te llegan solo *tus* citas: nuevas, confirmadas y canceladas.\n\nPuedes escribirme:\n"
