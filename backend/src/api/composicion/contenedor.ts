@@ -39,6 +39,8 @@ import { RepositorioLlegadasPrisma } from "../../infrastructure/persistencia/res
 import { ActualizarFotoBarbero } from "../../application/barberos/casos/actualizar-foto-barbero.js";
 import { AdministrarBarberos } from "../../application/barberos/casos/administrar-barberos.js";
 import { EliminarFotoBarbero } from "../../application/barberos/casos/eliminar-foto-barbero.js";
+import { TrabajosBarbero } from "../../application/barberos/casos/trabajos-barbero.js";
+import { RepositorioTrabajosBarberoPrisma } from "../../infrastructure/persistencia/barberos/repositorio-trabajos-barbero-prisma.js";
 import { BYTES_MAX_FOTO_ORIGINAL } from "../../domain/barberos/tipo-foto.js";
 import { OptimizadorImagenesSharp } from "../../infrastructure/multimedia/optimizador-imagenes-sharp.js";
 import { GuionBotPrisma } from "../../infrastructure/persistencia/bot-whatsapp/guion-bot-prisma.js";
@@ -592,6 +594,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     barberos: new AdministrarBarberos({ repositorio: new RepositorioBarberosAdminPrisma(db), archivos, auditoria, reloj, reglas }),
     actualizarFoto: new ActualizarFotoBarbero({ fotos: fotosBarbero, optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
     eliminarFoto: new EliminarFotoBarbero({ fotos: fotosBarbero, archivos, auditoria }),
+    trabajos: new TrabajosBarbero({ repositorio: new RepositorioTrabajosBarberoPrisma(db), optimizador: new OptimizadorImagenesSharp(), archivos, ids, auditoria }),
   });
   const administrarHorarios = new AdministrarHorarios({ repositorio: new RepositorioHorariosAdminPrisma(db), auditoria, reloj });
   const horarioAdminControlador = new HorarioAdminControlador(administrarHorarios);

@@ -3,6 +3,7 @@ export const TEMAS = [
   { id: "base", nombre: "Base", descripcion: "Claro y directo, funciona para cualquier barbería.", muestra: ["#ffffff", "#1c1d21", "#b8572e"] },
   { id: "editorial", nombre: "Editorial", descripcion: "Tipografía elegante, aire de revista.", muestra: ["#f3eee6", "#2a2522", "#8a6a4a"] },
   { id: "nocturno", nombre: "Nocturno", descripcion: "Oscuro y llamativo, fotos de cuerpo entero.", muestra: ["#0e0f13", "#f2f2f2", "#ff6a13"] },
+  { id: "salon", nombre: "Salón", descripcion: "Inmersivo: entras por la fachada, perfiles a pantalla completa con sus trabajos.", muestra: ["#fbf4f1", "#2a1e22", "#b23a62"] },
 ] as const;
 
 /** Cómo ve el cliente la foto o el video de cada servicio. */

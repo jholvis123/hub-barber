@@ -1,4 +1,4 @@
-import type { BarberoAdmin, CambiosBarberoAdmin, DatosBarberoAdmin, FranjaHorario, TipoFotoBarbero } from "@bar/shared";
+import type { BarberoAdmin, CambiosBarberoAdmin, DatosBarberoAdmin, FranjaHorario, TipoFotoBarbero, TrabajoPublico } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { barberosApi } from "../api/barberos";
 import { claves } from "./claves";
@@ -45,6 +45,21 @@ export function useFotoBarbero(barberiaId: string, barberoId: string) {
   });
   const quitar = useMutation({ mutationFn: (tipo: TipoFotoBarbero) => barberosApi.quitarFoto(barberiaId, barberoId, tipo), onSuccess: guardar });
   return { subir, quitar };
+}
+
+/** Portafolio del barbero: cada cambio devuelve la lista completa. */
+export function useTrabajosBarbero(barberiaId: string, barberoId: string) {
+  const cliente = useQueryClient();
+  const clave = [...claves.barbero(barberiaId, barberoId), "trabajos"];
+  const lista = useQuery({ queryKey: clave, queryFn: () => barberosApi.trabajos(barberiaId, barberoId) });
+  const guardar = (trabajos: TrabajoPublico[]) => cliente.setQueryData(clave, trabajos);
+  const subir = useMutation({
+    mutationFn: ({ archivo, titulo }: { archivo: File; titulo: string }) => barberosApi.subirTrabajo(barberiaId, barberoId, archivo, titulo),
+    onSuccess: guardar,
+  });
+  const quitar = useMutation({ mutationFn: (trabajoId: string) => barberosApi.quitarTrabajo(barberiaId, barberoId, trabajoId), onSuccess: guardar });
+  const ordenar = useMutation({ mutationFn: (ids: string[]) => barberosApi.ordenarTrabajos(barberiaId, barberoId, ids), onSuccess: guardar });
+  return { lista, subir, quitar, ordenar };
 }
 
 export function useOrdenarBarberos(barberiaId: string) {

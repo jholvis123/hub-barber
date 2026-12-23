@@ -2,12 +2,14 @@ import { temaBase } from "./base";
 import type { Tema } from "./contrato";
 import { temaEditorial } from "./editorial";
 import { temaNocturno } from "./nocturno";
+import { temaSalon } from "./salon";
 
 /** Todos los temas disponibles. */
 const temas: Record<string, Tema> = {
   [temaBase.id]: temaBase,
   [temaEditorial.id]: temaEditorial,
   [temaNocturno.id]: temaNocturno,
+  [temaSalon.id]: temaSalon,
 };
 
 export const idsTemas = Object.keys(temas);

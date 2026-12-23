@@ -23,6 +23,15 @@ export interface BarberoPublicoDto {
   /** Cuerpo entero, fondo transparente. */
   fotoCuerpoUrl: string | null;
   servicioIds: string[];
+  /** Fotos de sus trabajos, en orden (portafolio). */
+  trabajos: TrabajoPublicoDto[];
+}
+
+/** Foto de un trabajo hecho. */
+export interface TrabajoPublicoDto {
+  id: string;
+  url: string;
+  titulo: string | null;
 }
 
 export interface BarberiaPublicaDto {

@@ -12,6 +12,7 @@ import { SeccionAcuerdo } from "./SeccionAcuerdo";
 import { SeccionBloqueos } from "./SeccionBloqueos";
 import { SeccionDatos } from "./SeccionDatos";
 import { SeccionFotos } from "./SeccionFotos";
+import { SeccionTrabajos } from "./SeccionTrabajos";
 import { SeccionServicios } from "./SeccionServicios";
 
 /** Todo lo de un barbero en una sola página, por secciones que se guardan por separado. */
@@ -41,6 +42,7 @@ export function PaginaBarbero() {
         <SeccionAccesoBarbero key={barbero.id} barberiaId={barberia.id} barberoId={barbero.id} perfilActivo={barbero.activo} />
         <SeccionDatos barberiaId={barberia.id} barbero={barbero} />
         <SeccionFotos barberiaId={barberia.id} barbero={barbero} />
+        <SeccionTrabajos barberiaId={barberia.id} barberoId={barbero.id} nombre={barbero.nombre} />
         <SeccionServicios barberiaId={barberia.id} barbero={barbero} />
         <SeccionAcuerdo key={`acuerdo-${barbero.id}`} barberiaId={barberia.id} barberoId={barbero.id} moneda={barberia.moneda} />
         <EditorHorario barberiaId={barberia.id} barberoId={barbero.id} />

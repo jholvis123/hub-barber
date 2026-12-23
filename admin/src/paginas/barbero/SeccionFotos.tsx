@@ -9,7 +9,7 @@ const MB_MAX = 10;
 
 const ESPACIOS: { tipo: TipoFotoBarbero; titulo: string; ayuda: string; proporcion: string; encuadre: string }[] = [
   { tipo: "retrato", titulo: "Retrato", ayuda: "Cara y hombros. Se usa en la mayoría de temas.", proporcion: "aspect-square", encuadre: "object-cover object-top" },
-  { tipo: "cuerpo", titulo: "Cuerpo entero", ayuda: "De pie, idealmente con fondo limpio. Lo usa el tema Nocturno.", proporcion: "aspect-[2/3]", encuadre: "object-contain object-bottom" },
+  { tipo: "cuerpo", titulo: "Cuerpo entero", ayuda: "De pie, idealmente con fondo limpio. La usan los temas Nocturno y Salón.", proporcion: "aspect-[2/3]", encuadre: "object-contain object-bottom" },
 ];
 
 export function SeccionFotos({ barberiaId, barbero }: { barberiaId: string; barbero: BarberoAdmin }) {

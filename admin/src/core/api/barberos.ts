@@ -6,6 +6,7 @@ import type {
   DatosBarberoAdmin,
   FranjaHorario,
   TipoFotoBarbero,
+  TrabajoPublico,
 } from "@bar/shared";
 import { pedirAdmin } from "./cliente";
 
@@ -27,6 +28,17 @@ export const barberosApi = {
   },
   quitarFoto: (barberiaId: string, barberoId: string, tipo: TipoFotoBarbero) =>
     pedirAdmin<BarberoAdmin>(`${base(barberiaId)}/${barberoId}/fotos/${tipo}`, { metodo: "DELETE" }),
+  trabajos: (barberiaId: string, barberoId: string) => pedirAdmin<TrabajoPublico[]>(`${base(barberiaId)}/${barberoId}/trabajos`),
+  subirTrabajo: (barberiaId: string, barberoId: string, archivo: File, titulo: string) => {
+    const formulario = new FormData();
+    if (titulo.trim()) formulario.append("titulo", titulo.trim());
+    formulario.append("foto", archivo);
+    return pedirAdmin<TrabajoPublico[]>(`${base(barberiaId)}/${barberoId}/trabajos`, { metodo: "POST", formulario });
+  },
+  quitarTrabajo: (barberiaId: string, barberoId: string, trabajoId: string) =>
+    pedirAdmin<TrabajoPublico[]>(`${base(barberiaId)}/${barberoId}/trabajos/${trabajoId}`, { metodo: "DELETE" }),
+  ordenarTrabajos: (barberiaId: string, barberoId: string, ids: string[]) =>
+    pedirAdmin<TrabajoPublico[]>(`${base(barberiaId)}/${barberoId}/trabajos/orden`, { metodo: "PUT", cuerpo: { ids } }),
   horario: (barberiaId: string, barberoId: string) => pedirAdmin<{ franjas: FranjaHorario[] }>(`${base(barberiaId)}/${barberoId}/horario`),
   guardarHorario: (barberiaId: string, barberoId: string, franjas: FranjaHorario[]) =>
     pedirAdmin<{ franjas: FranjaHorario[] }>(`${base(barberiaId)}/${barberoId}/horario`, { metodo: "PUT", cuerpo: { franjas } }),
