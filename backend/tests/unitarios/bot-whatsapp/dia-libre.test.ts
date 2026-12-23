@@ -57,6 +57,11 @@ describe("el barbero avisa que no trabaja un día", () => {
   });
 });
 
+const EQUIPO = [
+  { id: "00000000-0000-4000-8000-000000000001", nombre: "Diego Rojas", telefono: "+59170000001", servicioIds: ["s1"] },
+  { id: "00000000-0000-4000-8000-000000000003", nombre: "Ale Vargas", telefono: null, servicioIds: ["s1"] },
+];
+
 describe("día libre por WhatsApp", () => {
   const BARBERO = "+59170000001";
   const DUENO = "+59170000002";
@@ -66,7 +71,8 @@ describe("día libre por WhatsApp", () => {
     ajustesWhatsapp: { ...AJUSTES_WHATSAPP, chatbot: true, presentacion: { interactivos: true, imagenes: "todas" } },
   };
 
-  function preparar(citas: CitaEquipo[] = [], agenda: { inicio: Date; servicio: string; barbero: string; cliente?: string | null }[] = []) {
+  function preparar(citas: CitaEquipo[] = [], agenda: { inicio: Date; servicio: string; barbero: string; cliente?: string | null }[] = [],
+    extra: Record<string, unknown> = {}) {
     const enviados: { para: string; m: MensajeSaliente }[] = [];
     const bloquear = vi.fn(async () => {});
     const diaLibre = vi.fn(async () => true);
@@ -79,11 +85,13 @@ describe("día libre por WhatsApp", () => {
       enviador: { enviar: async (_b: unknown, para: string, m: MensajeSaliente) => { enviados.push({ para, m }); return true; } } as never,
       config: { urlFrontend: "https://reservas.example.invalid" },
       agendaEquipo: vi.fn(async () => agenda),
+      ...extra,
       guion: {
         avisos: { diaLibre } as never,
         datos: { publicado: async () => ({}), contexto: async () => ({ ficha: {} }) } as never,
         agenda: {
           consultas: { barberoPorTelefono: async (_b: string, t: string) => t === BARBERO ? { id: "m1", nombre: "Diego Rojas", telefono: BARBERO } : null,
+            barberosActivos: async () => EQUIPO,
             citas: async () => citas } as never,
           acciones: { bloquear } as never,
           equipo: {} as never,
@@ -129,8 +137,41 @@ describe("día libre por WhatsApp", () => {
     // Aunque el barbero toque un botón viejo de confirmar, con citas no se cierra.
     await c.mandar({ tipo: "boton", texto: "Sí, cerrar", botonId: idBotonDiaLibre(manana()) });
     expect(c.bloquear).not.toHaveBeenCalled();
-    expect(c.enviados.at(-1)!.m).toMatchObject({ texto: expect.stringMatching(/Tienes 1 cita .*Juan\).*no puedo cerrar tu agenda.*avisé al admin/) });
+    expect(c.enviados.at(-1)!.m).toMatchObject({ texto: expect.stringMatching(/Tienes 1 cita .*Juan\)\. No cerré tu agenda: ya le avisé al admin/) });
     expect(c.diaLibre).toHaveBeenLastCalledWith(barberia, expect.anything(), expect.any(String), [expect.stringContaining("Juan")]);
+  });
+
+  it("con citas y reubicación: ofrece avisar a los clientes, pide el motivo y propone otro barbero", async () => {
+    const inicio = new Date(Date.now() + 26 * 3_600_000);
+    const proponer = vi.fn(async () => ({ texto: "Listo. Avisé a tus clientes", enviadas: 1, porLlamar: 0 }));
+    const c = preparar([{ id: "r1", inicio, fin: new Date(+inicio + 1_800_000), cliente: "Juan Pérez", telefono: "+59170000009", servicio: "Corte", servicioId: "s1" }],
+      [], { reubicar: { proponer, responder: vi.fn() } });
+    await c.mandar({ texto: "Mañana no trabajo" });
+    const pregunta = c.enviados.at(-1)!.m as Extract<MensajeSaliente, { tipo: "botones" }>;
+    expect(pregunta.cuerpo).toMatch(/^Tienes 1 cita mañana \(/);
+    expect(pregunta.cuerpo).not.toContain("el mañana");
+    expect(pregunta.botones.map((b) => b.titulo)).toEqual(["Avisar y proponer", "Que lo vea el admin", "No, sí voy"]);
+    expect(c.diaLibre).not.toHaveBeenCalled();
+
+    await c.mandar({ tipo: "boton", texto: "Avisar y proponer", botonId: pregunta.botones[0]!.id });
+    const motivos = c.enviados.at(-1)!.m as Extract<MensajeSaliente, { tipo: "botones" }>;
+    expect(motivos.botones.map((b) => b.titulo)).toEqual(["Motivos personales", "Salud", "Sin motivo"]);
+    expect(proponer).not.toHaveBeenCalled();
+
+    await c.mandar({ tipo: "boton", texto: "Salud", botonId: motivos.botones[1]!.id });
+    expect(proponer).toHaveBeenCalledWith(barberia, expect.objectContaining({ id: "m1" }), manana(), "salud");
+    expect(c.enviados.at(-1)!.m).toMatchObject({ texto: "Listo. Avisé a tus clientes" });
+  });
+
+  it("«Que lo vea el admin» solo avisa al dueño, como antes", async () => {
+    const inicio = new Date(Date.now() + 26 * 3_600_000);
+    const proponer = vi.fn();
+    const c = preparar([{ id: "r1", inicio, fin: new Date(+inicio + 1_800_000), cliente: "Juan Pérez", telefono: "+59170000009", servicio: "Corte", servicioId: "s1" }],
+      [], { reubicar: { proponer, responder: vi.fn() } });
+    await c.mandar({ tipo: "boton", texto: "Que lo vea el admin", botonId: `eq-admin:${manana()}` });
+    expect(c.diaLibre).toHaveBeenCalledOnce();
+    expect(proponer).not.toHaveBeenCalled();
+    expect(c.bloquear).not.toHaveBeenCalled();
   });
 
   it("un cliente que escribe «hoy no vengo» no pasa por aquí", async () => {
@@ -149,9 +190,11 @@ describe("asistente del equipo", () => {
     phoneNumberId: "100000000000001", temaId: "base", colorPrimario: "#1a1a1a", fotoEntrada: null,
     ajustesWhatsapp: { ...AJUSTES_WHATSAPP, chatbot: true, presentacion: { interactivos: true, imagenes: "todas" } },
   } as BarberiaMensajeria;
-  function preparar() {
+  function preparar(extra: Record<string, unknown> = {}) {
     const enviados: { para: string; m: MensajeSaliente }[] = [];
-    const agendaEquipo = vi.fn(async (_b: unknown, telefono: string) => telefono === BARBERO
+    const agendaEquipo = vi.fn(async (_b: unknown, telefono: string, _f?: string, deBarbero?: string) => telefono === DUENO && deBarbero
+      ? [{ inicio: new Date("2026-12-23T15:00:00Z"), servicio: "Barba", barbero: "Ale Vargas", cliente: null }]
+      : telefono === BARBERO
       ? [{ inicio: new Date("2026-12-23T14:00:00Z"), servicio: "Corte", barbero: "Diego Rojas", cliente: "Juan Pérez" }]
       : [{ inicio: new Date("2026-12-23T14:00:00Z"), servicio: "Corte", barbero: "Diego Rojas", cliente: "Juan Pérez" },
         { inicio: new Date("2026-12-23T15:00:00Z"), servicio: "Barba", barbero: "Ale Vargas", cliente: null }]);
@@ -164,11 +207,13 @@ describe("asistente del equipo", () => {
       enviador: { enviar: async (_b: unknown, para: string, m: MensajeSaliente) => { enviados.push({ para, m }); return true; } } as never,
       config: { urlFrontend: "https://reservas.example.invalid" },
       agendaEquipo,
+      ...extra,
       guion: {
         avisos: { diaLibre: vi.fn(async () => true) } as never,
         datos: { publicado: async () => ({}), contexto: async () => ({ ficha: {} }) } as never,
         agenda: {
           consultas: { barberoPorTelefono: async (_b: string, t: string) => t === BARBERO ? { id: "m1", nombre: "Diego Rojas", telefono: BARBERO } : null,
+            barberosActivos: async () => EQUIPO,
             citas: async () => [] } as never,
           acciones: { bloquear: vi.fn() } as never,
           equipo: {} as never,
@@ -194,7 +239,7 @@ describe("asistente del equipo", () => {
   it("al barbero: sus citas de mañana, sin las de otros barberos", async () => {
     const c = preparar();
     await c.mandar(BARBERO, { tipo: "boton", texto: "Mis citas de mañana", botonId: idBotonCitasEquipo("manana") });
-    expect(c.agendaEquipo).toHaveBeenLastCalledWith(expect.anything(), BARBERO, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(c.agendaEquipo).toHaveBeenLastCalledWith(expect.anything(), BARBERO, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), undefined);
     expect(c.ultimo().texto).toMatch(/^Mañana tienes 1 cita:\n• 10:00 · Corte · Juan$/);
   });
 
@@ -218,6 +263,31 @@ describe("asistente del equipo", () => {
     await c.mandar(DUENO, { texto: "citas de mañana" });
     expect(c.ultimo().texto).toContain("Mañana la barbería tiene 2 citas");
     expect(c.ultimo().texto).toContain("· Ale Vargas");
+  });
+
+  it("al admin: las citas de un barbero por su nombre, con botones para seguir", async () => {
+    const c = preparar({ horasLibres: vi.fn(async () => ["16:00", "16:30"]) });
+    await c.mandar(DUENO, { texto: "cuántas citas tiene Ale mañana" });
+    expect(c.agendaEquipo).toHaveBeenLastCalledWith(expect.anything(), DUENO, expect.any(String), EQUIPO[1]!.id);
+    expect(c.ultimo().cuerpo).toMatch(/^Mañana \*Ale Vargas\* tiene 1 cita:\n• 11:00 · Barba$/);
+    expect(c.ultimo().botones!.map((b) => (b as { titulo?: string }).titulo)).toEqual(["Libres de Ale", "Citas de todos", "Citas de hoy"]);
+  });
+
+  it("horas libres: el barbero las suyas, el admin las de todos", async () => {
+    const horasLibres = vi.fn(async (_b: unknown, barberoId: string) => barberoId === "m1" || barberoId === EQUIPO[0]!.id ? ["10:00", "10:30"] : []);
+    const c = preparar({ horasLibres });
+    await c.mandar(BARBERO, { texto: "qué horas libres tengo mañana" });
+    expect(horasLibres).toHaveBeenLastCalledWith(expect.anything(), "m1", expect.any(String));
+    expect(c.ultimo().cuerpo).toBe("Horas libres tuyas mañana: 10:00, 10:30.");
+    await c.mandar(DUENO, { texto: "horarios disponibles de hoy" });
+    expect(c.ultimo().cuerpo).toBe("Horas libres hoy:\n• *Diego Rojas*: 10:00, 10:30\n• *Ale Vargas*: sin horas libres");
+  });
+
+  it("al barbero que pregunta por otro solo le muestra lo suyo", async () => {
+    const c = preparar({ horasLibres: vi.fn(async () => []) });
+    await c.mandar(BARBERO, { texto: "citas de Ale mañana" });
+    expect(c.agendaEquipo).toHaveBeenLastCalledWith(expect.anything(), BARBERO, expect.any(String), undefined);
+    expect(c.ultimo().cuerpo).toMatch(/^Solo puedo mostrarte \*tus\* citas y horarios\.\n\nMañana tienes 1 cita/);
   });
 
   it("lo que no entiende lo dice y muestra el menú", async () => {

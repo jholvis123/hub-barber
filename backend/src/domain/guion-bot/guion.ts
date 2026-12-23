@@ -675,6 +675,26 @@ export function detectarSituacion(texto: string, guion: SituacionResuelta[]): Si
     ?? null;
 }
 
+/** Familias informativas (local, horario, promociones, redes, ubicación, pagos): dos de ellas se responden juntas. */
+const FAMILIAS_COMBINABLES = new Set<FamiliaGuion>(["B", "C", "D", "E", "F", "G"]);
+
+function esCombinable(s: Pick<SituacionGuion, "familia">): boolean {
+  return FAMILIAS_COMBINABLES.has(s.familia);
+}
+
+/**
+ * Segundo tema informativo del mismo mensaje («dónde están y aceptan qr?»): otra situación combinable,
+ * distinta de la primera, que el texto también nombra. null si no hay o si la primera no es combinable.
+ * Dentro de una familia los temas se pisan (los tres horarios; ubicación ya trae las referencias), salvo el parqueo.
+ */
+export function detectarOtraSituacion(texto: string, primera: SituacionResuelta, guion: SituacionResuelta[]): SituacionResuelta | null {
+  if (!esCombinable(primera)) return null;
+  const t = normalizarFrase(texto);
+  if (!t || t.length > 300) return null;
+  return guion.find((s) => s.activa && !s.motor && !s.soloBoton && !s.equipo && esCombinable(s) && s.id !== primera.id
+    && (s.familia !== primera.familia || s.id === "parqueo" || primera.id === "parqueo") && s.patrones.some((p) => p.test(t))) ?? null;
+}
+
 /** Busca una situación por id (para botones `g:`). */
 export function situacionPorId(guion: SituacionResuelta[], id: string): SituacionResuelta | null {
   return guion.find((s) => s.id === id && s.activa && !s.motor) ?? null;

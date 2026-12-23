@@ -5,7 +5,7 @@ import {
   type DiaFicha, type EstadoHorario, type FichaBot,
 } from "../../../domain/guion-bot/ficha-bot.js";
 import {
-  detectarSituacion, normalizarFrase, preguntaPropia, renderizar, resolverGuion, situacionPorId,
+  detectarOtraSituacion, detectarSituacion, normalizarFrase, preguntaPropia, renderizar, resolverGuion, situacionPorId,
   type AccionGuion, type BotonGuion, type ContenidoGuion, type SituacionResuelta, type TipoEnlace, type VarianteGuion,
 } from "../../../domain/guion-bot/guion.js";
 import type { BarberiaPublicaDto } from "../../barberias/dto/barberia-publica.dto.js";
@@ -158,7 +158,9 @@ export class ResponderGuion {
       situacion = detectarSituacion(e.texto, guion);
     }
     if (!situacion) return null;
-    return this.situacion(e, situacion);
+    const primera = await this.situacion(e, situacion);
+    const otra = e.texto && primera ? detectarOtraSituacion(e.texto, situacion, guion) : null;
+    return otra ? combinarSalidas(primera!, await this.situacion(e, otra)) : primera;
   }
 
   /**
@@ -533,4 +535,24 @@ export async function buscarHuecos(disponibilidad: Pick<ConsultarDisponibilidad,
     if (delDia.length && !todos) break;
   }
   return encontrados;
+}
+
+/**
+ * Dos respuestas del guion en un solo mensaje: los textos uno debajo del otro. Un botón de enlace (mapa, web)
+ * no se junta con botones de respuesta en WhatsApp: si alguna trae enlace, se conserva ese enlace; si no, se
+ * suman los botones de ambas, sin repetir y hasta tres.
+ */
+function combinarSalidas(a: SalidaGuion, b: SalidaGuion | null): SalidaGuion {
+  if (!b?.mensaje || !a.mensaje || b.accion || a.accion) return a;
+  const texto = `${a.texto}\n\n${b.texto}`;
+  const imagen = ("imagen" in a.mensaje && a.mensaje.imagen) || ("imagen" in b.mensaje && b.mensaje.imagen) || undefined;
+  const pie = ("pie" in a.mensaje && a.mensaje.pie) || undefined;
+  const enlace = a.mensaje.tipo === "enlace" ? a.mensaje : b.mensaje.tipo === "enlace" ? b.mensaje : null;
+  const botones = [a.mensaje, b.mensaje].flatMap((m) => m.tipo === "botones" ? m.botones : [])
+    .filter((boton, i, todos) => todos.findIndex((x) => x.id === boton.id) === i).slice(0, 3);
+  const mensaje: MensajeSaliente = enlace
+    ? { tipo: "enlace", cuerpo: texto, textoBoton: enlace.textoBoton, url: enlace.url, ...(pie && { pie }), ...(imagen && { imagen }) }
+    : botones.length ? { tipo: "botones", cuerpo: texto, botones, ...(pie && { pie }), ...(imagen && { imagen }) }
+    : { tipo: "texto", texto: pie ? `${texto}\n\n_${pie}_` : texto };
+  return { ...a, texto, mensaje, vacias: [...a.vacias, ...b.vacias] };
 }

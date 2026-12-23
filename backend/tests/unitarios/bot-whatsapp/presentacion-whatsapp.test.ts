@@ -213,6 +213,58 @@ describe("saludo con botones en la conversación", () => {
     expect(apagado.enviados[0]).toMatchObject({ tipo: "texto", texto: expect.stringContaining("¿Me escribes tu consulta?") });
   });
 
+  describe("nota de voz con la misma presentación que un texto", () => {
+    const deps = (transcripcion: string) => ({
+      transcribir: vi.fn().mockResolvedValue(transcripcion),
+      proteccion: { reloj: { ahora: () => new Date() }, control: {
+        admitir: async () => ({ operacion: "voz", memoriaMensajes: 5, memoriaHoras: 24 }),
+        vigente: async () => true, liberar: async () => {}, avisarCupo: async () => false, registrar: async () => {},
+      } },
+    });
+    const nota = { tipo: "audio" as const, texto: null, audioId: "12345" };
+
+    it("el audio recibe los botones de la respuesta (Sí / No), no un texto plano", async () => {
+      const c = preparar({ texto: "¿Confirmas tu cita?", tocables: [{ id: "c:si:x", titulo: "Sí, confirmar" }, { id: "c:no:x", titulo: "No" }] },
+        { ...ajustes, transcribirVoz: true }, deps("cancelar mi cita de mañana"));
+      await c.recibir(nota);
+      expect(c.enviados[0]).toMatchObject({ tipo: "botones", botones: [{ id: "c:si:x" }, { id: "c:no:x" }] });
+    });
+
+    it("el saludo por audio recibe la bienvenida con foto y botones", async () => {
+      const c = preparar({ vista: "menu" }, { ...ajustes, transcribirVoz: true }, deps("Hola, buenas tardes"));
+      await c.recibir(nota);
+      expect(c.enviados[0]).toMatchObject({ tipo: "enlace", textoBoton: "Reservar en la web", imagen: { clave: barberia.fotoEntrada } });
+      expect(c.enviados[1]).toMatchObject({ tipo: "botones" });
+    });
+
+    it("los horarios por audio llegan con el botón a la web y, debajo, opciones para seguir", async () => {
+      const c = preparar({ abrirWeb: true, web: { servicioId: "s1", cuerpo: "Estos son los horarios libres…", boton: "Elegir mi hora" } },
+        { ...ajustes, transcribirVoz: true }, deps("quería un corte para mañana en la tarde"));
+      await c.recibir(nota);
+      expect(c.enviados[0]).toMatchObject({ tipo: "enlace", textoBoton: "Elegir mi hora" });
+      expect((c.enviados[1] as Extract<MensajeSaliente, { tipo: "botones" }>).botones.map((b) => b.id)).toEqual(["m:servicios", "m:opciones"]);
+    });
+  });
+
+  it("si WhatsApp rechaza el formato interactivo (400), reintenta una vez como texto", async () => {
+    const enviados: MensajeSaliente[] = [];
+    const rechazo = Object.assign(new Error("WhatsApp respondió 400"), { estadoHttp: 400 });
+    const enviar = vi.fn(async (_b: unknown, _t: string, m: MensajeSaliente) => {
+      if (m.tipo !== "texto") throw rechazo;
+      enviados.push(m);
+      return true;
+    });
+    const c = preparar({ texto: "Elige", tocables: [{ id: "a", titulo: "Uno" }, { id: "b", titulo: "Dos" }] }, ajustes, { enviador: { enviar } as never });
+    expect(await c.recibir({ texto: "horarios" })).toBe("conversacion-atendida");
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(enviados).toEqual([{ tipo: "texto", texto: "Elige" }]);
+    // Un 429 no se reintenta en otro formato.
+    const limite = vi.fn(async () => { throw Object.assign(new Error("429"), { estadoHttp: 429 }); });
+    const d = preparar({ texto: "Elige", tocables: [{ id: "a", titulo: "Uno" }] }, ajustes, { enviador: { enviar: limite } as never });
+    await d.recibir({ texto: "horarios" }).catch(() => null);
+    expect(limite).toHaveBeenCalledOnce();
+  });
+
   it("envía el enlace web con la foto del local cuando se pide expresamente", async () => {
     const c = preparar({ abrirWeb: true });
     await c.recibir({ texto: "web" });

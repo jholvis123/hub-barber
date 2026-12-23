@@ -1,8 +1,8 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { botonEquipo, interpretarMensaje, type AccionBotonEquipo } from "../mensajes/interpretar-mensaje.js";
-import { idBotonBloqueo, idBotonCitasEquipo, idBotonDiaLibre, idBotonPedirLibre, leerBloqueo, leerBotonBloqueo, leerBotonDiaLibre, leerDiaLibre,
-  leerPedidoEquipo, type PedidoEquipo } from "../../../domain/guion-bot/bloqueo-chat.js";
+import { idBotonBloqueo, idBotonCitasEquipo, idBotonDiaLibre, idBotonPedirLibre, idBotonReubicar, idBotonSoloAdmin, leerBloqueo, leerBotonBloqueo, leerBotonDiaLibre, leerBotonReubicar, leerBotonSoloAdmin, leerDiaLibre,
+  type MotivoDiaLibre,   idBotonConsultaEquipo, leerBotonConsultaEquipo, leerPedidoEquipo, type PedidoEquipo } from "../../../domain/guion-bot/bloqueo-chat.js";
 import { normalizarFrase } from "../../../domain/guion-bot/guion.js";
 import { diaSemana, etiquetaHora, fechaLocal, instanteDesdeHoraLocal, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
 import { diaFicha, estadoHorario, listaPagos, NOMBRE_DIA, promocionesVigentes, tramoDe } from "../../../domain/guion-bot/ficha-bot.js";
@@ -38,6 +38,8 @@ import type { DatosGuion } from "../puertos/datos-guion.js";
 import type { CanalWhatsapp } from "../puertos/canal-whatsapp.js";
 import type { RespuestaConversacion } from "../puertos/conversaciones-whatsapp.js";
 import type { AvisosGuion } from "./avisos-guion.js";
+import type { ReubicarCitas } from "./reubicar-citas.js";
+import { leerBotonReubicacion } from "../../../domain/reservas/reubicacion.js";
 import type { PreseleccionReserva } from "./responder-guion.js";
 import type { ConsultasEquipo } from "./consultas-equipo.js";
 
@@ -74,8 +76,12 @@ export interface DependenciasAtender {
   imagenSellos?: (tarjeta: TarjetaSellosDto, color: string | null) => Promise<Uint8Array>;
   ultimasVisitas?: (barberiaId: string, telefono: string) => Promise<{ inicio: Date; servicio: { nombre: string }; barbero: { nombre: string } }[]>;
   /** Citas vigentes de un día (hoy si no se indica): las del barbero de ese número, o todas si es el dueño. null si no corresponde. */
-  agendaEquipo?: (barberia: BarberiaMensajeria, telefono: string, fecha?: string) =>
+  agendaEquipo?: (barberia: BarberiaMensajeria, telefono: string, fecha?: string, barberoId?: string) =>
     Promise<{ inicio: Date; servicio: string; barbero: string; cliente?: string | null }[] | null>;
+  /** Horas libres («HH:MM») de un barbero en un día, con su servicio más corto. */
+  horasLibres?: (barberia: BarberiaMensajeria, barberoId: string, fecha: string) => Promise<string[]>;
+  /** Día libre con citas: avisa a los clientes y les propone otro barbero; también recibe sus respuestas. */
+  reubicar?: Pick<ReubicarCitas, "proponer" | "responder">;
   transcribir?: (clave: ClaveAtencion, operacion: string, audioId: string, vigente: () => Promise<boolean>) => Promise<string | null>;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
@@ -94,12 +100,30 @@ export interface DependenciasAtender {
 const SALUDO_EQUIPO = /^(?:hola+|holi|buenas?|buen(?:os|as)? (?:dias?|tardes|noches)|hey|que tal|menu|ayuda|inicio)\b/;
 const esSaludoEquipo = (normalizado: string) => !normalizado || SALUDO_EQUIPO.test(normalizado);
 
-/** Sin botones (la barbería eligió solo texto): el enlace va escrito. */
+/** Sin botones (la barbería eligió solo texto, o WhatsApp rechazó el interactivo): el enlace va escrito. */
 function comoTexto(m: MensajeSaliente): MensajeSaliente {
   if (m.tipo === "enlace") return { tipo: "texto", texto: `${m.cuerpo}\n\n${m.textoBoton}: ${m.url}` };
   if (m.tipo === "botones" || m.tipo === "lista") return { tipo: "texto", texto: m.pie ? `${m.cuerpo}\n\n_${m.pie}_` : m.cuerpo };
   if (m.tipo === "imagen") return { tipo: "texto", texto: m.cuerpo };
   return m;
+}
+
+/** Meta rechazó el formato del mensaje (400): se puede reintentar como texto. Un 401 o un 429 no se reintentan. */
+function rechazadoPorMeta(error: unknown): boolean {
+  return error instanceof Error && "estadoHttp" in error && typeof error.estadoHttp === "number" && error.estadoHttp === 400;
+}
+
+/** «🎤 Entendí: «…»», con lo que se transcribió de un audio (recortado). */
+export function lineaEntendi(transcripcion: string): string {
+  const pedido = transcripcion.replace(/[*_~`«»\n]+/g, " ").replace(/\s+/g, " ").trim();
+  return pedido ? `🎤 _Entendí: «${pedido.length > 90 ? `${pedido.slice(0, 89).trimEnd()}…` : pedido}»_\n` : "";
+}
+
+/** Pone una línea arriba del cuerpo del mensaje, sea texto, botones, lista o enlace. */
+function anteponer(m: MensajeSaliente, linea: string): MensajeSaliente {
+  if (m.tipo === "texto") return { ...m, texto: `${linea}${m.texto}` };
+  if (m.tipo === "plantilla") return m;
+  return { ...m, cuerpo: `${linea}${m.cuerpo}` };
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -175,7 +199,13 @@ export class AtenderMensajeEntrante {
     const responder: ResponderChat = async (saliente) => {
       const enviar = async () => {
         if (!await vigente()) return false;
-        return this.d.enviador.enviar(barberia, clave.destinatario, mensaje.tipo === "audio" ? comoTexto(saliente) : saliente);
+        // Texto escrito o nota de voz reciben la misma presentación (foto, botones, enlace). Si WhatsApp rechaza
+        // el formato del mensaje interactivo (400), se reintenta una vez como texto para que el cliente no quede sin respuesta.
+        return this.d.enviador.enviar(barberia, clave.destinatario, saliente).catch(async (error: unknown) => {
+          const plano = comoTexto(saliente);
+          if (plano === saliente || !rechazadoPorMeta(error) || !await vigente()) throw error;
+          return this.d.enviador.enviar(barberia, clave.destinatario, plano);
+        });
       };
       const enviada = await (this.d.atencion && revision !== undefined
         ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar());
@@ -199,20 +229,42 @@ export class AtenderMensajeEntrante {
 
     const intencion = interpretarMensaje(mensaje);
     if (intencion.tipo === "reservar") {
-      if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
-        await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
-        const bloqueo = await this.bloqueoEquipo(barberia, mensaje, responder);
-        if (bloqueo) return bloqueo;
-        return await this.asistenteEquipo(barberia, mensaje, responder) ? "equipo-saludado" : "atencion-humana";
-      }
       const ajustes = barberia.ajustesWhatsapp;
-      if (mensaje.tipo === "audio") {
+      const transcribirNota = async () => {
         if (!mensaje.audioId) this.d.medicion?.consultaIa?.("groq", "", undefined, "voz-sin-id-de-media");
-        const transcripcion = ajustes?.chatbot && ajustes.transcribirVoz && mensaje.audioId && operacion && await vigente()
+        return ajustes?.chatbot && ajustes.transcribirVoz && mensaje.audioId && operacion && await vigente()
           ? await this.d.transcribir?.(clave, operacion, mensaje.audioId, vigente).catch(() => {
             this.d.medicion?.consultaIa?.("groq", "", undefined, "voz-error-interno");
             return null;
-          }) : null;
+          }) ?? null : null;
+      };
+      if (await this.d.directorio.esDelEquipo(barberia.id, mensaje.telefono)) {
+        await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
+        // El dueño y los barberos también hablan por audio: se transcribe y la respuesta repite lo que se entendió.
+        let delEquipo = responder;
+        if (mensaje.tipo === "audio") {
+          const transcripcion = await transcribirNota();
+          if (!await vigente()) return "limitada";
+          if (!transcripcion) {
+            const texto = ajustes?.chatbot && ajustes.transcribirVoz
+              ? "No pude escuchar bien tu audio. ¿Puedes enviarlo de nuevo, de hasta un minuto, o escribirme?"
+              : "Por ahora no puedo escuchar audios. Escríbeme, por ejemplo: «mis citas de mañana».";
+            return await responder({ tipo: "texto", texto }) ? "equipo-saludado" : "atencion-humana";
+          }
+          mensaje = { ...mensaje, texto: transcripcion, noTexto: undefined };
+          let eco = lineaEntendi(transcripcion);
+          delEquipo = (saliente) => {
+            const conEco = eco ? anteponer(saliente, eco) : saliente;
+            eco = "";
+            return responder(conEco);
+          };
+        }
+        const bloqueo = await this.bloqueoEquipo(barberia, mensaje, delEquipo);
+        if (bloqueo) return bloqueo;
+        return await this.asistenteEquipo(barberia, mensaje, delEquipo) ? "equipo-saludado" : "atencion-humana";
+      }
+      if (mensaje.tipo === "audio") {
+        const transcripcion = await transcribirNota();
         if (!await vigente()) return "limitada";
         if (transcripcion) {
           mensaje = { ...mensaje, texto: transcripcion, noTexto: undefined };
@@ -226,6 +278,12 @@ export class AtenderMensajeEntrante {
           return await responder({ tipo: "texto", texto })
             ? "conversacion-atendida" : "atencion-humana";
         }
+      }
+      // El cliente responde al cambio de barbero (su barbero no puede atenderlo): solo con sus botones.
+      const reubicacion = this.d.reubicar ? leerBotonReubicacion(mensaje.botonId) : null;
+      if (reubicacion) {
+        return await responder(await this.d.reubicar!.responder(barberia, mensaje.telefono, reubicacion))
+          ? "conversacion-atendida" : "atencion-humana";
       }
       if (this.d.conversar && ajustes?.chatbot) {
         const consulta = normalizarChat(mensaje.texto ?? "");
@@ -289,6 +347,15 @@ export class AtenderMensajeEntrante {
         const pidioPersona = conGuion && !!mensaje.texto && solicitaPersona(mensaje.texto);
         if (respuesta.abrirWeb) {
           const resultado = await this.invitar(barberia, mensaje, responder, respuesta.web);
+          // Debajo del botón de la web (que no admite más botones), opciones para seguir en el chat.
+          if (resultado === "invitacion-enviada" && interactiva && respuesta.web?.cuerpo) {
+            await responder({ tipo: "botones", cuerpo: "¿Prefieres otro día u otro barbero? Escríbeme o mándame un audio, o toca una opción.",
+              botones: [
+                ...(ajustes.funciones.servicios !== false ? [{ id: "m:servicios", titulo: "Servicios y precios" }] : []),
+                ...(conGuion ? [{ id: "g:persona", titulo: "Hablar con alguien" }] : []),
+                { id: BOTON_MAS_OPCIONES, titulo: "Más opciones" },
+              ] }).catch(() => false);
+          }
           if (resultado === "invitacion-enviada" && operacion && proteccion) {
             await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
           }
@@ -456,6 +523,10 @@ export class AtenderMensajeEntrante {
     const libre = leerBotonDiaLibre(mensaje.botonId) ?? pideLibre
       ?? (mensaje.texto && !mensaje.botonId ? leerDiaLibre(normalizarFrase(mensaje.texto), hoy, diaSemana(hoy)) : null);
     if (libre) return this.diaLibre(barberia, barbero, libre, !!mensaje.botonId && !pideLibre, hoy, ahora, responder);
+    const reubicar = leerBotonReubicar(mensaje.botonId);
+    if (reubicar) return this.reubicar(barberia, barbero, reubicar.fecha, reubicar.motivo, hoy, responder);
+    const soloAdmin = leerBotonSoloAdmin(mensaje.botonId);
+    if (soloAdmin) return this.diaLibre(barberia, barbero, soloAdmin, true, hoy, ahora, responder, true);
     const tocado = mensaje.botonId ? leerBotonBloqueo(mensaje.botonId) : null;
     if (tocado) {
       if (tocado.fecha !== hoy) {
@@ -522,21 +593,65 @@ export class AtenderMensajeEntrante {
     const esDueno = await this.d.directorio.telefonoDueno(barberia.id) === mensaje.telefono;
     const boton = /^eq-citas:(hoy|manana)$/.exec(mensaje.botonId ?? "")?.[1];
     const normalizado = normalizarFrase(mensaje.texto ?? "");
+    const consultas = this.d.guion?.agenda?.consultas;
+    const equipo = esDueno ? await consultas?.barberosActivos(barberia.id).catch(() => []) ?? [] : [];
     const pedido: PedidoEquipo = boton ? { tipo: "citas", fecha: boton === "hoy" ? hoy : sumarDias(hoy, 1) }
-      : mensaje.botonId ? { tipo: "menu" } : leerPedidoEquipo(normalizado, hoy, diaSemana(hoy));
+      : leerBotonConsultaEquipo(mensaje.botonId)
+      ?? (mensaje.botonId ? { tipo: "menu" } : leerPedidoEquipo(normalizado, hoy, diaSemana(hoy),
+        barbero ? (await consultas?.barberosActivos(barberia.id).catch(() => []) ?? []) : equipo));
     const nombreDia = (f: string) => f === hoy ? "hoy" : f === sumarDias(hoy, 1) ? "mañana" : `el ${NOMBRE_DIA[diaFicha(f)]} ${+f.slice(8)}`;
+    const mayuscula = (t: string) => `${t[0]!.toUpperCase()}${t.slice(1)}`;
+    const otroDia = (f: string) => f === hoy ? sumarDias(hoy, 1) : hoy;
+    const primerNombre = (n: string) => n.split(/\s+/)[0]!;
+    // El barbero que nombra a otro solo recibe lo suyo, y se le dice.
+    const ajeno = barbero && (pedido.tipo === "citas" || pedido.tipo === "libres") && pedido.barberoId && pedido.barberoId !== barbero.id
+      ? "Solo puedo mostrarte *tus* citas y horarios.\n\n" : "";
+    const de = barbero ? undefined : (pedido.tipo === "citas" || pedido.tipo === "libres") ? pedido.barberoId : undefined;
+    const elegido = de ? equipo.find((b) => b.id === de) : undefined;
+    const botonCorto = (t: string) => t.length <= 20 ? t : `${t.slice(0, 19)}…`;
     if (pedido.tipo === "citas") {
-      const agenda = await this.d.agendaEquipo?.(barberia, mensaje.telefono, pedido.fecha);
+      const agenda = await this.d.agendaEquipo?.(barberia, mensaje.telefono, pedido.fecha, de);
       if (agenda) {
         const cuando = nombreDia(pedido.fecha);
-        const propias = !!barbero;
-        const linea = ({ inicio, servicio, barbero: de, cliente }: typeof agenda[number]) =>
-          `• ${etiquetaHora(minutoLocal(inicio, barberia.zonaHoraria))} · ${servicio}${cliente ? ` · ${cliente.split(/\s+/)[0]}` : ""}${propias ? "" : ` · ${de}`}`;
-        const titulo = propias ? `${cuando[0]!.toUpperCase()}${cuando.slice(1)} tienes` : `${cuando[0]!.toUpperCase()}${cuando.slice(1)} la barbería tiene`;
-        return responder({ tipo: "texto", texto: agenda.length
-          ? `${titulo} ${agenda.length} ${agenda.length === 1 ? "cita" : "citas"}:\n${agenda.slice(0, 15).map(linea).join("\n")}${agenda.length > 15 ? "\nConsulta el resto en el panel." : ""}`
-          : `${propias ? "No tienes" : "No hay"} citas ${cuando}.` });
+        const propias = !!barbero || !!elegido;
+        const linea = ({ inicio, servicio, barbero: quien, cliente }: typeof agenda[number]) =>
+          `• ${etiquetaHora(minutoLocal(inicio, barberia.zonaHoraria))} · ${servicio}${cliente ? ` · ${primerNombre(cliente)}` : ""}${propias ? "" : ` · ${quien}`}`;
+        const sujeto = barbero ? "tienes" : elegido ? `*${elegido.nombre}* tiene` : "la barbería tiene";
+        const texto = agenda.length
+          ? `${ajeno}${mayuscula(cuando)} ${sujeto} ${agenda.length} ${agenda.length === 1 ? "cita" : "citas"}:\n${agenda.slice(0, 15).map(linea).join("\n")}${agenda.length > 15 ? "\nConsulta el resto en el panel." : ""}`
+          : `${ajeno}${barbero ? "No tienes" : elegido ? `*${elegido.nombre}* no tiene` : "No hay"} citas ${cuando}.`;
+        const libresId = barbero?.id ?? elegido?.id;
+        const botones = [
+          { id: idBotonConsultaEquipo("libres", pedido.fecha, libresId), titulo: botonCorto(barbero ? "Mis horas libres" : elegido ? `Libres de ${primerNombre(elegido.nombre)}` : "Horas libres") },
+          ...(elegido ? [{ id: idBotonConsultaEquipo("citas", pedido.fecha), titulo: "Citas de todos" }] : []),
+          { id: idBotonConsultaEquipo("citas", otroDia(pedido.fecha), libresId && !barbero ? libresId : undefined),
+            titulo: botonCorto(`${barbero ? "Mis citas" : "Citas"} de ${otroDia(pedido.fecha) === hoy ? "hoy" : "mañana"}`) },
+        ].slice(0, 3);
+        return responder(this.d.horasLibres ? { tipo: "botones", cuerpo: texto, botones } : { tipo: "texto", texto });
       }
+    }
+    if (pedido.tipo === "libres" && this.d.horasLibres && (barbero || esDueno)) {
+      const cuando = nombreDia(pedido.fecha);
+      const quienes = barbero ? [barbero] : elegido ? [elegido] : equipo;
+      const libres = await Promise.all(quienes.map(async (b) =>
+        ({ b, horas: await this.d.horasLibres!(barberia, b.id, pedido.fecha).catch(() => null) })));
+      const resumen = (horas: string[] | null) => horas === null ? "no pude consultarlo" : horas.length
+        ? `${horas.slice(0, 12).join(", ")}${horas.length > 12 ? ` y ${horas.length - 12} más` : ""}` : "sin horas libres";
+      let cuenta = "";
+      if (pedido.conCitas) {
+        const agenda = await this.d.agendaEquipo?.(barberia, mensaje.telefono, pedido.fecha, de).catch(() => null);
+        if (agenda) cuenta = `${barbero ? "Tienes" : elegido ? `*${elegido.nombre}* tiene` : "La barbería tiene"} ${agenda.length} ${agenda.length === 1 ? "cita" : "citas"} ${cuando}.\n`;
+      }
+      const cuerpo = quienes.length === 1
+        ? `${ajeno}${cuenta}Horas libres ${barbero ? "tuyas " : `de *${quienes[0]!.nombre}* `}${cuando}: ${resumen(libres[0]!.horas)}.`
+        : quienes.length ? `${ajeno}${cuenta}Horas libres ${cuando}:\n${libres.map(({ b, horas }) => `• *${b.nombre}*: ${resumen(horas)}`).join("\n")}`
+          : "No encontré barberos activos.";
+      const id = barbero?.id ?? elegido?.id;
+      return responder({ tipo: "botones", cuerpo: cuerpo.slice(0, 1000), botones: [
+        { id: idBotonConsultaEquipo("citas", pedido.fecha, barbero ? undefined : id), titulo: botonCorto(barbero ? "Mis citas" : elegido ? `Citas de ${primerNombre(elegido.nombre)}` : "Ver las citas") },
+        { id: idBotonConsultaEquipo("libres", otroDia(pedido.fecha), id), titulo: `Libres de ${otroDia(pedido.fecha) === hoy ? "hoy" : "mañana"}` },
+        ...(barbero ? [{ id: idBotonPedirLibre, titulo: "Mañana no trabajo" }] : []),
+      ] });
     }
     if (pedido.tipo === "nombre" && barbero) {
       return responder({ tipo: "texto", texto: `En la web de *${barberia.nombre}* apareces como *${barbero.nombre}*. Si quieres cambiar tu nombre o tu foto, pídeselo al admin.` });
@@ -546,7 +661,7 @@ export class AtenderMensajeEntrante {
     if (barbero) {
       return responder({ tipo: "botones", cuerpo: `${intro}👋 Hola ${barbero.nombre.split(/\s+/)[0]}. Soy el asistente de *${barberia.nombre}* para el equipo.\n\n`
         + "Por aquí te llegan solo *tus* citas: nuevas, confirmadas y canceladas.\n\nPuedes escribirme:\n"
-        + "• «mis citas de hoy», «qué tengo el sábado»\n• «mañana no trabajo» (le aviso al admin)\n• «bloquea de 14 a 17»\n• «cómo aparezco en la web»",
+        + "• «mis citas de hoy», «qué tengo el sábado»\n• «qué horas libres tengo mañana»\n• «mañana no trabajo» (si tienes citas, aviso a tus clientes y les propongo otro barbero)\n• «bloquea de 14 a 17»\n• «cómo aparezco en la web»\n\nTambién puedes mandarme un audio. 🎤",
       botones: [{ id: idBotonCitasEquipo("hoy"), titulo: "Mis citas de hoy" }, { id: idBotonCitasEquipo("manana"), titulo: "Mis citas de mañana" },
         { id: idBotonPedirLibre, titulo: "Mañana no trabajo" }] });
     }
@@ -555,32 +670,44 @@ export class AtenderMensajeEntrante {
     }
     return responder({ tipo: "botones", cuerpo: `${intro}👋 Hola. Este es el número del admin de *${barberia.nombre}*.\n\n`
       + `Por aquí te llegan los avisos de las citas de toda la barbería, las consultas de clientes que el bot no sabe responder y los días libres que avisen los barberos.\n\n`
-      + "Puedes escribirme «citas de hoy» o «citas del sábado».",
+      + "Puedes escribirme o mandarme un audio: «citas de hoy», «cuántas citas tiene Mateo mañana», «qué horas libres hay el sábado». 🎤",
     botones: [{ id: idBotonCitasEquipo("hoy"), titulo: "Citas de hoy" }, { id: idBotonCitasEquipo("manana"), titulo: "Citas de mañana" }] });
   }
 
   /**
    * «hoy no trabajaré», «el sábado no vengo»: si el barbero no tiene citas ese día, pide confirmar y cierra su agenda
-   * (la web deja de ofrecer sus horarios). Si tiene citas, no cierra nada. En los dos casos avisa al dueño.
+   * (la web deja de ofrecer sus horarios). Si tiene citas, ofrece avisar a sus clientes y proponerles otro barbero
+   * (el cliente decide) o solo avisar al admin. Nada se cancela sin que el cliente o el admin lo decidan.
    */
   private async diaLibre(barberia: BarberiaMensajeria, barbero: { id: string; nombre: string; telefono: string }, fecha: string,
-    confirmado: boolean, hoy: string, ahora: Date, responder: ResponderChat): Promise<ResultadoAtencion> {
+    confirmado: boolean, hoy: string, ahora: Date, responder: ResponderChat, soloAdmin = false): Promise<ResultadoAtencion> {
     const g = this.d.guion!;
     const agenda = g.agenda!;
     if (fecha < hoy) {
       await responder({ tipo: "texto", texto: "Ese botón era de un día que ya pasó. Vuelve a escribirme." });
       return "accion-equipo";
     }
-    const dia = fecha === hoy ? `hoy (${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)})`
-      : fecha === sumarDias(hoy, 1) ? `mañana (${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)})`
-        : `${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)}`;
+    const nombre = `${NOMBRE_DIA[diaFicha(fecha)]} ${+fecha.slice(8)}`;
+    const dia = fecha === hoy ? `hoy (${nombre})` : fecha === sumarDias(hoy, 1) ? `mañana (${nombre})` : nombre;
+    // «Tienes 2 citas mañana (…)», «… el viernes 25»: «el» solo antes del nombre del día.
+    const elDia = fecha === hoy || fecha === sumarDias(hoy, 1) ? dia : `el ${dia}`;
     const inicio = instanteDesdeHoraLocal(fecha, 0, barberia.zonaHoraria);
     const fin = instanteDesdeHoraLocal(sumarDias(fecha, 1), 0, barberia.zonaHoraria);
     const citas = await agenda.consultas.citas(barberia.id, barbero.id, inicio < ahora ? ahora : inicio, fin);
     if (citas.length) {
       const lista = citas.map((c) => `${etiquetaHora(minutoLocal(c.inicio, barberia.zonaHoraria))}${c.cliente ? ` ${c.cliente.split(/\s+/)[0]}` : ""}`);
+      const resumen = `Tienes ${citas.length === 1 ? "1 cita" : `${citas.length} citas`} ${elDia} (${lista.join(", ")}).`;
+      if (this.d.reubicar && !soloAdmin) {
+        const esDueno = await this.d.directorio.telefonoDueno(barberia.id) === barbero.telefono;
+        await responder({ tipo: "botones",
+          cuerpo: `${resumen}\n\n¿Aviso a tus clientes y les propongo otro barbero libre a la misma hora? Cada uno decide con un botón; nada se mueve sin su «sí».`,
+          botones: [{ id: idBotonReubicar(fecha), titulo: "Avisar y proponer" },
+            ...(esDueno ? [] : [{ id: idBotonSoloAdmin(fecha), titulo: "Que lo vea el admin" }]),
+            { id: "eq-libre-no", titulo: "No, sí voy" }] });
+        return "accion-equipo";
+      }
       const avisado = await g.avisos.diaLibre(barberia, barbero, dia, lista).catch(() => false);
-      await responder({ tipo: "texto", texto: `Tienes ${citas.length === 1 ? "1 cita" : `${citas.length} citas`} ${fecha === hoy ? dia : `el ${dia}`} (${lista.join(", ")}), así que no puedo cerrar tu agenda. ${avisado ? "Ya le avisé al admin para que lo resuelva." : "Muévelas o cancélalas desde el panel antes de cerrar el día."}` });
+      await responder({ tipo: "texto", texto: `${resumen} No cerré tu agenda: ${avisado ? "ya le avisé al admin para que lo resuelva." : "muévelas o cancélalas desde el panel antes de cerrar el día."}` });
       return "accion-equipo";
     }
     if (!confirmado) {
@@ -597,6 +724,24 @@ export class AtenderMensajeEntrante {
     }
     const avisado = await g.avisos.diaLibre(barberia, barbero, dia, []).catch(() => false);
     await responder({ tipo: "texto", texto: `Listo. Cerré tu agenda de *${dia}*: la web ya no ofrece tus horarios ese día.${avisado ? " Le avisé al admin." : ""}` });
+    return "accion-equipo";
+  }
+
+  /** «Avisar y proponer»: primero el motivo que verá el cliente; con el motivo, se avisa y se propone otro barbero. */
+  private async reubicar(barberia: BarberiaMensajeria, barbero: { id: string; nombre: string; telefono: string }, fecha: string,
+    motivo: MotivoDiaLibre | null, hoy: string, responder: ResponderChat): Promise<ResultadoAtencion> {
+    if (!this.d.reubicar || fecha < hoy) {
+      await responder({ tipo: "texto", texto: "Ese botón ya no vale. Vuelve a escribirme, por ejemplo: «mañana no trabajo»." });
+      return "accion-equipo";
+    }
+    if (!motivo) {
+      await responder({ tipo: "botones", cuerpo: "¿Qué motivo les digo a tus clientes? Elige uno; no doy más detalles.",
+        botones: [{ id: idBotonReubicar(fecha, "personales"), titulo: "Motivos personales" },
+          { id: idBotonReubicar(fecha, "salud"), titulo: "Salud" }, { id: idBotonReubicar(fecha, "ninguno"), titulo: "Sin motivo" }] });
+      return "accion-equipo";
+    }
+    const r = await this.d.reubicar.proponer(barberia, barbero, fecha, motivo);
+    await responder({ tipo: "texto", texto: r.texto });
     return "accion-equipo";
   }
 

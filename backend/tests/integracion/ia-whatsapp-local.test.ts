@@ -519,8 +519,9 @@ it.skipIf(!urlPrueba)("separa claves, aprobaciones, cuotas y errores entre barbe
     expect(salidas.slice(-2)).toEqual(["Solo ofrecemos Corte clásico — Bs\u00a045 · 30 min.", "Sí, ese es el único servicio."]);
     const antesAgenda = credencialesVistas.length;
     await hola(2, "15915550124", "Qué días tienen libres?");
-    // Web primero: el bot real muestra las horas libres y la hora se elige en la página.
-    expect(salidas.at(-1)).toMatch(/^Estos son los horarios libres:\n• 10:\d{2} · \d{4}-\d{2}-\d{2} con Profesional ficticio/);
+    // Web primero: el bot real muestra las horas libres y la hora se elige en la página; debajo, opciones para seguir.
+    expect(salidas.at(-1)).toContain("¿Prefieres otro día u otro barbero?");
+    expect(salidas.at(-2)).toMatch(/^Estos son los horarios libres:\n• 10:\d{2} · \d{4}-\d{2}-\d{2} con Profesional ficticio/);
     expect(credencialesVistas.length - antesAgenda).toBe(1);
     expect(await db.reserva.count({ where: { barberiaId: paridad.id } })).toBe(0);
     const resumenAgenda = await app.inject({ url: base(paridad.id), headers: superadmin });
