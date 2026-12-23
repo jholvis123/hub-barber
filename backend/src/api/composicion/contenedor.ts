@@ -112,6 +112,12 @@ import { AsegurarCliente } from "../../application/clientes/casos/asegurar-clien
 import { RepositorioClientesPrisma } from "../../infrastructure/persistencia/clientes/repositorio-clientes-prisma.js";
 
 import { AccesoReserva } from "../../application/reservas/casos/acceso-reserva.js";
+import { AdministrarCobro } from "../../application/adelantos/casos/administrar-cobro.js";
+import { AdelantoAdminControlador } from "../http/adelantos/adelanto-admin.controlador.js";
+import { registrarRutasAdelantoDueno, registrarRutasAdelantoEquipo } from "../http/adelantos/adelanto-admin.rutas.js";
+import { CobrarAdelanto } from "../../application/adelantos/casos/cobrar-adelanto.js";
+import { AdelantosChat } from "../../application/bot-whatsapp/casos/adelantos-chat.js";
+import { RepositorioAdelantosPrisma } from "../../infrastructure/persistencia/adelantos/repositorio-adelantos-prisma.js";
 import { CancelarReserva, ConfirmarReserva } from "../../application/reservas/casos/cambiar-estado-reserva.js";
 import { CrearReserva, type DependenciasCrearReserva } from "../../application/reservas/casos/crear-reserva.js";
 import { LeerInvitacion } from "../../application/reservas/casos/leer-invitacion.js";
@@ -248,7 +254,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const repositorioReservas = new RepositorioReservasPrisma(db);
   const consultasReserva = new ConsultasReservaPrisma(db);
   const obtenerReserva = new ObtenerReserva(consultasReserva, archivos);
-  const confirmarReserva = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
+  const repositorioAdelantos = new RepositorioAdelantosPrisma(db);
+  const cobrarAdelanto = new CobrarAdelanto({ adelantos: repositorioAdelantos, reservas: repositorioReservas, cola, ids, reloj,
+    alFallarAviso: (error) => logger.warn({ err: error }, "No se pudo enviar un aviso del adelanto") });
+  const confirmarReserva = new ConfirmarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas).conAdelantos(cobrarAdelanto);
   const cancelarReserva = new CancelarReserva(repositorioReservas, obtenerReserva, reloj, notificadorReservas);
   const dependenciasCrear: DependenciasCrearReserva = {
     catalogo: new CatalogoReservasPrisma(db),
@@ -259,6 +268,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     notificador: notificadorReservas,
     reloj,
     ids,
+    adelanto: cobrarAdelanto,
   };
   const crearReserva = new CrearReserva(dependenciasCrear);
   const avisarLlegada = new AvisarLlegada(new RepositorioLlegadasPrisma(db), reloj);
@@ -334,6 +344,12 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   servidor.addHook("onClose", async () => { clearInterval(depuracionMemoria); });
   const guionBot = new GuionBotPrisma(db, new TarjetasClientesAdaptador(tarjetaSellos));
   const avisosGuion = new AvisosGuion({ directorio, registro: registroMensajes, enviador, reloj, config: configMensajeria });
+  const adelantosChat = new AdelantosChat({
+    cobro: cobrarAdelanto, adelantos: repositorioAdelantos, directorio, avisos: avisosGuion, enviador, registro: registroMensajes,
+    fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() }, ids, reloj,
+    citaPagada: (barberiaId, reservaId) => notificadorReservas.adelantoVerificado({ barberiaId, reservaId }),
+  });
+  cobrarAdelanto.conNotificador(adelantosChat);
   const agendaEquipo = new AgendaEquipoPrisma(db);
   const consultasEquipo = new ConsultasEquipo({ repo: new ConsultasEquipoPrisma(db), directorio, registro: registroMensajes, enviador,
     avisos: avisosGuion, fichas: guionBot, atencion: atencionWhatsapp, cola, reloj,
@@ -415,7 +431,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const simulador = entorno.NODE_ENV === "development" && baseLocal ? new ConversarWhatsapp({
     ...dependenciasConversar,
     interpretador: ia.interpretador,
-    crear: new CrearReserva({ ...dependenciasCrear, notificador: sinAvisos }),
+    crear: new CrearReserva({ ...dependenciasCrear, notificador: sinAvisos, adelanto: undefined }),
     reservas: {
       obtener: reservasCliente.obtener.bind(reservasCliente),
       confirmar: async (barberiaId, reservaId) => {
@@ -476,6 +492,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       consultas: consultasEquipo,
       reubicar: reubicarCitas,
       traspasar: traspasarCitas,
+      adelantos: adelantosChat,
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion,
        guion: { avisos: avisosGuion, datos: guionBot, fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() },
          agenda: { consultas: agendaEquipo, acciones: accionesAgendaEquipo, equipo: equipoGuion } } }),
@@ -514,6 +531,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       tarjeta: tarjetaSellos,
       auditoria,
       reloj,
+      adelantos: repositorioAdelantos,
     }),
   });
   const acuerdoAdminControlador = new AcuerdoAdminControlador(
@@ -529,6 +547,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       reloj,
     }),
   );
+  const adelantoAdminControlador = new AdelantoAdminControlador(new AdministrarCobro({
+    adelantos: repositorioAdelantos, cobro: cobrarAdelanto, archivos, optimizador: new OptimizadorImagenesSharp(), ids, auditoria, reloj,
+    barberia: (id) => db.barberia.findUnique({ where: { id }, select: { zonaHoraria: true } }),
+  }));
   const pagosAdminControlador = new PagosAdminControlador(
     new LiquidarPagos({ repositorio: new RepositorioLiquidacionesPrisma(db), reglas, auditoria, reloj }),
   );
@@ -545,6 +567,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         enviador,
         reloj,
         config: configMensajeria,
+        adelanto: adelantosChat,
       }),
       recordar: new EnviarRecordatorio({ directorio, reservas: reservasCliente, registro: registroMensajes, enviador, reloj, config: configMensajeria }),
       avisarCancelacion: new AvisarCancelacionBarberia({
@@ -577,6 +600,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       consultasEquipo,
       reubicacion: { vencer: async (datos) => reubicarCitas.vencer(datos, await directorio.porId(datos.barberiaId)) },
       traspasos: { vencer: async (datos) => traspasarCitas.vencer(datos, await directorio.porId(datos.barberiaId)) },
+      adelantos: { vencer: (datos) => cobrarAdelanto.vencer(datos) },
       atencion: atencionWhatsapp,
     },
     logger,
@@ -721,6 +745,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasDevolucionAdmin(equipo, devolucionAdminControlador);
                registrarRutaTarjetaReserva(equipo, sellosAdminControlador);
                registrarAtencionAdmin(equipo, atencionWhatsapp, new URL(entorno.URL_PANEL_ADMIN).origin, auditoria);
+              registrarRutasAdelantoEquipo(equipo, adelantoAdminControlador);
             });
 
             // SUPERADMIN o el dueño de esa barbería.
@@ -736,6 +761,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasSellosCliente(barberia, sellosAdminControlador);
               registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
               registrarRutasPagosAdmin(barberia, pagosAdminControlador);
+              registrarRutasAdelantoDueno(barberia, adelantoAdminControlador);
               registrarRutasFichaBot(barberia, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin);
             });
           });

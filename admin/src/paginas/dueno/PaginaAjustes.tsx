@@ -14,6 +14,7 @@ import { TarjetaUbicacion } from "../barberia/TarjetaUbicacion";
 import { SelectorColor } from "../barberias/FormularioBarberia";
 import { CambiarContrasena } from "../cuenta/PaginaCuenta";
 import { SeccionFichaBot } from "../guion/SeccionFichaBot";
+import { SeccionAdelantoQr } from "../adelantos/SeccionAdelantoQr";
 
 /** Ajustes del dueño: datos que puede cambiar, enlace de reserva y su cuenta. */
 export function PaginaAjustes() {
@@ -30,6 +31,7 @@ export function PaginaAjustes() {
       <div id="ubicacion" className="scroll-mt-4">
         <TarjetaUbicacion barberia={b} />
       </div>
+      <SeccionAdelantoQr barberiaId={b.id} />
       <SeccionFichaBot barberiaId={b.id} />
       <CambiarContrasena />
       <Tarjeta titulo="Tu cuenta" descripcion={admin ? `${admin.nombre} · ${admin.correo}` : undefined}>

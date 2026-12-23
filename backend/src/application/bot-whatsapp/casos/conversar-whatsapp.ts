@@ -1103,6 +1103,13 @@ export class ConversarWhatsapp {
         confirmada: true, cotizacion: estado.cotizacion,
         ...(datos.canal === "simulador" ? { notas: "Reserva de prueba del simulador de WhatsApp" } : {}),
       });
+      if (reserva.adelanto && reserva.estado === "PENDIENTE") {
+        return {
+          estado: { paso: "menu" },
+          texto: `¡Te aparté la cita! ${reserva.servicio.nombre} con ${reserva.barbero.nombre}, ${reserva.fecha} a las ${reserva.hora}.\n\n`
+            + `Para confirmarla, adelanta *${reserva.adelanto.montoTexto}*. Ahora te envío el QR: paga y mándame aquí la foto del comprobante.`,
+        };
+      }
       return {
         estado: { paso: "menu" },
         texto: `¡Listo! Tu cita quedó confirmada: ${reserva.servicio.nombre} con ${reserva.barbero.nombre}, ${reserva.fecha} a las ${reserva.hora}. Te esperamos.`,

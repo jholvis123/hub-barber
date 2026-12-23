@@ -149,6 +149,11 @@ export interface ReservaPublica {
   barbero: { id: string; nombre: string; fotoUrl: string | null };
   servicio: { id: string; nombre: string; duracionMin: number };
   cliente: { nombre: string | null };
+  /**
+   * La barbería pide adelanto: la cita queda pendiente hasta que verifique el pago del QR que llega por WhatsApp.
+   * estado: esperando | en_revision | aprobado | vencido | cancelado.
+   */
+  adelanto?: { montoCentavos: number; montoTexto: string; estado: string; venceEn: string } | null;
   /** Solo al crearla: permite confirmar o cancelar esta reserva desde la web. */
   tokenGestion?: string;
 }

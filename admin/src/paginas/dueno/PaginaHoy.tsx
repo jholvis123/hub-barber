@@ -6,6 +6,7 @@ import { instanteALocal, localAInstante } from "../../core/utilidades/zona-horar
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { FilaCita } from "../barberia/FilaCita";
 import { useBarberiaActual } from "../barberia/MarcoBarberia";
+import { PagosPorVerificar } from "../adelantos/PagosPorVerificar";
 
 const formatoFecha = new Intl.DateTimeFormat("es-BO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -47,6 +48,8 @@ export function PaginaHoy() {
           ))}
         </dl>
       </header>
+
+      <PagosPorVerificar barberiaId={b.id} />
 
       {agenda.isPending ? (
         <Cargando />

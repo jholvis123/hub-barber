@@ -11,6 +11,13 @@ import { HojaCerrarCita } from "../caja/HojaCerrarCita";
 import { HojaDevolucion } from "../caja/HojaDevolucion";
 
 /** Una cita con sus acciones; en móvil se apila. */
+/** El adelanto con QR, tal como se ve en la fila de la agenda. */
+const ADELANTO: Record<string, { tono: "exito" | "alerta" | "neutro"; texto: string }> = {
+  esperando: { tono: "neutro", texto: "Esperando adelanto" },
+  en_revision: { tono: "alerta", texto: "Verificar adelanto" },
+  aprobado: { tono: "exito", texto: "Adelantó" },
+};
+
 export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barberiaId: string; cita: CitaAgenda; zona: string; moneda?: string }) {
   const cambiar = useCambiarEstadoCita(barberiaId);
   const [cerrando, setCerrando] = useState(false);
@@ -27,6 +34,7 @@ export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barber
   const apagada = c.estado === "CANCELADA";
   // Atendida sin cobrar (la marcó otro o se cobró aparte): se cobra desde aquí.
   const porCobrar = c.estado === "COMPLETADA" && !c.cobro;
+  const insigniaAdelanto = c.adelanto ? ADELANTO[c.adelanto.estado] : undefined;
 
   return (
     <li className={`flex gap-3 border-b border-linea px-4 py-3 last:border-0 sm:gap-4 sm:px-5 ${apagada ? "bg-papel/60 text-tinta-tenue" : ""}`}>
@@ -43,6 +51,9 @@ export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barber
                 {c.llegada === "llego" ? "Ya llegó" : "En camino"}
                 {c.llegadaEn && ` · ${hora(c.llegadaEn)}`}
               </Insignia>
+            )}
+            {insigniaAdelanto && !apagada && (
+              <Insignia tono={insigniaAdelanto.tono}>{insigniaAdelanto.texto} {c.adelanto?.montoTexto}</Insignia>
             )}
           </p>
           <a href={enlaceWhatsapp(c.cliente.telefono)} target="_blank" rel="noreferrer" className="text-xs text-tinta-tenue hover:text-acento">
@@ -135,7 +146,7 @@ export function FilaCita({ barberiaId, cita: c, zona, moneda = "BOB" }: { barber
           barberiaId={barberiaId}
           moneda={moneda}
           alCerrar={() => setCerrando(false)}
-          cita={{ reservaId: c.id, cliente: nombre, servicio: c.servicio.nombre, hora: hora(c.inicio), precioCentavos: c.precioCentavos, barbero: c.barbero }}
+          cita={{ reservaId: c.id, cliente: nombre, servicio: c.servicio.nombre, hora: hora(c.inicio), precioCentavos: c.precioCentavos, barbero: c.barbero, adelantoCentavos: c.adelanto?.estado === "aprobado" ? c.adelanto.montoCentavos : 0 }}
         />
       )}
     </li>

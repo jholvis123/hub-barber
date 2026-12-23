@@ -22,6 +22,8 @@ export interface DependenciasCerrarCita {
   tarjeta: Pick<TarjetaSellos, "exigirPremio" | "canjear" | "sumarVisita">;
   auditoria: RegistroAuditoria;
   reloj: Reloj;
+  /** Adelanto verificado de la cita (pagado con el QR de la barbería). */
+  adelantos?: { aprobadoDe(barberiaId: string, reservaId: string): Promise<number> };
 }
 
 /**
@@ -58,11 +60,12 @@ export class CerrarCita {
     const nombreBarbero = await this.d.cobros.barberoActivo(barberiaId, datos.barberoId);
     if (!nombreBarbero) throw new ErrorValidacion("Elige un barbero activo de la barbería");
 
-    const [reglas, acuerdo, caja, porcentajeServicio] = await Promise.all([
+    const [reglas, acuerdo, caja, porcentajeServicio, adelanto] = await Promise.all([
       this.d.reglas.obtener(barberiaId),
       this.d.acuerdos.vigente(barberiaId, datos.barberoId, ahora),
       this.d.caja.abierta(barberiaId),
       this.d.cobros.comisionServicio(barberiaId, reserva.servicioId),
+      this.d.adelantos?.aprobadoDe(barberiaId, reservaId) ?? 0,
     ]);
     // El premio es un descuento total que pone el dueño: la comisión va sobre el precio normal.
     const descuentoCentavos = datos.usarPremio ? reserva.precio.centavos : datos.descuentoCentavos;
@@ -84,6 +87,8 @@ export class CerrarCita {
         descuentoCentavos,
         descuentoPor,
         ...calculo,
+        // Con un descuento grande, el adelanto no puede pasar de lo cobrado.
+        adelantoCentavos: Math.min(adelanto, calculo.cobradoCentavos),
         modalidad: acuerdo?.modalidad ?? null,
         registradoPorId: actor.administradorId,
         creadoEn: ahora,
@@ -111,6 +116,8 @@ export class CerrarCita {
       reservaId,
       cobradoCentavos: calculo.cobradoCentavos,
       cobradoTexto: Dinero.deCentavos(calculo.cobradoCentavos, moneda).formatear(),
+      adelantoCentavos: Math.min(adelanto, calculo.cobradoCentavos),
+      restoTexto: Dinero.deCentavos(calculo.cobradoCentavos - Math.min(adelanto, calculo.cobradoCentavos), moneda).formatear(),
       comisionCentavos: calculo.comisionCentavos,
       comisionTexto: Dinero.deCentavos(calculo.comisionCentavos, moneda).formatear(),
       porcentajeComision: calculo.porcentajeComision,

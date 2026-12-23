@@ -136,8 +136,9 @@ export class AdministrarCaja {
   private async cuentas(caja: CajaLeida) {
     const { cobros, salidas } = await this.d.caja.movimientos(caja.id);
     const suma = (montos: number[]) => montos.reduce((a, b) => a + b, 0);
-    const efectivoCentavos = suma(cobros.filter((c) => c.metodo === "EFECTIVO").map((c) => c.cobradoCentavos));
-    const qrCentavos = suma(cobros.filter((c) => c.metodo === "QR").map((c) => c.cobradoCentavos));
+    // El adelanto llegó antes por QR: en un cobro en efectivo solo el resto está en la caja.
+    const efectivoCentavos = suma(cobros.filter((c) => c.metodo === "EFECTIVO").map((c) => c.cobradoCentavos - c.adelantoCentavos));
+    const qrCentavos = suma(cobros.map((c) => c.metodo === "QR" ? c.cobradoCentavos : c.adelantoCentavos));
     const salidasCentavos = suma(salidas.map((s) => s.montoCentavos));
     const esperadoCentavos = efectivoEsperado({ inicialCentavos: caja.inicialCentavos, efectivoCentavos, salidasCentavos });
     return { cobros, salidas, efectivoCentavos, qrCentavos, salidasCentavos, esperadoCentavos };
@@ -154,7 +155,8 @@ export class AdministrarCaja {
     const movimientos: MovimientoCajaDto[] = [
       ...c.cobros.map((m) => ({
         id: m.id, tipo: "cobro" as const, metodo: m.metodo, motivo: null,
-        titulo: m.cliente ?? "Cliente", detalle: `${m.servicio} · ${m.barbero} · ${hora(m.creadoEn)}`,
+        titulo: m.cliente ?? "Cliente",
+        detalle: `${m.servicio} · ${m.barbero} · ${hora(m.creadoEn)}${m.adelantoCentavos > 0 ? ` · adelanto QR ${dinero(m.adelantoCentavos)}` : ""}`,
         montoCentavos: m.cobradoCentavos, montoTexto: dinero(m.cobradoCentavos), en: m.creadoEn.toISOString(),
       })),
       ...c.salidas.map((s) => ({

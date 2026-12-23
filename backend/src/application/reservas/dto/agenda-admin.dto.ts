@@ -18,6 +18,8 @@ export interface CitaAgendaDto {
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
   cliente: { id: string; nombre: string | null; telefono: string };
+  /** Adelanto con QR de la cita (null si no se pidió). estado: esperando | en_revision | aprobado | vencido | cancelado. */
+  adelanto: { estado: string; montoCentavos: number; montoTexto: string } | null;
   /** null si no se cobró (aún o nunca). */
   cobro: {
     cobradoCentavos: number;

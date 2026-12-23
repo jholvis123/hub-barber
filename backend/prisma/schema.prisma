@@ -82,6 +82,8 @@ model Barberia {
   preguntasNoEntendidas   PreguntaNoEntendida[]
   consultasEquipo         ConsultaEquipo[]
   traspasosCitas          TraspasoCitas[]
+  cuentaCobro             CuentaCobro?
+  pagosAdelanto           PagoAdelanto[]
 
   @@map("barberias")
 }
@@ -270,6 +272,7 @@ model Reserva {
   servicio Servicio         @relation(fields: [servicioId], references: [id])
   cobro    Cobro?
   sello    MovimientoSello?
+  adelanto PagoAdelanto?
 
   propuestasReubicacion PropuestaReubicacion[]
 
@@ -325,6 +328,8 @@ model Cobro {
   porcentajeComision   Int      @default(0) @map("porcentaje_comision")
   baseComisionCentavos Int      @default(0) @map("base_comision_centavos")
   comisionCentavos     Int      @default(0) @map("comision_centavos")
+  /// Parte ya pagada antes por QR (adelanto verificado): no entra como efectivo.
+  adelantoCentavos     Int      @default(0) @map("adelanto_centavos")
   registradoPorId      String?  @map("registrado_por_id") @db.Uuid
   creadoEn             DateTime @default(now()) @map("creado_en")
   /// Liquidación del barbero en la que ya se pagó esta comisión (null = periodo abierto).
@@ -1010,4 +1015,47 @@ model TraspasoCitas {
   @@index([barberiaId, barberoOrigenId, fecha])
   @@index([barberiaId, barberoDestinoId, estado])
   @@map("traspasos_citas")
+}
+
+/// Cobro del adelanto de una barbería: si está activo y el QR sigue vigente, las citas se confirman al verificar el pago.
+model CuentaCobro {
+  barberiaId         String    @id @map("barberia_id") @db.Uuid
+  activo             Boolean   @default(false)
+  porcentaje         Int       @default(50)
+  minutosPlazo       Int       @default(30) @map("minutos_plazo")
+  /// Clave del QR en el almacén de archivos.
+  qrClave            String?   @map("qr_clave")
+  qrSubidoEn         DateTime? @map("qr_subido_en")
+  qrVenceEn          DateTime? @map("qr_vence_en")
+  avisoVencimientoEn DateTime? @map("aviso_vencimiento_en")
+  actualizadoEn      DateTime  @updatedAt @map("actualizado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+
+  @@map("cuentas_cobro")
+}
+
+/// Adelanto de una cita: el cliente paga con el QR, manda el comprobante y el admin lo verifica a mano.
+model PagoAdelanto {
+  id               String    @id @default(uuid()) @db.Uuid
+  barberiaId       String    @map("barberia_id") @db.Uuid
+  reservaId        String    @unique @map("reserva_id") @db.Uuid
+  montoCentavos    Int       @map("monto_centavos")
+  moneda           String
+  /// esperando | en_revision | aprobado | vencido | cancelado
+  estado           String
+  venceEn          DateTime  @map("vence_en")
+  rechazos         Int       @default(0)
+  comprobanteClave String?   @map("comprobante_clave")
+  comprobanteEn    DateTime? @map("comprobante_en")
+  revisadoEn       DateTime? @map("revisado_en")
+  /// Usuario del panel que lo revisó (null si fue desde WhatsApp).
+  revisadoPorId    String?   @map("revisado_por_id") @db.Uuid
+  creadoEn         DateTime  @default(now()) @map("creado_en")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  reserva  Reserva  @relation(fields: [reservaId], references: [id], onDelete: Cascade)
+
+  @@index([barberiaId, estado])
+  @@map("pagos_adelanto")
 }

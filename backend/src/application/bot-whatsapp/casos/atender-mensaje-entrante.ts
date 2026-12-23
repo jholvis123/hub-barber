@@ -1,5 +1,7 @@
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
+import { AdelantoPendiente } from "../../reservas/casos/cambiar-estado-reserva.js";
+import { PEDIR_PAGOS_PENDIENTES, type AdelantosChat } from "./adelantos-chat.js";
 import { botonEquipo, interpretarMensaje, type AccionBotonEquipo } from "../mensajes/interpretar-mensaje.js";
 import { idBotonBloqueo, idBotonCitasEquipo, idBotonDiaLibre, idBotonPedirLibre, idBotonPasar, idBotonReubicar, idBotonSoloAdmin, leerBloqueo, leerBotonPasar, leerBotonBloqueo, leerBotonDiaLibre, leerBotonReubicar, leerBotonSoloAdmin, leerDiaLibre,
   type MotivoDiaLibre,   idBotonConsultaEquipo, leerBotonConsultaEquipo, leerPedidoEquipo, type PedidoEquipo } from "../../../domain/guion-bot/bloqueo-chat.js";
@@ -87,6 +89,8 @@ export interface DependenciasAtender {
   reubicar?: Pick<ReubicarCitas, "proponer" | "responder">;
   /** El barbero que no viene elige a otro barbero para sus citas, y ese barbero acepta o no. */
   traspasar?: Pick<TraspasarCitas, "elegir" | "solicitar" | "responder" | "pendiente">;
+  /** Adelanto con QR: el comprobante del cliente va al dueño, que lo verifica con un botón. */
+  adelantos?: Pick<AdelantosChat, "recibirFoto" | "accionDueno" | "pendientes" | "cobroDeReserva">;
   transcribir?: (clave: ClaveAtencion, operacion: string, audioId: string, vigente: () => Promise<boolean>) => Promise<ResultadoNotaVoz>;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
@@ -209,6 +213,9 @@ export class AtenderMensajeEntrante {
       return this.llegada(barberia, mensaje, deEquipo.accion, deEquipo.reservaId, responder);
     }
     if (deEquipo) return this.accionEquipo(barberia, mensaje, deEquipo as { accion: "confirmar" | "cancelar"; reservaId: string }, responder, vigente);
+    // El dueño verifica un adelanto: «Pago recibido» o «No llegó» en el comprobante.
+    const pagoRevisado = this.d.adelantos && mensaje.botonId?.startsWith("ad:") ? await this.d.adelantos.accionDueno(barberia, mensaje) : null;
+    if (pagoRevisado) return await responder(pagoRevisado) ? "accion-equipo" : "atencion-humana";
     // El dueño responde una consulta: tocando un botón del aviso o citándolo.
     if (this.d.consultas && (mensaje.citaId || mensaje.botonId?.startsWith("cq:"))
       && await this.d.consultas.delEquipo(barberia, mensaje, responder)) return "accion-equipo";
@@ -250,6 +257,10 @@ export class AtenderMensajeEntrante {
       }
       if (esEquipo) {
         await proteccion?.control.registrar(barberia.id, "reglas:numero-equipo", proteccion.reloj.ahora()).catch(() => {});
+        if (this.d.adelantos && !mensaje.botonId && PEDIR_PAGOS_PENDIENTES.test(normalizarChat(mensaje.texto ?? ""))) {
+          for (const saliente of await this.d.adelantos.pendientes(barberia, mensaje.telefono)) if (!await responder(saliente)) return "atencion-humana";
+          return "accion-equipo";
+        }
         const bloqueo = await this.bloqueoEquipo(barberia, mensaje, clave, responder, vigente);
         if (bloqueo) return bloqueo;
         return await this.asistenteEquipo(barberia, mensaje, responder) ? "equipo-saludado" : "atencion-humana";
@@ -260,6 +271,9 @@ export class AtenderMensajeEntrante {
         return await responder(await this.d.reubicar!.responder(barberia, mensaje.telefono, reubicacion))
           ? "conversacion-atendida" : "atencion-humana";
       }
+      // Una foto con un adelanto abierto es el comprobante: se guarda y se le pasa al dueño.
+      const comprobante = this.d.adelantos && mensaje.noTexto === "imagen" ? await this.d.adelantos.recibirFoto(barberia, mensaje) : null;
+      if (comprobante) return await responder(comprobante) ? "conversacion-atendida" : "atencion-humana";
       if (this.d.conversar && ajustes?.chatbot) {
         const consulta = normalizarChat(mensaje.texto ?? "");
         if (this.d.tarjetaSellos && /^(?:cuantos (?:sellos|puntos) (?:tengo|llevo)|(?:quiero ver )?mi tarjeta(?: de sellos)?|(?:mis|ver mis) (?:sellos|puntos|premios)|(?:tengo|me queda) (?:algun |un )?premio|sellos)$/.test(consulta)) {
@@ -858,6 +872,12 @@ export class AtenderMensajeEntrante {
       if (accion === "confirmar") await this.d.reservas.confirmar(barberia.id, reservaId);
       else await this.d.reservas.cancelar(barberia.id, reservaId);
     } catch (error) {
+      // La confirma el admin al verificar el adelanto: se le vuelve a mostrar el QR.
+      const cobro = error instanceof AdelantoPendiente ? await this.d.adelantos?.cobroDeReserva(barberia, reservaId) : null;
+      if (cobro) {
+        await responder(cobro);
+        return "conversacion-atendida";
+      }
       if (!(error instanceof ErrorReglaNegocio)) throw error;
       await responder(textos.reservaNoModificable());
       return "reserva-no-modificable";

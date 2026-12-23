@@ -130,5 +130,6 @@ function aDto(f: CitaAgendaLeida, moneda: string): CitaAgendaDto {
           devueltoTexto: f.cobro.devueltoCentavos > 0 ? Dinero.deCentavos(f.cobro.devueltoCentavos, moneda).formatear() : null,
         }
       : null,
+    adelanto: f.adelanto ? { ...f.adelanto, montoTexto: Dinero.deCentavos(f.adelanto.montoCentavos, moneda).formatear() } : null,
   };
 }

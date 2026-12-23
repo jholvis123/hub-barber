@@ -13,6 +13,7 @@ export class ConsultasReservaPrisma implements ConsultasReserva {
         barbero: { select: { id: true, nombre: true, fotoRetrato: true } },
         servicio: { select: { id: true, nombre: true, duracionMin: true } },
         cliente: { select: { nombre: true } },
+        adelanto: { select: { montoCentavos: true, estado: true, venceEn: true } },
       },
     });
     if (!fila) return null;
@@ -28,6 +29,7 @@ export class ConsultasReservaPrisma implements ConsultasReserva {
       barbero: fila.barbero,
       servicio: fila.servicio,
       cliente: fila.cliente,
+      adelanto: fila.adelanto,
     };
   }
 

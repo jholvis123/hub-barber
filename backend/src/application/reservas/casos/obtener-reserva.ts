@@ -28,6 +28,8 @@ export class ObtenerReserva {
       barbero: { id: d.barbero.id, nombre: d.barbero.nombre, fotoUrl: urlOpcional(this.archivos, d.barbero.fotoRetrato) },
       servicio: d.servicio,
       cliente: d.cliente,
+      adelanto: d.adelanto ? { montoCentavos: d.adelanto.montoCentavos, montoTexto: Dinero.deCentavos(d.adelanto.montoCentavos, d.moneda).formatear(),
+        estado: d.adelanto.estado, venceEn: d.adelanto.venceEn.toISOString() } : null,
     };
   }
 }

@@ -10,6 +10,7 @@ import { useBarberiaActual } from "../barberia/MarcoBarberia";
 import { HojaCerrarCaja } from "./HojaCerrarCaja";
 import { HojaCerrarCita, type CitaACerrar } from "./HojaCerrarCita";
 import { HojaSalida } from "./HojaSalida";
+import { PagosPorVerificar } from "../adelantos/PagosPorVerificar";
 
 /** La caja de efectivo del día: lo que debe haber, lo que falta cobrar y cada movimiento. */
 export function PaginaCaja() {
@@ -23,7 +24,7 @@ export function PaginaCaja() {
   const { caja, porCobrar } = vista.data;
   const hora = (iso: string) => instanteALocal(iso, b.zonaHoraria).slice(11);
   const cobrar = (c: CitaPorCobrar) =>
-    setCobrando({ reservaId: c.reservaId, cliente: c.cliente.nombre ?? "Cliente", servicio: c.servicio.nombre, hora: hora(c.inicio), precioCentavos: c.precioCentavos, barbero: c.barbero });
+    setCobrando({ reservaId: c.reservaId, cliente: c.cliente.nombre ?? "Cliente", servicio: c.servicio.nombre, hora: hora(c.inicio), precioCentavos: c.precioCentavos, barbero: c.barbero, adelantoCentavos: c.adelantoCentavos ?? 0 });
 
   return (
     <div className="flex flex-col gap-5">
@@ -33,6 +34,8 @@ export function PaginaCaja() {
         </p>
         <h1 className="panel-titulo">Caja de hoy</h1>
       </header>
+
+      <PagosPorVerificar barberiaId={b.id} />
 
       {caja?.abierta ? <CajaAbierta caja={caja} /> : caja ? <CajaCerrada caja={caja} hora={hora} /> : null}
       {!caja?.abierta && <AbrirCaja barberiaId={b.id} moneda={b.moneda} />}
