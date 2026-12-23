@@ -18,6 +18,8 @@ export const barberosApi = {
   crear: (barberiaId: string, datos: DatosBarberoAdmin) => pedirAdmin<BarberoAdmin>(base(barberiaId), { metodo: "POST", cuerpo: datos }),
   actualizar: (barberiaId: string, barberoId: string, cambios: CambiosBarberoAdmin) =>
     pedirAdmin<BarberoAdmin>(`${base(barberiaId)}/${barberoId}`, { metodo: "PATCH", cuerpo: cambios }),
+  eliminar: (barberiaId: string, barberoId: string) =>
+    pedirAdmin<void>(`${base(barberiaId)}/${barberoId}`, { metodo: "DELETE" }),
   ordenar: (barberiaId: string, ids: string[]) => pedirAdmin<BarberoAdmin[]>(`${base(barberiaId)}/orden`, { metodo: "PUT", cuerpo: { ids } }),
   asignarServicios: (barberiaId: string, barberoId: string, servicioIds: string[]) =>
     pedirAdmin<BarberoAdmin>(`${base(barberiaId)}/${barberoId}/servicios`, { metodo: "PUT", cuerpo: { servicioIds } }),

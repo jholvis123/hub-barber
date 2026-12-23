@@ -1,5 +1,6 @@
 import type { BaseDatos } from "../prisma.js";
 import type { AcuerdoInicial, BarberoAdminLeido, FilaBarbero, RepositorioBarberosAdmin } from "../../../application/barberos/puertos/repositorio-barberos-admin.js";
+import { ErrorConflicto, ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
 
 function seleccion(desde: Date) {
   return {
@@ -81,6 +82,35 @@ export class RepositorioBarberosAdminPrisma implements RepositorioBarberosAdmin 
 
   async actualizar(barberiaId: string, barberoId: string, cambios: Partial<FilaBarbero>): Promise<void> {
     await this.db.barbero.updateMany({ where: { id: barberoId, barberiaId }, data: cambios });
+  }
+
+  async eliminar(barberiaId: string, barberoId: string): Promise<string[]> {
+    return this.db.$transaction(async (tx) => {
+      // Bloquea la ficha antes de comprobar el historial, incluso relaciones que la BD quitaría en cascada.
+      const [barbero] = await tx.$queryRaw<{ activo: boolean; fotoRetrato: string | null; fotoCuerpo: string | null }[]>`
+        SELECT activo, foto_retrato AS "fotoRetrato", foto_cuerpo AS "fotoCuerpo"
+        FROM barberos WHERE id = ${barberoId}::uuid AND barberia_id = ${barberiaId}::uuid FOR UPDATE`;
+      if (!barbero) throw new ErrorNoEncontrado("El barbero no existe");
+      if (barbero.activo) throw new ErrorConflicto("Desactiva al barbero antes de eliminarlo.");
+      const referencias = await tx.barbero.findFirst({
+        where: { id: barberoId, OR: [
+          { reservas: { some: {} } }, { cobros: { some: {} } }, { salidas: { some: {} } },
+          { liquidaciones: { some: {} } }, { devoluciones: { some: {} } },
+        ] }, select: { id: true },
+      });
+      const traspaso = await tx.traspasoCitas.findFirst({
+        where: { barberiaId, OR: [{ barberoOrigenId: barberoId }, { barberoDestinoId: barberoId }] }, select: { id: true },
+      });
+      const propuesta = await tx.propuestaReubicacion.findFirst({
+        where: { barberiaId, OR: [{ barberoOriginalId: barberoId }, { barberoPropuestoId: barberoId }] }, select: { id: true },
+      });
+      if (referencias || traspaso || propuesta) {
+        throw new ErrorConflicto("Este barbero tiene historial de citas, traspasos o pagos. Déjalo desactivado para conservarlo.");
+      }
+      const trabajos = await tx.trabajoBarbero.findMany({ where: { barberoId }, select: { imagen: true } });
+      await tx.barbero.delete({ where: { id: barberoId } });
+      return [barbero.fotoRetrato, barbero.fotoCuerpo, ...trabajos.map((t) => t.imagen)].filter((clave): clave is string => !!clave);
+    });
   }
 
   async asignarServicios(barberoId: string, servicioIds: string[]): Promise<void> {

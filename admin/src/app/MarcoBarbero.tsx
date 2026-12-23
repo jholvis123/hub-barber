@@ -29,7 +29,8 @@ export function MarcoBarbero() {
   if (barberia.isPending) return <div className="p-6"><Cargando /></div>;
 
   return (
-    <EstructuraPanel movil titulo={sesion.data.nombre} ambito={marca?.nombre ?? "Panel del barbero"} inicio="/mis-citas" enlaces={enlaces}>
+    <EstructuraPanel movil ancho={ubicacion.pathname.replace(/\/$/, "") === "/mis-citas"}
+      titulo={sesion.data.nombre} ambito={marca?.nombre ?? "Panel del barbero"} inicio="/mis-citas" enlaces={enlaces}>
       {barberia.error ? <ErrorCarga error={barberia.error} alReintentar={() => void barberia.refetch()} /> : <Outlet />}
     </EstructuraPanel>
   );

@@ -33,7 +33,7 @@ export function ConfirmarAccion({ titulo, mensaje, textoConfirmar, peligro = fal
         titulo={titulo}
         pie={
           <>
-            <Boton variante="secundario" onClick={() => setAbierto(false)} disabled={ocupado}>
+            <Boton variante="secundario" onClick={() => setAbierto(false)} disabled={ocupado} autoFocus={peligro}>
               Cancelar
             </Boton>
             <Boton variante={peligro ? "peligro" : "primario"} onClick={confirmar} cargando={ocupado}>

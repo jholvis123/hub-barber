@@ -13,5 +13,8 @@ export const accesoBarberoApi = {
     pedirAdmin<RespuestaAcceso>(ruta, { metodo: "POST", cuerpo }),
   actualizar: (ruta: string, cuerpo: CambioAcceso) =>
     pedirAdmin<RespuestaAcceso>(ruta, { metodo: "PATCH", cuerpo }),
-  agenda: (dia?: string) => pedirAdmin<AgendaBarberoPanel>(dia ? `/mi-agenda?${new URLSearchParams({ dia })}` : "/mi-agenda"),
+  agenda: (dia?: string, vista: "dia" | "semana" = "dia") => {
+    const consulta = new URLSearchParams({ ...(dia && { dia }), vista });
+    return pedirAdmin<AgendaBarberoPanel>(`/mi-agenda?${consulta}`);
+  },
 };

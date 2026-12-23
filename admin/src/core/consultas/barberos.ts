@@ -9,16 +9,25 @@ export const useBarberos = (barberiaId: string) =>
 export const useBarbero = (barberiaId: string, barberoId: string) =>
   useQuery({ queryKey: claves.barbero(barberiaId, barberoId), queryFn: () => barberosApi.obtener(barberiaId, barberoId) });
 
-/** Guarda el barbero devuelto por la API en su caché y refresca listas y totales. */
-function useGuardarBarbero(barberiaId: string) {
+function useRefrescarBarberos(barberiaId: string) {
   const cliente = useQueryClient();
-  return (b: BarberoAdmin) => {
-    cliente.setQueryData(claves.barbero(barberiaId, b.id), b);
+  return () => {
     void cliente.invalidateQueries({ queryKey: claves.barberos(barberiaId), exact: true });
     void cliente.invalidateQueries({ queryKey: claves.servicios(barberiaId) });
     void cliente.invalidateQueries({ queryKey: claves.barberia(barberiaId), exact: true });
     void cliente.invalidateQueries({ queryKey: claves.barberias, exact: true });
     void cliente.invalidateQueries({ queryKey: ["actividad"] });
+  };
+}
+
+/** Guarda el barbero devuelto por la API en su caché y refresca listas y totales. */
+function useGuardarBarbero(barberiaId: string) {
+  const cliente = useQueryClient();
+  const refrescar = useRefrescarBarberos(barberiaId);
+  return (b: BarberoAdmin) => {
+    cliente.setQueryData(claves.barbero(barberiaId, b.id), b);
+    cliente.setQueryData<BarberoAdmin[]>(claves.barberos(barberiaId), (lista) => lista?.map((anterior) => anterior.id === b.id ? b : anterior));
+    refrescar();
   };
 }
 
@@ -30,6 +39,19 @@ export function useCrearBarbero(barberiaId: string) {
 export function useActualizarBarbero(barberiaId: string, barberoId: string) {
   const guardar = useGuardarBarbero(barberiaId);
   return useMutation({ mutationFn: (cambios: CambiosBarberoAdmin) => barberosApi.actualizar(barberiaId, barberoId, cambios), onSuccess: guardar });
+}
+
+export function useEliminarBarbero(barberiaId: string, barberoId: string) {
+  const cliente = useQueryClient();
+  const refrescar = useRefrescarBarberos(barberiaId);
+  return useMutation({
+    mutationFn: () => barberosApi.eliminar(barberiaId, barberoId),
+    onSuccess: () => {
+      cliente.setQueryData<BarberoAdmin[]>(claves.barberos(barberiaId), (lista) => lista?.filter((b) => b.id !== barberoId));
+      cliente.removeQueries({ queryKey: claves.barbero(barberiaId, barberoId) });
+      refrescar();
+    },
+  });
 }
 
 export function useAsignarServicios(barberiaId: string, barberoId: string) {

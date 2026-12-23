@@ -11,17 +11,12 @@ import { Boton } from "../../ui/componentes/Boton";
 import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Encabezado } from "../../ui/componentes/Encabezado";
-import { Insignia } from "../../ui/componentes/Insignia";
+import { BarraAgenda, fechaUTC, formatoDiaAgenda, vistasAgenda } from "./BarraAgenda";
 import { CalendarioCitas } from "./CalendarioCitas";
 import { FilaCita } from "./FilaCita";
 import { useBarberiaActual } from "./MarcoBarberia";
 
-const formatoDia = new Intl.DateTimeFormat("es-BO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const formatoMes = new Intl.DateTimeFormat("es-BO", { month: "long", year: "numeric", timeZone: "UTC" });
-const formatoSemana = new Intl.DateTimeFormat("es-BO", { day: "numeric", month: "short", timeZone: "UTC" });
-const fechaUTC = (fecha: string) => new Date(`${fecha}T12:00:00Z`);
 const sinBarberos: BarberoAdmin[] = [];
-const vistas = [{ id: "semana", texto: "Semana" }, { id: "dia", texto: "Día" }, { id: "lista", texto: "Lista" }] as const;
 
 export function PestanaAgenda() {
   const b = useBarberiaActual();
@@ -35,7 +30,7 @@ export function PestanaAgenda() {
   const origenCita = useRef<HTMLButtonElement>(null);
   const fechaPedida = params.get("fecha");
   const fecha = esFechaAgenda(fechaPedida) ? fechaPedida : hoy;
-  const vista = vistas.find(({ id }) => id === params.get("vista"))?.id ?? "semana";
+  const vista = vistasAgenda.find(({ id }) => id === params.get("vista"))?.id ?? "semana";
   const semanal = vista === "semana";
   const barberoId = params.get("barbero") ?? undefined;
   const dias = useMemo(() => semanal ? fechasDeSemana(fecha) : [fecha], [fecha, semanal]);
@@ -50,9 +45,6 @@ export function PestanaAgenda() {
   const barberos = useBarberos(b.id);
   const datos = agenda.isPlaceholderData ? undefined : agenda.data;
   const cita = datos?.citas.find((c) => c.id === citaAbierta);
-  const titulo = semanal ? formatoMes.format(fechaUTC(fecha)) : formatoDia.format(fechaUTC(fecha));
-  const salto = semanal ? 7 : 1;
-  const TituloPeriodo = nivel === "h2" ? "h3" : "h2";
 
   function cerrarDetalle() {
     setCitaAbierta(null);
@@ -75,41 +67,17 @@ export function PestanaAgenda() {
     <div>
       <Encabezado nivel={nivel} titulo="Agenda" subtitulo="Consulta los horarios y abre una cita para gestionarla." />
       <section aria-labelledby="periodo-agenda" className="min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-linea bg-tarjeta px-3 py-3 sm:px-4">
+        <BarraAgenda tituloId="periodo-agenda" nivel={nivel === "h2" ? "h3" : "h2"} fecha={fecha} hoy={hoy} dias={dias} vista={vista}
+          cambiarFecha={(dia) => cambiar({ fecha: dia })} cambiarVista={(id) => cambiar({ vista: id === "semana" ? undefined : id })}>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Boton variante="secundario" className="min-h-11" onClick={() => cambiar({ fecha: undefined })}>Hoy</Boton>
-              <Boton variante="secundario" className="min-h-11 min-w-11 px-2" onClick={() => cambiar({ fecha: sumarDias(fecha, -salto) })}
-                aria-label={semanal ? "Semana anterior" : "Día anterior"}>←</Boton>
-              <Boton variante="secundario" className="min-h-11 min-w-11 px-2" onClick={() => cambiar({ fecha: sumarDias(fecha, salto) })}
-                aria-label={semanal ? "Semana siguiente" : "Día siguiente"}>→</Boton>
-              <div className="min-w-0 max-sm:w-full sm:ml-2">
-                <TituloPeriodo id="periodo-agenda" className="font-editorial text-xl first-letter:uppercase sm:text-2xl">{titulo}</TituloPeriodo>
-                {semanal ? (
-                  <p className="text-xs text-tinta-suave">{formatoSemana.formatRange(fechaUTC(primero), fechaUTC(ultimo))}</p>
-                ) : fecha === hoy && <Insignia tono="acento">Hoy</Insignia>}
-              </div>
-            </div>
+            <label htmlFor={campoBarbero} className="sr-only">Barbero</label>
+            <select id={campoBarbero} value={barberoId ?? ""} onChange={(e) => cambiar({ barbero: e.target.value || undefined })}
+              className="min-h-11 w-full max-w-52 min-w-0 rounded-lg border border-linea bg-papel px-2 text-base text-tinta sm:text-sm">
+              <option value="">Todos los barberos</option>
+              {barberos.data?.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+            </select>
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <div className="min-w-0">
-              <label htmlFor={campoBarbero} className="sr-only">Barbero</label>
-              <select id={campoBarbero} value={barberoId ?? ""} onChange={(e) => cambiar({ barbero: e.target.value || undefined })}
-                className="min-h-11 w-full max-w-52 min-w-0 rounded-lg border border-linea bg-papel px-2 text-base text-tinta sm:text-sm">
-                <option value="">Todos los barberos</option>
-                {barberos.data?.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-              </select>
-            </div>
-            <div role="group" aria-label="Vista de la agenda" className="flex w-fit gap-1 rounded-xl bg-papel p-1">
-              {vistas.map(({ id, texto }) => (
-                <button key={id} type="button" aria-pressed={vista === id} onClick={() => cambiar({ vista: id === "semana" ? undefined : id })}
-                  className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-tinta-suave hover:bg-tarjeta aria-pressed:bg-tarjeta aria-pressed:font-bold aria-pressed:text-acento-oscuro">
-                  {texto}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        </BarraAgenda>
 
         {agenda.error ? <ErrorCarga error={agenda.error} alReintentar={() => void agenda.refetch()} /> : !datos ? <Cargando texto="Cargando citas…" /> : (
           <>
@@ -142,7 +110,7 @@ export function PestanaAgenda() {
       {cita && (
         <Dialogo abierto hoja titulo="Detalle de la cita" alCerrar={cerrarDetalle}
           pie={<Boton variante="secundario" onClick={cerrarDetalle}>Cerrar detalle</Boton>}>
-          <p className="mb-3 text-sm text-tinta-suave first-letter:uppercase">{formatoDia.format(fechaUTC(instanteALocal(cita.inicio, zona).slice(0, 10)))}</p>
+          <p className="mb-3 text-sm text-tinta-suave first-letter:uppercase">{formatoDiaAgenda.format(fechaUTC(instanteALocal(cita.inicio, zona).slice(0, 10)))}</p>
           <ul className="rounded-xl border border-linea">
             <FilaCita barberiaId={b.id} cita={cita} zona={zona} moneda={b.moneda} />
           </ul>

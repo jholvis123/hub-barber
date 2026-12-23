@@ -2,15 +2,16 @@ import type { BarberoAdmin } from "@bar/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { rutaAccesoBarbero } from "../../core/api/acceso-barbero";
-import { useBarberos, useCrearBarbero, useOrdenarBarberos } from "../../core/consultas/barberos";
+import { useActualizarBarbero, useBarberos, useCrearBarbero, useEliminarBarbero, useOrdenarBarberos } from "../../core/consultas/barberos";
 import { useReglas } from "../../core/consultas/reglas";
 import { useServicios } from "../../core/consultas/servicios";
 import { moverEnLista } from "../../core/utilidades/listas";
 import { useRutaBarberia } from "../../core/utilidades/ruta-barberia";
-import { avisarError } from "../../ui/avisos/avisos";
+import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { BotonesOrden } from "../../ui/componentes/BotonesOrden";
 import { Campo } from "../../ui/componentes/Campo";
+import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
@@ -77,7 +78,8 @@ export function PestanaBarberos() {
                   {barbero.activo && barbero.servicioIds.length === 0 && <Insignia tono="alerta">Sin servicios</Insignia>}
                   {!barbero.fotoUrl && <Insignia>Sin foto</Insignia>}
                 </div>
-                <span className="hidden w-24 text-right text-xs text-tinta-tenue tabular-nums sm:block">{barbero.reservasProximas} citas</span>
+                <span className="hidden min-w-12 shrink-0 text-right text-xs text-tinta-tenue tabular-nums sm:block">{barbero.reservasProximas} citas</span>
+                <AccionesBarbero barberiaId={b.id} barbero={barbero} />
               </li>
             ))}
           </ul>
@@ -85,6 +87,44 @@ export function PestanaBarberos() {
       )}
       {creando && <DialogoNuevoBarbero barberiaId={b.id} moneda={b.moneda} alCerrar={() => setCreando(false)} />}
     </>
+  );
+}
+
+function AccionesBarbero({ barberiaId, barbero }: { barberiaId: string; barbero: BarberoAdmin }) {
+  const actualizar = useActualizarBarbero(barberiaId, barbero.id);
+  const eliminar = useEliminarBarbero(barberiaId, barbero.id);
+  const ocupado = actualizar.isPending || eliminar.isPending;
+  const cambiarEstado = (activo: boolean) =>
+    actualizar.mutateAsync({ activo }).then(() => avisar(`${barbero.nombre}: ${activo ? "activado" : "desactivado"}.`), avisarError);
+
+  return (
+    <div className="ml-auto flex shrink-0 justify-end gap-2" role="group" aria-label={`Acciones de ${barbero.nombre}`}>
+      {barbero.activo ? (
+        <ConfirmarAccion titulo={`Desactivar a ${barbero.nombre}`} textoConfirmar="Desactivar" peligro
+          mensaje={
+            <>
+              Dejará de aparecer en la web y no recibirá nuevas reservas.
+              {barbero.reservasProximas > 0 && <strong className="mt-2 block text-tinta">
+                Sus citas próximas ({barbero.reservasProximas}) siguen en pie.
+              </strong>}
+            </>
+          }
+          alConfirmar={() => cambiarEstado(false)}>
+          {(abrir) => <Boton pequeno variante="secundario" onClick={abrir} disabled={ocupado}>Desactivar</Boton>}
+        </ConfirmarAccion>
+      ) : (
+        <>
+          <Boton pequeno variante="secundario" onClick={() => void cambiarEstado(true)} disabled={ocupado} cargando={actualizar.isPending}>
+            Activar
+          </Boton>
+          <ConfirmarAccion titulo={`Eliminar a ${barbero.nombre}`} textoConfirmar="Eliminar barbero" peligro
+            mensaje="Se eliminará su ficha y el acceso al panel que tenga asignado. Si tiene historial de citas, traspasos o pagos, la ficha se conservará desactivada."
+            alConfirmar={() => eliminar.mutateAsync().then(() => avisar(`${barbero.nombre}: eliminado.`), avisarError)}>
+            {(abrir) => <Boton pequeno variante="peligro" onClick={abrir} disabled={ocupado}>Eliminar</Boton>}
+          </ConfirmarAccion>
+        </>
+      )}
+    </div>
   );
 }
 

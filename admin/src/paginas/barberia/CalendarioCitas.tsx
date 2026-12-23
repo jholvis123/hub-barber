@@ -17,11 +17,18 @@ const tonos = {
   CANCELADA: "border-linea bg-papel text-tinta-suave",
 };
 
-type CitaLocal = ReturnType<typeof intervaloLocal> & { cita: CitaAgenda };
+type CitaCalendario = Pick<CitaAgenda, "id" | "inicio" | "fin" | "estado"> & {
+  cliente: Pick<CitaAgenda["cliente"], "nombre">;
+  servicio: Pick<CitaAgenda["servicio"], "nombre">;
+  barbero?: Pick<CitaAgenda["barbero"], "id" | "nombre">;
+};
+type CitaLocal = ReturnType<typeof intervaloLocal> & { cita: CitaCalendario };
+const sinBarberos: BarberoAdmin[] = [];
 interface Props {
-  citas: CitaAgenda[];
-  barberos: BarberoAdmin[];
+  citas: CitaCalendario[];
+  barberos?: BarberoAdmin[];
   barberoId?: string;
+  agendaPersonal?: string;
   dias: string[];
   fecha: string;
   hoy: string;
@@ -30,7 +37,7 @@ interface Props {
   abrirDia: (fecha: string) => void;
 }
 
-export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, zona, abrirCita, abrirDia }: Props) {
+export function CalendarioCitas({ citas, barberos = sinBarberos, barberoId, agendaPersonal, dias, fecha, hoy, zona, abrirCita, abrirDia }: Props) {
   const semana = dias.length > 1;
   const contenedor = useRef<HTMLDivElement>(null);
   const diaSeleccionado = useRef<HTMLButtonElement>(null);
@@ -40,6 +47,8 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
     const columnas = new Map<string, { nombre: string; citas: CitaLocal[] }>();
     if (semana) {
       for (const dia of dias) columnas.set(dia, { nombre: dia, citas: [] });
+    } else if (agendaPersonal) {
+      columnas.set("", { nombre: agendaPersonal, citas: [] });
     } else {
       for (const barbero of barberos) {
         if (barberoId ? barbero.id === barberoId : barbero.activo) {
@@ -49,14 +58,14 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
     }
 
     for (const local of locales) {
-      const { id, nombre } = local.cita.barbero;
-      const clave = semana ? local.fecha : id;
-      if (!semana && !columnas.has(clave)) columnas.set(clave, { nombre, citas: [] });
+      const barbero = local.cita.barbero;
+      const clave = semana ? local.fecha : barbero?.id ?? "";
+      if (!semana && barbero && !columnas.has(clave)) columnas.set(clave, { nombre: barbero.nombre, citas: [] });
       columnas.get(clave)?.citas.push(local);
     }
     if (!columnas.size) columnas.set("", { nombre: barberoId ? "Barbero seleccionado" : "Citas", citas: [] });
     return [...columnas.entries()];
-  }, [barberoId, barberos, dias, locales, semana]);
+  }, [agendaPersonal, barberoId, barberos, dias, locales, semana]);
 
   const primera = locales.find((c) => c.fecha === fecha) ?? locales[0];
   const saltoInicial = primera ? Math.max(0, Math.floor(primera.desde / 60) - 1) : 8;
@@ -79,8 +88,8 @@ export function CalendarioCitas({ citas, barberos, barberoId, dias, fecha, hoy, 
   };
 
   return (
-    <div ref={contenedor} role="region" aria-label={semana ? "Calendario semanal con horas" : "Calendario diario por barbero"}
-      tabIndex={0} className="isolate max-h-[min(67dvh,52rem)] overflow-auto overscroll-x-contain rounded-2xl border border-linea bg-tarjeta">
+    <div ref={contenedor} role="region" aria-label={semana ? "Calendario semanal con horas" : agendaPersonal ? "Calendario diario con horas" : "Calendario diario por barbero"}
+      tabIndex={0} className="isolate max-h-[min(67dvh,52rem)] overflow-auto overscroll-x-contain rounded-2xl border border-linea bg-tarjeta [scrollbar-gutter:stable]">
       <div className="grid w-full min-w-min" style={{ gridTemplateColumns: columnasCSS }}>
         <div aria-hidden="true" className="sticky top-0 left-0 z-30 grid min-h-15 place-items-center border-r border-b border-linea bg-papel text-xs font-semibold text-tinta-suave">Hora</div>
         {columnas.map(([clave, columna]) => (
@@ -129,7 +138,7 @@ function BloqueCita({ local, carril, carriles, hastaVisual, mostrarBarbero, abri
   const { cita, desde, horaInicio, horaFin } = local;
   const nombre = cita.cliente.nombre ?? "Cliente sin nombre";
   const alto = (hastaVisual - desde) * ALTO_HORA / 60;
-  const detalle = `${horaInicio} a ${horaFin}, ${nombre}, ${cita.servicio.nombre}, con ${cita.barbero.nombre}, ${ESTADOS_CITA[cita.estado].texto}`;
+  const detalle = `${horaInicio} a ${horaFin}, ${nombre}, ${cita.servicio.nombre}${cita.barbero ? `, con ${cita.barbero.nombre}` : ""}, ${ESTADOS_CITA[cita.estado].texto}`;
   const posicion: CSSProperties = {
     insetBlockStart: desde * ALTO_HORA / 60,
     blockSize: alto - 1,
@@ -141,7 +150,7 @@ function BloqueCita({ local, carril, carriles, hastaVisual, mostrarBarbero, abri
     <button type="button" aria-label={detalle} title={detalle} onClick={(e) => abrirCita(cita.id, e.currentTarget)} style={posicion}
       className={`absolute flex min-w-0 flex-col justify-center overflow-hidden rounded-md border px-1.5 text-left text-xs leading-tight hover:brightness-95 focus-visible:z-2 ${tonos[cita.estado]}`}>
       <span className={`w-full truncate font-semibold ${cita.estado === "CANCELADA" ? "line-through" : ""}`}>{nombre}</span>
-      {alto >= 32 && <span className="w-full truncate text-[0.63rem] tabular-nums">{horaInicio} · {mostrarBarbero ? cita.barbero.nombre : cita.servicio.nombre}</span>}
+      {alto >= 27 && <span className="w-full truncate text-[0.63rem] tabular-nums">{horaInicio} · {(mostrarBarbero && cita.barbero?.nombre) || cita.servicio.nombre}</span>}
       {alto >= 54 && <span className="w-full truncate text-[0.63rem]">{ESTADOS_CITA[cita.estado].texto}</span>}
     </button>
   );

@@ -20,7 +20,7 @@ const OTRA = "22222222-2222-4222-8222-222222222222";
 const BARBERO = "33333333-3333-4333-8333-333333333333";
 
 /** Servidor mínimo con los mismos ganchos que /api/admin. */
-async function servidor() {
+async function servidor(desde = "2026-12-14T04:00Z", hasta = "2026-12-15T04:00Z") {
   const validar = {
     ejecutar: async (token?: string) => {
       const rol: Rol | null = token === "super" ? "SUPERADMIN" : token === "dueno" ? "DUENO" : token === "barbero" ? "BARBERO" : token === "cajero" ? "CAJERO" : null;
@@ -43,7 +43,7 @@ async function servidor() {
     registrarRutaAgendaBarbero(conSesion, new ConsultarAgendaBarbero({
       barberia: async () => ({ moneda: "BOB", zonaHoraria: "America/La_Paz" }),
       listar: async (filtro) => {
-        expect(filtro).toEqual({ barberiaId: MIA, barberoId: BARBERO, desde: new Date("2026-12-14T04:00Z"), hasta: new Date("2026-12-15T04:00Z") });
+        expect(filtro).toEqual({ barberiaId: MIA, barberoId: BARBERO, desde: new Date(desde), hasta: new Date(hasta) });
         return [{
           id: "cita", inicio: new Date("2026-12-14T14:00Z"), fin: new Date("2026-12-14T14:30Z"),
           estado: "CONFIRMADA", precioCentavos: 1000, notas: "Privadas", creadoEn: new Date("2026-12-13T18:00Z"), llegada: null, llegadaEn: null,
@@ -124,6 +124,21 @@ describe("protección de /api/admin", () => {
       expect((await app.inject({ url: `/barberias/${MIA}/reservas`, cookies: { sesion_admin: "barbero" } })).statusCode).toBe(403);
       expect((await app.inject({ url: "/mi-agenda", cookies: { sesion_admin: "dueno" } })).statusCode).toBe(403);
       expect((await app.inject({ url: "/mi-agenda" })).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("la semana usa el domingo y la medianoche local y conserva el ámbito del barbero", async () => {
+    const app = await servidor("2026-12-13T04:00Z", "2026-12-20T04:00Z");
+    try {
+      const cookies = { sesion_admin: "barbero" };
+      const semana = await app.inject({ url: "/mi-agenda?vista=semana&dia=2026-12-16", cookies });
+      expect(semana.statusCode).toBe(200);
+      expect(semana.headers["cache-control"]).toBe("no-store");
+      expect(semana.json()).toMatchObject({ fecha: "2026-12-16", hoy: "2026-12-14", citas: [{ cliente: "Ana", servicio: "Corte" }] });
+      expect((await app.inject({ url: `/mi-agenda?vista=semana&barberoId=${OTRA}`, cookies })).statusCode).toBe(400);
+      expect((await app.inject({ url: "/mi-agenda?vista=mes", cookies })).statusCode).toBe(400);
     } finally {
       await app.close();
     }

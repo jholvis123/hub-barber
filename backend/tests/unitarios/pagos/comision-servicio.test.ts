@@ -84,6 +84,7 @@ function barberos(reglas: ReglasBarberia = reglasPorDefecto()) {
     },
     crear: async (_b, fila, _s, acuerdo) => String(creados.push({ fila, acuerdo }) - 1),
     actualizar: async () => {},
+    eliminar: async () => [],
     asignarServicios: async () => {},
     ordenar: async () => {},
   };

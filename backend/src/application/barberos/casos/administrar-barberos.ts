@@ -78,6 +78,14 @@ export class AdministrarBarberos {
     return this.obtener(barberiaId, barberoId);
   }
 
+  async eliminar(actor: Actor, barberiaId: string, barberoId: string): Promise<void> {
+    const claves = await this.deps.repositorio.eliminar(barberiaId, barberoId);
+    await this.deps.auditoria.registrar(actor, { accion: "barbero.eliminar", entidad: "barbero", entidadId: barberoId, barberiaId });
+    const carpeta = `barberias/${barberiaId}/barberos/${barberoId}/`;
+    await Promise.allSettled([...new Set(claves)].filter((clave) => clave.startsWith(carpeta))
+      .map((clave) => this.deps.archivos.eliminar(clave)));
+  }
+
   async asignarServicios(actor: Actor, barberiaId: string, barberoId: string, servicioIds: string[]): Promise<BarberoAdminDto> {
     await this.uno(barberiaId, barberoId);
     const validos = await this.serviciosValidos(barberiaId, servicioIds);

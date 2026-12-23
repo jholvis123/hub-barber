@@ -40,6 +40,8 @@ export interface RepositorioBarberosAdmin {
   /** Se agrega al final del orden, con su forma de pago, en una sola transacción. */
   crear(barberiaId: string, datos: FilaBarbero, servicioIds: string[], acuerdo: AcuerdoInicial): Promise<string>;
   actualizar(barberiaId: string, barberoId: string, cambios: Partial<FilaBarbero>): Promise<void>;
+  /** Elimina solo fichas inactivas sin historial y devuelve las claves de sus imágenes. */
+  eliminar(barberiaId: string, barberoId: string): Promise<string[]>;
   asignarServicios(barberoId: string, servicioIds: string[]): Promise<void>;
   ordenar(barberiaId: string, ids: string[]): Promise<void>;
 }

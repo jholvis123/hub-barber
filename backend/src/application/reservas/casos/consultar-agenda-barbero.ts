@@ -1,5 +1,5 @@
 import { ErrorNoAutorizado, ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
-import { fechaLocal, instanteDesdeHoraLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
+import { diaSemana, fechaLocal, instanteDesdeHoraLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { AdministradorAutenticado } from "../../sesiones/dto/administrador.dto.js";
 import type { ConsultasAgenda } from "../puertos/consultas-agenda.js";
@@ -7,7 +7,7 @@ import type { ConsultasAgenda } from "../puertos/consultas-agenda.js";
 export class ConsultarAgendaBarbero {
   constructor(private readonly consultas: ConsultasAgenda, private readonly reloj: Reloj) {}
 
-  async ejecutar(cuenta: AdministradorAutenticado, dia?: string) {
+  async ejecutar(cuenta: AdministradorAutenticado, dia?: string, vista: "dia" | "semana" = "dia") {
     const { rol, barberiaId, barberoId } = cuenta;
     if (rol !== "BARBERO" || !barberiaId || !barberoId) {
       throw new ErrorNoAutorizado("No tienes acceso a esta agenda");
@@ -18,8 +18,9 @@ export class ConsultarAgendaBarbero {
     const { zonaHoraria } = barberia;
     const hoy = fechaLocal(this.reloj.ahora(), zonaHoraria);
     const fecha = dia ?? hoy;
-    const desde = instanteDesdeHoraLocal(fecha, 0, zonaHoraria);
-    const hasta = instanteDesdeHoraLocal(sumarDias(fecha, 1), 0, zonaHoraria);
+    const primero = vista === "semana" ? sumarDias(fecha, -diaSemana(fecha)) : fecha;
+    const desde = instanteDesdeHoraLocal(primero, 0, zonaHoraria);
+    const hasta = instanteDesdeHoraLocal(sumarDias(primero, vista === "semana" ? 7 : 1), 0, zonaHoraria);
     const citas = await this.consultas.listar({ barberiaId, barberoId, desde, hasta });
 
     return {

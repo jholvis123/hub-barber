@@ -14,6 +14,7 @@ export function registrarRutasBarberoAdmin(servidor: FastifyInstance, c: Barbero
   servidor.put(`${base}/orden`, c.ordenar);
   servidor.get(`${base}/:barberoId`, c.obtener);
   servidor.patch(`${base}/:barberoId`, c.actualizar);
+  servidor.delete(`${base}/:barberoId`, c.eliminar);
   servidor.put(`${base}/:barberoId/servicios`, c.asignarServicios);
   servidor.put(`${base}/:barberoId/fotos/:tipo`, c.subirFoto);
   servidor.delete(`${base}/:barberoId/fotos/:tipo`, c.eliminarFoto);
