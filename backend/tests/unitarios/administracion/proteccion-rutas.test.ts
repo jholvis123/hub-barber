@@ -48,7 +48,7 @@ async function servidor(desde = "2026-12-14T04:00Z", hasta = "2026-12-15T04:00Z"
           id: "cita", inicio: new Date("2026-12-14T14:00Z"), fin: new Date("2026-12-14T14:30Z"),
           estado: "CONFIRMADA", precioCentavos: 1000, notas: "Privadas", creadoEn: new Date("2026-12-13T18:00Z"), llegada: null, llegadaEn: null,
           barbero: { id: BARBERO, nombre: "Barbero" }, servicio: { id: "corte", nombre: "Corte" },
-          cliente: { id: "cliente", nombre: "Ana", telefono: "+59170000000" }, cobro: null,
+          cliente: { id: "cliente", nombre: "Ana", telefono: "+59170000000" }, cobro: null, adelanto: null,
         }];
       },
     }, { ahora: () => new Date("2026-12-15T02:00Z") }));

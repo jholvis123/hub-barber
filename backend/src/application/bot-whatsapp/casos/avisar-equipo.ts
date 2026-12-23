@@ -25,6 +25,7 @@ const ESTADOS_VALIDOS: Record<DatosTareaAvisoEquipo["evento"], EstadoReservaAvis
   creada: ["PENDIENTE", "CONFIRMADA"],
   confirmada: ["CONFIRMADA"],
   cancelada: ["CANCELADA"],
+  pagada: ["CONFIRMADA"],
 };
 
 type Resultado = ResultadoAviso["resultado"];
@@ -43,6 +44,10 @@ export class AvisarEquipo {
       return { resultado: "reserva-no-vigente" };
     }
     if (!barberia.phoneNumberId) return { resultado: "sin-numero-whatsapp" };
+    // Espera su adelanto: se anuncia cuando el admin lo verifique («pagada»), no antes.
+    if (evento === "creada" && (reserva.adelanto?.estado === "esperando" || reserva.adelanto?.estado === "en_revision")) {
+      return { resultado: "esperando-adelanto" };
+    }
 
     const contactos = await this.d.directorio.contactosEquipo(barberiaId, reserva.barberoId);
     if (contactos.length === 0) return { resultado: "sin-equipo" };

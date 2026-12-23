@@ -21,7 +21,7 @@ const barberia: BarberiaPublicaDto = {
 const reserva: ReservaDto = {
   id: "r1", estado: "PENDIENTE", fecha, hora: "10:00", inicio, fin: `${fecha}T14:30:00.000Z`,
   precioCentavos: 4000, precioTexto: "Bs 40", notas: null, barbero: { id: "m1", nombre: "Barbero", fotoUrl: null },
-  servicio: { id: "s1", nombre: "Corte", duracionMin: 30 }, cliente: { nombre: "Prueba" },
+  servicio: { id: "s1", nombre: "Corte", duracionMin: 30 }, cliente: { nombre: "Prueba" }, adelanto: null,
 };
 
 function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia, reservaEnChat = true) {

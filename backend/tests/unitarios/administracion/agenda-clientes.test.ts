@@ -26,6 +26,7 @@ function cita(id: string, estado: EstadoReserva, precioCentavos = 5000): CitaAge
     servicio: { id: "s", nombre: "Corte" },
     cliente: { id: "c", nombre: "Ana", telefono: "+59170000000" },
     cobro: null,
+    adelanto: null,
   };
 }
 

@@ -30,7 +30,7 @@ it.skipIf(!prueba)("recupera diálogo y borrador después de reiniciar, separa c
   const crear = vi.fn().mockImplementation(async ({ inicio }: { inicio: Date }): Promise<ReservaDto> => ({
     id: "cita-ficticia", estado: "PENDIENTE", fecha: inicio.toISOString().slice(0, 10), hora: "15:00",
     inicio: inicio.toISOString(), fin: new Date(+inicio + 30 * 60_000).toISOString(), precioCentavos: 4500, precioTexto: "Bs 45",
-    notas: null, servicio, barbero: { ...barberos[1]!, fotoUrl: null }, cliente: { nombre: null },
+    notas: null, servicio, barbero: { ...barberos[1]!, fotoUrl: null }, cliente: { nombre: null }, adelanto: null,
   }));
   const entradas = vi.fn();
   const lecturas: Record<string, Partial<LecturaConversacion>> = {

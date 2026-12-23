@@ -14,6 +14,8 @@ export interface ReservaParaAviso {
   barbero: string;
   precioTexto: string;
   duracionMin?: number;
+  /** Estado del adelanto con QR, si la cita lo pide. */
+  adelanto?: { estado: string; montoTexto: string } | null;
 }
 
 export interface ReservasCliente {

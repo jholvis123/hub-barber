@@ -10,6 +10,8 @@ export interface NuevoCobro {
   descuentoCentavos: number;
   descuentoPor: QuienDescuenta | null;
   cobradoCentavos: number;
+  /** Parte ya pagada por QR (adelanto verificado): no entra como efectivo. */
+  adelantoCentavos: number;
   modalidad: string | null;
   porcentajeComision: number;
   baseComisionCentavos: number;
@@ -25,6 +27,8 @@ export interface CitaPorCobrar {
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
   cliente: { nombre: string | null; telefono: string };
+  /** Adelanto verificado, ya pagado por QR (0 si no hubo). */
+  adelantoCentavos: number;
 }
 
 export interface RepositorioCobros {

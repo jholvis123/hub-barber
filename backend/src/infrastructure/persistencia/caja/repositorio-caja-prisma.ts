@@ -37,6 +37,7 @@ export class RepositorioCajaPrisma implements RepositorioCaja {
         id: c.id,
         metodo: c.metodo === "QR" ? "QR" : "EFECTIVO",
         cobradoCentavos: c.cobradoCentavos,
+        adelantoCentavos: c.adelantoCentavos,
         creadoEn: c.creadoEn,
         cliente: c.reserva.cliente.nombre,
         servicio: c.reserva.servicio.nombre,

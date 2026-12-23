@@ -25,6 +25,7 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
             devoluciones: { select: { montoCentavos: true } },
           },
         },
+        adelanto: { select: { estado: true, montoCentavos: true } },
       },
     });
     return filas.map((r) => ({
@@ -50,6 +51,7 @@ export class ConsultasAgendaPrisma implements ConsultasAgenda {
             atendio: r.cobro.barbero,
           }
         : null,
+      adelanto: r.adelanto,
     }));
   }
 

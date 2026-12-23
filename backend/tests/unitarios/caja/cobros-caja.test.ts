@@ -171,7 +171,7 @@ function reserva(estado: EstadoReserva, inicio = new Date("2026-12-18T19:00:00Z"
 }
 
 /** Caja y cobros en memoria, compartidos por los dos casos de uso. */
-function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null; premioListo?: boolean; porcentajeServicio?: number | null } = {}) {
+function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acuerdo?: AcuerdoPago | null; premioListo?: boolean; porcentajeServicio?: number | null; adelanto?: number } = {}) {
   const reglas = opciones.reglas ?? reglasPorDefecto();
   const cita = reserva(opciones.estado ?? "CONFIRMADA");
   const cobros: (NuevoCobro & { completo: boolean })[] = [];
@@ -184,7 +184,7 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
     porId: async (_b, id) => cajas.find((c) => c.id === id) ?? null,
     movimientos: async (cajaId) => ({
       cobros: cobros.filter((c) => c.cajaId === cajaId).map<CobroDeCaja>((c) => ({
-        id: c.reservaId, metodo: c.metodo, cobradoCentavos: c.cobradoCentavos, creadoEn: c.creadoEn, cliente: "Jorge", servicio: "Corte", barbero: "Mateo",
+        id: c.reservaId, metodo: c.metodo, cobradoCentavos: c.cobradoCentavos, adelantoCentavos: c.adelantoCentavos ?? 0, creadoEn: c.creadoEn, cliente: "Jorge", servicio: "Corte", barbero: "Mateo",
       })),
       salidas: cajas.find((c) => c.id === cajaId)!.salidas,
     }),
@@ -238,6 +238,7 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
     tarjeta,
     auditoria,
     reloj,
+    adelantos: { aprobadoDe: async () => opciones.adelanto ?? 0 },
   });
   const caja = new AdministrarCaja({
     caja: repoCaja,
@@ -319,6 +320,23 @@ describe("cerrar cita", () => {
     const m = mundo({ porcentajeServicio: 30, acuerdo: { modalidad: "comisionServicio", sueldoCentavos: 0, porcentaje: 0, porcentajes: {} } });
     const cobro = await m.cerrar.ejecutar(dueno, BARBERIA, "cita-1", sinDescuento);
     expect(cobro).toMatchObject({ comisionCentavos: 1500, porcentajeComision: 30 });
+  });
+
+  it("con adelanto por QR: la comisión va sobre el total y en efectivo solo entra el resto", async () => {
+    const m = mundo({ adelanto: 2500 });
+    await m.caja.abrir(cajero, BARBERIA, 10000);
+    const cobro = await m.cerrar.ejecutar(cajero, BARBERIA, "cita-1", sinDescuento);
+    expect(cobro).toMatchObject({ cobradoCentavos: 5000, adelantoCentavos: 2500, comisionCentavos: 2000 });
+    expect(cobro.restoTexto).toContain("25");
+    const vista = await m.caja.ver(BARBERIA);
+    expect(vista.caja).toMatchObject({ efectivoCentavos: 2500, qrCentavos: 2500, esperadoCentavos: 12500 });
+    expect(vista.caja!.movimientos[0]!.detalle).toContain("adelanto QR");
+  });
+
+  it("el adelanto no pasa de lo cobrado si hubo un descuento grande", async () => {
+    const m = mundo({ adelanto: 2500 });
+    const cobro = await m.cerrar.ejecutar(cajero, BARBERIA, "cita-1", { ...sinDescuento, descuentoCentavos: 4000, descuentoPor: "dueno" });
+    expect(cobro).toMatchObject({ cobradoCentavos: 1000, adelantoCentavos: 1000 });
   });
 
   it("rechaza un barbero que no es de la barbería", async () => {

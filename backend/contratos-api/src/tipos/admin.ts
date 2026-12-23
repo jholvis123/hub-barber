@@ -216,6 +216,8 @@ export interface CitaAgenda {
   cliente: { id: string; nombre: string | null; telefono: string };
   /** null si no se cobró (aún o nunca). */
   cobro: CobroCita | null;
+  /** Adelanto con QR de la cita (null si no se pidió). estado: esperando | en_revision | aprobado | vencido | cancelado. */
+  adelanto?: { estado: string; montoCentavos: number; montoTexto: string } | null;
 }
 
 export interface CobroCita {
@@ -349,6 +351,10 @@ export interface CobroRegistrado {
   reservaId: string;
   cobradoCentavos: number;
   cobradoTexto: string;
+  /** Adelanto ya pagado por QR (0 si no hubo). */
+  adelantoCentavos?: number;
+  /** Lo que se cobra en la barbería: cobrado menos el adelanto. */
+  restoTexto?: string;
   comisionCentavos: number;
   comisionTexto: string;
   porcentajeComision: number;
@@ -400,6 +406,8 @@ export interface CitaPorCobrar {
   barbero: { id: string; nombre: string };
   servicio: { id: string; nombre: string };
   cliente: { nombre: string | null; telefono: string };
+  /** Adelanto verificado, ya pagado por QR (0 si no hubo). */
+  adelantoCentavos?: number;
 }
 
 export interface VistaCaja {

@@ -45,10 +45,12 @@ export class RepositorioCobrosPrisma implements RepositorioCobros {
         barbero: { select: { id: true, nombre: true } },
         servicio: { select: { id: true, nombre: true } },
         cliente: { select: { nombre: true, telefono: true } },
+        adelanto: { select: { estado: true, montoCentavos: true } },
       },
     });
     return filas.map((r) => ({
       reservaId: r.id, inicio: r.inicio, precioCentavos: r.precioCentavos, barbero: r.barbero, servicio: r.servicio, cliente: r.cliente,
+      adelantoCentavos: r.adelanto?.estado === "aprobado" ? r.adelanto.montoCentavos : 0,
     }));
   }
 }

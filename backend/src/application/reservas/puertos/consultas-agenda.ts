@@ -28,6 +28,8 @@ export interface CitaAgendaLeida {
   servicio: { id: string; nombre: string };
   cliente: { id: string; nombre: string | null; telefono: string };
   cobro: CobroCitaLeido | null;
+  /** Adelanto con QR de la cita (null si no se pidió). estado: esperando | en_revision | aprobado | vencido | cancelado. */
+  adelanto: { estado: string; montoCentavos: number } | null;
 }
 
 export interface FiltroAgenda {

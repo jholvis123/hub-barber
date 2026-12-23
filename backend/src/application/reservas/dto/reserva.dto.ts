@@ -29,4 +29,6 @@ export interface ReservaDto {
   barbero: { id: string; nombre: string; fotoUrl: string | null };
   servicio: { id: string; nombre: string; duracionMin: number };
   cliente: { nombre: string | null };
+  /** La cita se confirma cuando la barbería verifica este adelanto (pagado con su QR). */
+  adelanto: { montoCentavos: number; montoTexto: string; estado: string; venceEn: string } | null;
 }

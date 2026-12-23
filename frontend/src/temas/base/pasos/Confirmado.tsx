@@ -26,6 +26,10 @@ export function Confirmado() {
   }, [segundos, chat]);
   if (!reserva) return null;
   const nombre = reserva.cliente.nombre;
+  const pideAdelanto = !!reserva.adelanto && reserva.adelanto.estado !== "aprobado";
+  const plazo = reserva.adelanto
+    ? new Date(reserva.adelanto.venceEn).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: barberia.zonaHoraria })
+    : null;
 
   return (
     <div className="flex flex-1 flex-col items-center px-5 pt-10 pb-10 text-center">
@@ -34,8 +38,20 @@ export function Confirmado() {
       </div>
       <Revelar retraso={0.7}>
         <h1 className="titulo mt-6 text-4xl text-texto">{nombre ? `¡Listo, ${nombre}!` : "¡Listo!"}</h1>
-        <p className="mt-2 text-suave">Tu hora quedó agendada</p>
+        <p className="mt-2 text-suave">{pideAdelanto ? "Tu hora quedó apartada" : "Tu hora quedó agendada"}</p>
       </Revelar>
+
+      {pideAdelanto && reserva.adelanto && (
+        <Revelar retraso={0.8} className="mt-6 w-full">
+          <div className="rounded-tema border border-acento/40 bg-acento/10 p-4 text-left text-sm text-texto">
+            <p className="font-semibold">Falta un paso: adelanta {reserva.adelanto.montoTexto}</p>
+            <p className="mt-1 text-suave">
+              Te enviamos el QR por WhatsApp. Paga y mándanos la foto del comprobante ahí mismo
+              {plazo ? ` antes de las ${plazo}` : ""}; cuando la barbería lo verifique, tu cita queda confirmada.
+            </p>
+          </div>
+        </Revelar>
+      )}
 
       <Revelar retraso={0.9} className="mt-8 w-full">
         <div className="flex items-center gap-4 rounded-tema border border-borde bg-superficie p-4 text-left">

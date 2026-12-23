@@ -1,11 +1,11 @@
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { DatosTareaReservaCreada } from "../../compartido/mensajeria/tareas-reserva.js";
 import { enviarDentroDeVentana } from "../mensajes/ventana-conversacion.js";
-import { comoTexto } from "../mensajes/mensaje-saliente.js";
+import { comoTexto, type MensajeSaliente } from "../mensajes/mensaje-saliente.js";
 import * as textos from "../mensajes/textos.js";
 import { plantillasDe, type ConfigMensajeria } from "../puertos/config-mensajeria.js";
 import type { ResultadoAviso } from "../dto/resultado-aviso.dto.js";
-import { numeroParaVentana, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
+import { numeroParaVentana, type BarberiaMensajeria, type DirectorioBarberias } from "../puertos/directorio-barberias.js";
 import type { GeneradorTarjetas } from "../puertos/generador-tarjetas.js";
 import type { ProgramadorAvisos } from "../puertos/programador-avisos.js";
 import type { RegistroMensajes } from "../puertos/registro-mensajes.js";
@@ -22,6 +22,8 @@ export interface DependenciasNotificar {
   enviador: EnviadorMensajes;
   reloj: Reloj;
   config: ConfigMensajeria;
+  /** El QR del adelanto, si la cita lo espera. */
+  adelanto?: { cobroDeReserva(barberia: BarberiaMensajeria, reservaId: string): Promise<MensajeSaliente | null> };
 }
 
 /** Programa el recordatorio y envía la tarjeta de la reserva. */
@@ -49,7 +51,13 @@ export class NotificarReservaCreada {
     if (!ultimo) return { resultado: confirmada ? "reserva-ya-confirmada" : "cliente-nunca-escribio" };
 
     const aviso = armarAviso(barberia, reserva);
+    const cobro = confirmada ? null : await this.d.adelanto?.cobroDeReserva(barberia, reserva.id) ?? null;
     const envio = await enviarDentroDeVentana(ultimo, this.d.reloj.ahora(), async (): Promise<ResultadoAviso> => {
+      // Con adelanto, la tarjeta no lleva «Confirmar»: el QR y el pedido del comprobante.
+      if (cobro) {
+        await this.d.enviador.enviar(barberia, reserva.telefono, barberia.ajustesWhatsapp?.presentacion?.interactivos === false ? comoTexto(cobro) : cobro);
+        return { resultado: "enviado" };
+      }
       if (barberia.ajustesWhatsapp?.presentacion?.interactivos === false) {
         await this.d.enviador.enviar(barberia, reserva.telefono, comoTexto(
           confirmada ? textos.citaConfirmada(aviso) : textos.confirmacionReserva(aviso, undefined, false)));

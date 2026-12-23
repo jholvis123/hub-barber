@@ -12,6 +12,12 @@ import type { NotificadorReservas } from "../puertos/notificador-reservas.js";
 import type { VerificadorHorario } from "../puertos/verificador-horario.js";
 import type { ObtenerReserva } from "./obtener-reserva.js";
 
+/** Adelanto con QR: si la barbería lo cobra, la cita nace pendiente y se confirma al verificar el pago. */
+export interface PoliticaAdelanto {
+  exige(barberiaId: string): Promise<boolean>;
+  abrir(r: { barberiaId: string; reservaId: string; precioCentavos: number; moneda: string }): Promise<unknown>;
+}
+
 export interface DependenciasCrearReserva {
   catalogo: CatalogoReservas;
   verificador: VerificadorHorario;
@@ -21,13 +27,14 @@ export interface DependenciasCrearReserva {
   notificador: NotificadorReservas;
   reloj: Reloj;
   ids: GeneradorId;
+  adelanto?: PoliticaAdelanto;
 }
 
 export class CotizacionReservaCambio extends ErrorConflicto {
   constructor() { super("El precio o la duración del servicio cambió."); }
 }
 
-/** Crea una reserva PENDIENTE (luego el cliente la confirma por WhatsApp). 1. */
+/** Crea una reserva PENDIENTE (luego el cliente la confirma por WhatsApp, o el admin al verificar su adelanto). */
 export class CrearReserva {
   constructor(private readonly d: DependenciasCrearReserva) {}
 
@@ -64,9 +71,14 @@ export class CrearReserva {
       },
       this.d.reloj.ahora(),
     );
-    if (datos.confirmada) reserva.confirmar(this.d.reloj.ahora());
+    // Con adelanto, ni el «sí» del chat la confirma: la confirma el admin al ver el pago.
+    const conAdelanto = await this.d.adelanto?.exige(barberiaId) ?? false;
+    if (datos.confirmada && !conAdelanto) reserva.confirmar(this.d.reloj.ahora());
 
     await this.d.reservas.guardarNuevaSiLibre(reserva);
+    if (conAdelanto) {
+      await this.d.adelanto!.abrir({ barberiaId, reservaId: reserva.id, precioCentavos: servicio.precioCentavos, moneda: servicio.moneda });
+    }
     await this.d.notificador.reservaCreada({ barberiaId, reservaId: reserva.id });
     return this.d.obtenerReserva.ejecutar(barberiaId, reserva.id);
   }
