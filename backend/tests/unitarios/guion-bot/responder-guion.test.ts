@@ -50,6 +50,24 @@ describe("responder con el guion", () => {
     expect(s?.texto).toBe("El domingo no atendemos. Volvemos el lunes a las 09:00.");
   });
 
+  it("dos temas en un mensaje: responde ambos juntos, con los botones de los dos", async () => {
+    const s = await responder("a que hora cierran y aceptan qr?");
+    expect(s?.situacion).toBe("horario_local");
+    expect(s?.texto).toBe("Hoy atendemos hasta las *20:00*.\n\nSí. Aceptamos *QR, efectivo y transferencia*.");
+    expect(s?.mensaje).toMatchObject({ tipo: "botones", imagen: { clave: "local.jpg" } });
+    const ids = (s!.mensaje as { botones: { id: string }[] }).botones.map((b) => b.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBeLessThanOrEqual(3);
+  });
+
+  it("parqueo junto a la ubicación; una queja no se mezcla con otro tema", async () => {
+    const s = await responder("donde estan? tienen parqueo?");
+    expect(s?.texto).toContain("Hay parqueo en la esquina.");
+    const queja = await responder("pesimo servicio, y aceptan qr?");
+    expect(queja?.situacion).toBe("queja");
+    expect(queja?.texto).not.toContain("Aceptamos");
+  });
+
   it("pagos: acepta y no acepta", async () => {
     expect((await responder("aceptan qr?"))?.texto).toBe("Sí. Aceptamos *QR, efectivo y transferencia*.");
     expect((await responder("puedo pagar con tarjeta?"))?.variante).toBe("no_acepta");

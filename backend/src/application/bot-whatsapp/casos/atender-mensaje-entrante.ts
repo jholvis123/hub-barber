@@ -94,12 +94,17 @@ export interface DependenciasAtender {
 const SALUDO_EQUIPO = /^(?:hola+|holi|buenas?|buen(?:os|as)? (?:dias?|tardes|noches)|hey|que tal|menu|ayuda|inicio)\b/;
 const esSaludoEquipo = (normalizado: string) => !normalizado || SALUDO_EQUIPO.test(normalizado);
 
-/** Sin botones (la barbería eligió solo texto): el enlace va escrito. */
+/** Sin botones (la barbería eligió solo texto, o WhatsApp rechazó el interactivo): el enlace va escrito. */
 function comoTexto(m: MensajeSaliente): MensajeSaliente {
   if (m.tipo === "enlace") return { tipo: "texto", texto: `${m.cuerpo}\n\n${m.textoBoton}: ${m.url}` };
   if (m.tipo === "botones" || m.tipo === "lista") return { tipo: "texto", texto: m.pie ? `${m.cuerpo}\n\n_${m.pie}_` : m.cuerpo };
   if (m.tipo === "imagen") return { tipo: "texto", texto: m.cuerpo };
   return m;
+}
+
+/** Meta rechazó el formato del mensaje (400): se puede reintentar como texto. Un 401 o un 429 no se reintentan. */
+function rechazadoPorMeta(error: unknown): boolean {
+  return error instanceof Error && "estadoHttp" in error && typeof error.estadoHttp === "number" && error.estadoHttp === 400;
 }
 
 /** El bot: responde cada mensaje que llega al WhatsApp de una barbería. */
@@ -175,7 +180,13 @@ export class AtenderMensajeEntrante {
     const responder: ResponderChat = async (saliente) => {
       const enviar = async () => {
         if (!await vigente()) return false;
-        return this.d.enviador.enviar(barberia, clave.destinatario, mensaje.tipo === "audio" ? comoTexto(saliente) : saliente);
+        // Texto escrito o nota de voz reciben la misma presentación (foto, botones, enlace). Si WhatsApp rechaza
+        // el formato del mensaje interactivo (400), se reintenta una vez como texto para que el cliente no quede sin respuesta.
+        return this.d.enviador.enviar(barberia, clave.destinatario, saliente).catch(async (error: unknown) => {
+          const plano = comoTexto(saliente);
+          if (plano === saliente || !rechazadoPorMeta(error) || !await vigente()) throw error;
+          return this.d.enviador.enviar(barberia, clave.destinatario, plano);
+        });
       };
       const enviada = await (this.d.atencion && revision !== undefined
         ? this.d.atencion.automatico(clave, revision, barberia.messagingAccountId, enviar) : enviar());
@@ -289,6 +300,15 @@ export class AtenderMensajeEntrante {
         const pidioPersona = conGuion && !!mensaje.texto && solicitaPersona(mensaje.texto);
         if (respuesta.abrirWeb) {
           const resultado = await this.invitar(barberia, mensaje, responder, respuesta.web);
+          // Debajo del botón de la web (que no admite más botones), opciones para seguir en el chat.
+          if (resultado === "invitacion-enviada" && interactiva && respuesta.web?.cuerpo) {
+            await responder({ tipo: "botones", cuerpo: "¿Prefieres otro día u otro barbero? Escríbeme o mándame un audio, o toca una opción.",
+              botones: [
+                ...(ajustes.funciones.servicios !== false ? [{ id: "m:servicios", titulo: "Servicios y precios" }] : []),
+                ...(conGuion ? [{ id: "g:persona", titulo: "Hablar con alguien" }] : []),
+                { id: BOTON_MAS_OPCIONES, titulo: "Más opciones" },
+              ] }).catch(() => false);
+          }
           if (resultado === "invitacion-enviada" && operacion && proteccion) {
             await conversar.registrarEnvio(claveConversacion, operacion, proteccion.reloj.ahora(), respuesta, memoriaMensajes ?? 10);
           }

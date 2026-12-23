@@ -63,6 +63,38 @@ function preparar(interpretador?: InterpretadorConversacion, catalogo = barberia
   return { enviar, tocar, elegirCita, disponibilidad, crear, confirmar, cancelar, obtener, listar, ajustes, reprogramar, estados };
 }
 
+describe("cómo empieza la respuesta según cómo llegó el pedido", () => {
+  it("una nota de voz que pide horarios repite lo que se entendió, sin el saludo", async () => {
+    const c = preparar(undefined, barberia, false);
+    const r = await c.enviar("Hola, buenas, quiero ver horarios", undefined, undefined, undefined, true);
+    expect(r.texto.split("\n")[0]).toBe("🎤 _Entendí: «quiero ver horarios»_");
+    expect(r.texto).toContain("¡Hola! ");
+  });
+
+  it("el mismo pedido escrito no lleva «Entendí», pero sí un «¡Hola!» corto", async () => {
+    const c = preparar(undefined, barberia, false);
+    const r = await c.enviar("Hola, quiero ver horarios");
+    expect(r.texto).not.toContain("Entendí");
+    expect(r.texto.startsWith("¡Hola! Estos son los horarios")).toBe(true);
+  });
+
+  it("un saludo solo recibe la bienvenida, sin «Entendí» ni un segundo «¡Hola!»", async () => {
+    const c = preparar(undefined, barberia, false);
+    const r = await c.enviar("Hola, buenas tardes", undefined, undefined, undefined, true);
+    expect(r.vista).toBe("menu");
+    expect(r.texto).not.toContain("Entendí");
+    expect(r.texto).not.toContain("¡Hola! ¡");
+  });
+
+  it("«mis citas» trae los botones para cancelar o cambiar de hora", async () => {
+    const c = preparar();
+    const r = await c.enviar("mis citas");
+    expect(r.tocables?.map((t) => t.id)).toEqual(["m:cancelar", "m:reprogramar"]);
+    c.ajustes.funciones.cancelaciones = false;
+    expect((await c.enviar("mis citas")).tocables?.map((t) => t.id)).toEqual(["m:reprogramar"]);
+  });
+});
+
 describe("conversación de WhatsApp", () => {
   it("resuelve precio y agenda con la misma lectura sin iniciar una reserva", async () => {
     const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockResolvedValue({
