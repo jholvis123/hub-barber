@@ -1,7 +1,7 @@
 import { ErrorValidacion } from "../compartido/error-dominio.js";
 
 /** Temas que existen en la web y en las tarjetas. */
-export const TEMAS = ["base", "editorial", "nocturno"] as const;
+export const TEMAS = ["base", "editorial", "nocturno", "salon"] as const;
 export type Tema = (typeof TEMAS)[number];
 
 /** Rutas de la web que no pueden ser el slug de una barbería. */

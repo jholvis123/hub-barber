@@ -114,9 +114,26 @@ model Barbero {
   salidas       SalidaCaja[]
   liquidaciones Liquidacion[]
   devoluciones  Devolucion[]
+  trabajos      TrabajoBarbero[]
 
   @@index([barberiaId, activo, orden])
   @@map("barberos")
+}
+
+/// Foto de un trabajo hecho (corte, peinado, uñas...). Su portafolio en la web.
+model TrabajoBarbero {
+  id        String   @id @default(uuid()) @db.Uuid
+  barberoId String   @map("barbero_id") @db.Uuid
+  /// Clave del archivo en el almacén (no la URL).
+  imagen    String
+  titulo    String?
+  orden     Int      @default(0)
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  barbero   Barbero  @relation(fields: [barberoId], references: [id], onDelete: Cascade)
+
+  @@index([barberoId, orden])
+  @@map("trabajos_barbero")
 }
 
 // ─── Servicios ───────────────────────────────────────────────────────

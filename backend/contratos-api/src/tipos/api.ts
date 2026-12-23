@@ -21,6 +21,15 @@ export interface BarberoPublico {
   /** Cuerpo entero, fondo transparente. */
   fotoCuerpoUrl: string | null;
   servicioIds: string[];
+  /** Fotos de sus trabajos, en orden (portafolio). */
+  trabajos: TrabajoPublico[];
+}
+
+/** Foto de un trabajo hecho. */
+export interface TrabajoPublico {
+  id: string;
+  url: string;
+  titulo: string | null;
 }
 
 /** Cómo ve el cliente la foto o el video de cada servicio. */

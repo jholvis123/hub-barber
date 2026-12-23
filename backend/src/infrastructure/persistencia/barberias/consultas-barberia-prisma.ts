@@ -17,7 +17,10 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
         barberos: {
           where: { activo: true },
           orderBy: [{ orden: "asc" }, { nombre: "asc" }],
-          include: { servicios: { where: { servicio: { activo: true } }, select: { servicioId: true } } },
+          include: {
+            servicios: { where: { servicio: { activo: true } }, select: { servicioId: true } },
+            trabajos: { orderBy: [{ orden: "asc" }, { creadoEn: "asc" }], select: { id: true, imagen: true, titulo: true } },
+          },
         },
         servicios: { where: { activo: true }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] },
       },
@@ -51,6 +54,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
         fotoRetrato: b.fotoRetrato,
         fotoCuerpo: b.fotoCuerpo,
         servicioIds: b.servicios.map((s) => s.servicioId),
+        trabajos: b.trabajos,
       })),
       servicios: fila.servicios.map((s) => ({
         id: s.id,

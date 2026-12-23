@@ -11,6 +11,8 @@ export interface BarberoPublicoLeido {
   fotoRetrato: string | null;
   fotoCuerpo: string | null;
   servicioIds: string[];
+  /** Portafolio, en orden: imagen es la clave en el almacén. */
+  trabajos: { id: string; imagen: string; titulo: string | null }[];
 }
 
 export interface ServicioPublicoLeido {

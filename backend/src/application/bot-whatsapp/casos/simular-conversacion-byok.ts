@@ -28,7 +28,7 @@ const guion = [
 export async function simularConversacionByok(barberiaId: string, ahora: Date, interpretador: InterpretadorConversacion,
   anterior: EstadoConversacion = { paso: "menu" }, mensajes: readonly string[] = guion, catalogoAmpliado = false) {
   const servicios = catalogoAmpliado ? [servicio, ...serviciosAdicionales] : [servicio];
-  const barbero = { id: "barbero-demo", nombre: "Alex de prueba", especialidad: null, fotoUrl: null, fotoCuerpoUrl: null,
+  const barbero = { id: "barbero-demo", nombre: "Alex de prueba", especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, trabajos: [],
     servicioIds: servicios.map((s) => s.id) };
   const barberos = catalogoAmpliado ? [barbero, { ...barbero, id: "barbero-2-demo", nombre: "Dani de prueba" }] : [barbero];
   const catalogo: BarberiaPublicaDto = {

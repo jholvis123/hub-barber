@@ -31,10 +31,11 @@ export class ObtenerBarberiaPublica {
       pasosReserva: barberia.pasosReserva,
       estiloServicios: barberia.estiloServicios,
       estiloBarberos: barberia.estiloBarberos,
-      barberos: barberia.barberos.map(({ fotoRetrato, fotoCuerpo, ...b }) => ({
+      barberos: barberia.barberos.map(({ fotoRetrato, fotoCuerpo, trabajos, ...b }) => ({
         ...b,
         fotoUrl: urlOpcional(this.archivos, fotoRetrato),
         fotoCuerpoUrl: urlOpcional(this.archivos, fotoCuerpo),
+        trabajos: trabajos.map((t) => ({ id: t.id, url: this.archivos.urlPublica(t.imagen), titulo: t.titulo })),
       })),
       servicios: barberia.servicios.map((s) => ({
         ...s,

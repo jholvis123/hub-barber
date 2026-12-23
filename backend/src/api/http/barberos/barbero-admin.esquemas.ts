@@ -17,3 +17,5 @@ export const esquemaCambiosBarbero = esquemaNuevoBarbero.omit({ servicioIds: tru
 export const esquemaServiciosBarbero = z.object({ servicioIds: z.array(z.uuid()).max(100) });
 
 export const esquemaParamsFoto = esquemaParamsBarberoAdmin.extend({ tipo: z.enum(TIPOS_FOTO) });
+
+export const esquemaParamsTrabajo = esquemaParamsBarberoAdmin.extend({ trabajoId: z.uuid("trabajoId inválido") });
