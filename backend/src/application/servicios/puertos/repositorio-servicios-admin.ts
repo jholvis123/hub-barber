@@ -1,3 +1,4 @@
+import type { ResultadoEliminacion } from "../../compartido/dto/resultado-eliminacion.js";
 import type { MediaGuardada } from "../../../domain/servicios/media-servicio.js";
 
 export interface ServicioAdminLeido {
@@ -32,4 +33,9 @@ export interface RepositorioServiciosAdmin {
   crear(barberiaId: string, datos: FilaServicio, asignarATodos: boolean): Promise<string>;
   actualizar(barberiaId: string, servicioId: string, cambios: Partial<FilaServicio>): Promise<void>;
   ordenar(barberiaId: string, ids: string[]): Promise<void>;
+  /**
+   * Sin citas se borra; con citas se archiva (inactivo, sin barberos y fuera del panel).
+   * Devuelve las claves de archivos que ya no usa nadie. null si no existe.
+   */
+  eliminar(barberiaId: string, servicioId: string): Promise<{ resultado: ResultadoEliminacion; claves: string[] } | null>;
 }

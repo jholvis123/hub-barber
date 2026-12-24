@@ -1,3 +1,4 @@
+import type { EliminacionDto } from "../../compartido/dto/resultado-eliminacion.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
 import { type AlmacenArchivos, urlOpcional } from "../../compartido/puertos/almacen-archivos.js";
 import type { RegistroAuditoria } from "../../compartido/puertos/registro-auditoria.js";
@@ -78,12 +79,17 @@ export class AdministrarBarberos {
     return this.obtener(barberiaId, barberoId);
   }
 
-  async eliminar(actor: Actor, barberiaId: string, barberoId: string): Promise<void> {
-    const claves = await this.deps.repositorio.eliminar(barberiaId, barberoId);
-    await this.deps.auditoria.registrar(actor, { accion: "barbero.eliminar", entidad: "barbero", entidadId: barberoId, barberiaId });
+  /** Sin historial se borra; con historial se archiva y sus citas y pagos se conservan. */
+  async eliminar(actor: Actor, barberiaId: string, barberoId: string): Promise<EliminacionDto> {
+    const hecho = await this.deps.repositorio.eliminar(barberiaId, barberoId);
+    if (!hecho) throw new ErrorNoEncontrado("El barbero no existe");
+    await this.deps.auditoria.registrar(actor, {
+      accion: "barbero.eliminar", entidad: "barbero", entidadId: barberoId, barberiaId, detalles: { resultado: hecho.resultado },
+    });
     const carpeta = `barberias/${barberiaId}/barberos/${barberoId}/`;
-    await Promise.allSettled([...new Set(claves)].filter((clave) => clave.startsWith(carpeta))
+    await Promise.allSettled([...new Set(hecho.claves)].filter((clave) => clave.startsWith(carpeta))
       .map((clave) => this.deps.archivos.eliminar(clave)));
+    return { resultado: hecho.resultado };
   }
 
   async asignarServicios(actor: Actor, barberiaId: string, barberoId: string, servicioIds: string[]): Promise<BarberoAdminDto> {

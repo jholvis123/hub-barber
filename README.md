@@ -150,3 +150,17 @@ pnpm --dir backend admin:crear
 
 Una barbería nueva nace **inactiva** (no se ve en la web). Se activa cuando tiene al menos un barbero y un servicio.
 
+
+### Eliminar
+
+Servicios, barberos, barberías, dueños y cuentas del panel tienen **Eliminar**, siempre con confirmación.
+
+- **Sin historial** (nunca tuvo citas, cobros ni pagos): se borra.
+- **Con historial**: se archiva. Desaparece del panel, de la web y del bot, pero sus citas, caja, cobros y pagos se
+  conservan y lo siguen nombrando. Columnas `eliminado_en` / `eliminada_en`.
+- **Barbero**: no hace falta desactivarlo antes. Si tiene citas próximas, primero hay que pasarlas a otro barbero o
+  cancelarlas. Al eliminarlo pierde su acceso al panel.
+- **Barbería** (solo el superadmin): hay que escribir su nombre exacto. Con historial, su equipo pierde el acceso, se
+  desconecta su WhatsApp y su enlace queda libre para otra barbería.
+- **Dueños y cuentas del panel**: se borra la cuenta y se cierran sus sesiones; lo que hizo queda en la actividad.
+  La ficha de un barbero no se toca al borrar su cuenta.

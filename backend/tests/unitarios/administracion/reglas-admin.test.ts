@@ -98,6 +98,7 @@ describe("administrar barberías", () => {
         return id;
       },
       actualizar: async (id, c) => void filas.set(id, { ...filas.get(id)!, ...c }),
+      eliminar: async (id) => (filas.delete(id) ? { resultado: "eliminado" as const, claves: [`barberias/${id}/entrada.webp`, "otra/clave.webp"] } : null),
       fotoEntrada: async (id) => (filas.has(id) ? null : undefined),
       guardarFotoEntrada: async () => {},
     };
@@ -135,5 +136,17 @@ describe("administrar barberías", () => {
     const lista = nueva(repo({ barberosActivos: 2, serviciosActivos: 3, reservasProximas: 0 }));
     const c = await lista.crear(actor, { slug: "lista", nombre: "Lista" });
     expect((await lista.actualizar(actor, c.id, { activa: true, pedirServicio: false })).activa).toBe(true);
+  });
+
+  it("eliminar pide el nombre exacto y solo borra archivos de esa barbería", async () => {
+    const r = repo();
+    const borrados: string[] = [];
+    const casos = new AdministrarBarberias({ repositorio: r, auditoria: { registrar: async () => {} }, reloj: { ahora: () => new Date() },
+      archivos: { guardar: async () => {}, eliminar: async (c) => void borrados.push(c), urlPublica: (c: string) => c }, urlFrontend: "https://reservas.bo/" });
+    const b = await casos.crear(actor, { slug: "chau", nombre: "Barbería Chau" });
+    await expect(casos.eliminar(actor, b.id, "Barberia Chau")).rejects.toThrow(/nombre exacto/);
+    expect(await casos.eliminar(actor, b.id, " Barbería Chau ")).toEqual({ resultado: "eliminado" });
+    expect(borrados).toEqual([`barberias/${b.id}/entrada.webp`]);
+    await expect(casos.obtener(b.id)).rejects.toThrow(/no existe/);
   });
 });

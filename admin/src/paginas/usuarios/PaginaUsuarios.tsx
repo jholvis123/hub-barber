@@ -1,10 +1,12 @@
 import type { RolEquipo } from "@bar/shared";
 import { useState } from "react";
 import { useBarberias } from "../../core/consultas/barberias";
-import { useCambiarActivoUsuario, useUsuarios } from "../../core/consultas/usuarios";
+import { useCambiarActivoUsuario, useEliminarUsuario, useUsuarios } from "../../core/consultas/usuarios";
 import { fechaCorta } from "../../core/utilidades/zona-horaria";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
+import { BotonEliminar } from "../../ui/componentes/BotonEliminar";
+import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
@@ -27,6 +29,7 @@ export function PaginaUsuarios() {
   const [rol, setRol] = useState<RolEquipo | "">("");
   const usuarios = useUsuarios({ barberiaId: barberiaId || undefined, rol: rol || undefined });
   const cambiarActivo = useCambiarActivoUsuario();
+  const eliminar = useEliminarUsuario();
   const [creando, setCreando] = useState(false);
 
   return (
@@ -101,6 +104,11 @@ export function PaginaUsuarios() {
                   )
                 }
               />
+              <ConfirmarAccion titulo={`Eliminar la cuenta de ${u.nombre}`} textoConfirmar="Eliminar cuenta" peligro
+                mensaje={`${u.correo} ya no podrá entrar al panel y se cierran sus sesiones.${u.rol === "BARBERO" ? " Su ficha de barbero no se toca." : ""} Lo que hizo queda en la actividad.`}
+                alConfirmar={() => eliminar.mutateAsync(u.id).then(() => avisar(`Cuenta de ${u.nombre} eliminada.`), avisarError)}>
+                {(abrir) => <BotonEliminar etiqueta={`Eliminar la cuenta de ${u.nombre}`} onClick={abrir} disabled={eliminar.isPending} />}
+              </ConfirmarAccion>
             </li>
           ))}
         </ul>

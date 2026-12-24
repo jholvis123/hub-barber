@@ -1,6 +1,6 @@
 import type { ServicioAdmin } from "@bar/shared";
 import { useState, type FormEvent } from "react";
-import { type CambioMedia, useActualizarServicio, useCrearServicio, useMediaServicio, useOrdenarServicios, useServicios } from "../../core/consultas/servicios";
+import { type CambioMedia, useActualizarServicio, useCrearServicio, useEliminarServicio, useMediaServicio, useOrdenarServicios, useServicios } from "../../core/consultas/servicios";
 import { useReglas } from "../../core/consultas/reglas";
 import { useSesion } from "../../core/consultas/use-sesion";
 import { centavosAEntrada, entradaAPrecio } from "../../core/utilidades/barberia";
@@ -9,7 +9,9 @@ import { moverEnLista } from "../../core/utilidades/listas";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto, Campo } from "../../ui/componentes/Campo";
+import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Dialogo } from "../../ui/componentes/Dialogo";
+import { BotonEliminar, avisoEliminacion } from "../../ui/componentes/BotonEliminar";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
 import { Interruptor } from "../../ui/componentes/Interruptor";
@@ -24,6 +26,7 @@ export function PestanaServicios() {
   const porServicio = useReglas(b.id).data?.pagos.modalidades.comisionServicio ?? false;
   const actualizar = useActualizarServicio(b.id);
   const ordenar = useOrdenarServicios(b.id);
+  const eliminar = useEliminarServicio(b.id);
   const [editando, setEditando] = useState<ServicioAdmin | "nuevo" | null>(null);
 
   if (isPending) return <Cargando />;
@@ -84,6 +87,11 @@ export function PestanaServicios() {
                     )
                   }
                 />
+                <ConfirmarAccion titulo={`Eliminar ${s.nombre}`} textoConfirmar="Eliminar servicio" peligro
+                  mensaje="Desaparece del panel, de la web y del bot. Si ya tiene citas, esas citas y sus cobros se conservan; las citas próximas siguen en pie."
+                  alConfirmar={() => eliminar.mutateAsync(s.id).then((r) => avisar(avisoEliminacion(s.nombre, r.resultado)), avisarError)}>
+                  {(abrir) => <BotonEliminar etiqueta={`Eliminar ${s.nombre}`} onClick={abrir} disabled={eliminar.isPending} />}
+                </ConfirmarAccion>
               </li>
             ))}
           </ul>

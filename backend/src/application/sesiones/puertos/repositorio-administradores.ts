@@ -53,4 +53,6 @@ export interface RepositorioAdministradores {
   listarEquipo(filtro: FiltroUsuarios): Promise<UsuarioEquipo[]>;
   /** Cambia el acceso y cierra todas sus sesiones abiertas. */
   cambiarActivoCerrandoSesiones(id: string, activo: boolean): Promise<void>;
+  /** Borra una cuenta del equipo (nunca un superadmin) con sus sesiones; su rastro en la auditoría queda sin autor. */
+  eliminarCuentaEquipo(id: string): Promise<boolean>;
 }

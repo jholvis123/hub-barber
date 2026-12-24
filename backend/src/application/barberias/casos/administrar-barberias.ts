@@ -1,3 +1,4 @@
+import type { EliminacionDto } from "../../compartido/dto/resultado-eliminacion.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
 import type { RegistroAuditoria } from "../../compartido/puertos/registro-auditoria.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
@@ -101,6 +102,25 @@ export class AdministrarBarberias {
       detalles: { cambios: fila },
     });
     return this.obtener(id);
+  }
+
+  /**
+   * Pide el nombre exacto como confirmación. Sin historial se borra con todo; con historial se archiva
+   * (deja de verse y su equipo pierde el acceso) y su caja, cobros y pagos se conservan.
+   */
+  async eliminar(actor: Actor, id: string, confirmacion: string): Promise<EliminacionDto> {
+    const actual = await this.deps.repositorio.obtener(id, this.deps.reloj.ahora());
+    if (!actual) throw new ErrorNoEncontrado("La barbería no existe");
+    if (confirmacion.trim() !== actual.nombre.trim()) throw new ErrorValidacion("Escribe el nombre exacto de la barbería para eliminarla");
+    const hecho = await this.deps.repositorio.eliminar(id);
+    if (!hecho) throw new ErrorNoEncontrado("La barbería no existe");
+    await this.deps.auditoria.registrar(actor, {
+      accion: "barberia.eliminar", entidad: "barberia", entidadId: id, barberiaId: hecho.resultado === "archivado" ? id : null,
+      detalles: { resultado: hecho.resultado, slug: actual.slug, nombre: actual.nombre },
+    });
+    const carpeta = `barberias/${id}/`;
+    await Promise.allSettled(hecho.claves.filter((c) => c.startsWith(carpeta)).map((c) => this.deps.archivos.eliminar(c)));
+    return { resultado: hecho.resultado };
   }
 
   private async comprobarUnicos(fila: Partial<FilaBarberia>, exceptoId?: string) {

@@ -12,6 +12,7 @@ import { Boton } from "../../ui/componentes/Boton";
 import { BotonesOrden } from "../../ui/componentes/BotonesOrden";
 import { Campo } from "../../ui/componentes/Campo";
 import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
+import { BotonEliminar, avisoEliminacion } from "../../ui/componentes/BotonEliminar";
 import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Cargando, ErrorCarga, Vacio } from "../../ui/componentes/Estados";
@@ -113,17 +114,17 @@ function AccionesBarbero({ barberiaId, barbero }: { barberiaId: string; barbero:
           {(abrir) => <Boton pequeno variante="secundario" onClick={abrir} disabled={ocupado}>Desactivar</Boton>}
         </ConfirmarAccion>
       ) : (
-        <>
-          <Boton pequeno variante="secundario" onClick={() => void cambiarEstado(true)} disabled={ocupado} cargando={actualizar.isPending}>
-            Activar
-          </Boton>
-          <ConfirmarAccion titulo={`Eliminar a ${barbero.nombre}`} textoConfirmar="Eliminar barbero" peligro
-            mensaje="Se eliminará su ficha y el acceso al panel que tenga asignado. Si tiene historial de citas, traspasos o pagos, la ficha se conservará desactivada."
-            alConfirmar={() => eliminar.mutateAsync().then(() => avisar(`${barbero.nombre}: eliminado.`), avisarError)}>
-            {(abrir) => <Boton pequeno variante="peligro" onClick={abrir} disabled={ocupado}>Eliminar</Boton>}
-          </ConfirmarAccion>
-        </>
+        <Boton pequeno variante="secundario" onClick={() => void cambiarEstado(true)} disabled={ocupado} cargando={actualizar.isPending}>
+          Activar
+        </Boton>
       )}
+      <ConfirmarAccion titulo={`Eliminar a ${barbero.nombre}`} textoConfirmar="Eliminar barbero" peligro
+        mensaje={barbero.reservasProximas > 0
+          ? <>Tiene {barbero.reservasProximas === 1 ? "1 cita próxima" : `${barbero.reservasProximas} citas próximas`}. Pásalas a otro barbero o cancélalas antes de eliminarlo.</>
+          : "Desaparece del panel y de la web, y pierde su acceso al panel. Si ya atendió citas o tiene pagos, ese historial se conserva."}
+        alConfirmar={() => eliminar.mutateAsync().then((r) => avisar(avisoEliminacion(barbero.nombre, r.resultado)), avisarError)}>
+        {(abrir) => <BotonEliminar etiqueta={`Eliminar a ${barbero.nombre}`} onClick={abrir} disabled={ocupado} />}
+      </ConfirmarAccion>
     </div>
   );
 }

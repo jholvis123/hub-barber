@@ -49,6 +49,8 @@ model Barberia {
   /// WhatsApp del dueño (E.164) para avisos de citas.
   whatsappDueno         String?  @map("whatsapp_dueno")
   activa                Boolean  @default(true)
+  /// Eliminada con historial: fuera del panel, la web y el bot; se conservan sus registros.
+  eliminadaEn           DateTime? @map("eliminada_en")
   creadoEn              DateTime @default(now()) @map("creado_en")
   actualizadoEn         DateTime @updatedAt @map("actualizado_en")
   revisionCatalogo      BigInt   @default(0) @map("revision_catalogo")
@@ -103,6 +105,8 @@ model Barbero {
   whatsapp      String?
   orden         Int      @default(0)
   activo        Boolean  @default(true)
+  /// Eliminado con historial: fuera del panel; se conservan sus citas y pagos.
+  eliminadoEn   DateTime? @map("eliminado_en")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
@@ -152,6 +156,8 @@ model Servicio {
   comisionPorcentaje Int?     @map("comision_porcentaje")
   orden              Int      @default(0)
   activo             Boolean  @default(true)
+  /// Eliminado con historial: fuera del panel; se conservan sus citas y cobros.
+  eliminadoEn        DateTime? @map("eliminado_en")
   /// "foto" o "video"; null = sin muestra.
   mediaTipo          String?  @map("media_tipo")
   /// Clave del archivo en el almacén.

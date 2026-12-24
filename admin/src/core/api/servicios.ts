@@ -1,4 +1,4 @@
-import type { CambiosServicioAdmin, DatosServicioAdmin, ServicioAdmin } from "@bar/shared";
+import type { EliminacionAdmin, CambiosServicioAdmin, DatosServicioAdmin, ServicioAdmin } from "@bar/shared";
 import { pedirAdmin } from "./cliente";
 
 const base = (barberiaId: string) => `/barberias/${barberiaId}/servicios`;
@@ -14,6 +14,7 @@ export const serviciosApi = {
     formulario.append("archivo", archivo);
     return pedirAdmin<ServicioAdmin>(`${base(barberiaId)}/${servicioId}/media?inicio=${inicio.toFixed(2)}`, { metodo: "PUT", formulario });
   },
+  eliminar: (barberiaId: string, servicioId: string) => pedirAdmin<EliminacionAdmin>(`${base(barberiaId)}/${servicioId}`, { metodo: "DELETE" }),
   quitarMedia: (barberiaId: string, servicioId: string) => pedirAdmin<ServicioAdmin>(`${base(barberiaId)}/${servicioId}/media`, { metodo: "DELETE" }),
   ordenar: (barberiaId: string, ids: string[]) => pedirAdmin<ServicioAdmin[]>(`${base(barberiaId)}/orden`, { metodo: "PUT", cuerpo: { ids } }),
 };

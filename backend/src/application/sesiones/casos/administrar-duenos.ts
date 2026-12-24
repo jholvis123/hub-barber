@@ -31,6 +31,17 @@ export class AdministrarDuenos {
     return { id: creado.id, correo: creado.correo, nombre: creado.nombre, activo: true, ultimoIngresoEn: null };
   }
 
+  /** Borra la cuenta del dueño y cierra sus sesiones. */
+  async eliminar(actor: Actor, barberiaId: string, duenoId: string): Promise<void> {
+    const { administradores, auditoria } = this.deps;
+    const dueno = await administradores.buscarPorId(duenoId);
+    if (!dueno || dueno.rol !== "DUENO" || dueno.barberiaId !== barberiaId) throw new ErrorNoEncontrado("Ese dueño no existe");
+    await administradores.eliminarCuentaEquipo(duenoId);
+    await auditoria.registrar(actor, {
+      accion: "administrador.eliminar", entidad: "administrador", entidadId: duenoId, barberiaId, detalles: { correo: dueno.correo },
+    });
+  }
+
   /** Desactivar también cierra sus sesiones abiertas. */
   async cambiarActivo(actor: Actor, barberiaId: string, duenoId: string, activo: boolean): Promise<void> {
     const { administradores, sesiones, auditoria } = this.deps;

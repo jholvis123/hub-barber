@@ -25,4 +25,10 @@ export class DuenoAdminControlador {
     await this.casos.cambiarActivo(actorDe(p), barberiaId, duenoId, esquemaCambioDueno.parse(p.body).activo);
     return r.status(204).send();
   };
+
+  eliminar = async (p: FastifyRequest, r: FastifyReply) => {
+    const { barberiaId, duenoId } = esquemaParamsDueno.parse(p.params);
+    await this.casos.eliminar(actorDe(p), barberiaId, duenoId);
+    return r.status(204).send();
+  };
 }

@@ -28,6 +28,11 @@ export class ServicioAdminControlador {
     return r.send(await this.casos.actualizar(actorDe(p), barberiaId, servicioId, esquemaCambiosServicio.parse(p.body)));
   };
 
+  eliminar = async (p: FastifyRequest, r: FastifyReply) => {
+    const { barberiaId, servicioId } = esquemaParamsServicioAdmin.parse(p.params);
+    return r.send(await this.casos.eliminar(actorDe(p), barberiaId, servicioId));
+  };
+
   ordenar = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     return r.send(await this.casos.ordenar(actorDe(p), barberiaId, esquemaOrden.parse(p.body).ids));

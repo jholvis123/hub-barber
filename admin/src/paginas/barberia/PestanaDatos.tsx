@@ -4,6 +4,8 @@ import { Boton } from "../../ui/componentes/Boton";
 import { aDatos, FormularioBarberia, valoresIniciales } from "../barberias/FormularioBarberia";
 import { useBarberiaActual } from "./MarcoBarberia";
 import { SeccionDuenos } from "./SeccionDuenos";
+import { SeccionEliminarBarberia } from "./SeccionEliminarBarberia";
+import { useSesion } from "../../core/consultas/use-sesion";
 import { TarjetaUbicacion } from "./TarjetaUbicacion";
 import { SeccionWhatsapp } from "./SeccionWhatsapp";
 import { SeccionFichaBot } from "../guion/SeccionFichaBot";
@@ -12,12 +14,13 @@ const secciones = [
   ["datos-generales", "Datos generales"], ["diseno", "Diseño y personalización"], ["ubicacion", "Ubicación"],
   ["ficha-bot", "Ficha para el bot"], ["whatsapp-business", "WhatsApp Business"], ["chatbot-ia", "Chatbot e inteligencia artificial"],
   ["plantillas-notificaciones", "Plantillas y notificaciones"],
-  ["acceso-propietario", "Acceso del propietario"],
+  ["acceso-propietario", "Acceso del propietario"], ["eliminar-barberia", "Eliminar barbería"],
 ] as const;
 
 export function PestanaDatos() {
   const b = useBarberiaActual();
   const actualizar = useActualizarBarberia(b.id);
+  const superadmin = useSesion().data?.rol === "SUPERADMIN";
   return (
     <div className="flex flex-col gap-5">
       <nav aria-label="Secciones de configuración" className="rounded-lg border border-linea bg-tarjeta p-3">
@@ -50,6 +53,9 @@ export function PestanaDatos() {
       <div id="acceso-propietario" className="scroll-mt-4">
         <SeccionDuenos barberiaId={b.id} zona={b.zonaHoraria} />
       </div>
+      {superadmin && <div id="eliminar-barberia" className="scroll-mt-4">
+        <SeccionEliminarBarberia barberiaId={b.id} nombre={b.nombre} />
+      </div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { ResultadoEliminacion } from "../../compartido/dto/resultado-eliminacion.js";
 import type { AcuerdoPago } from "../../../domain/pagos/acuerdo-pago.js";
 
 /** Forma de pago con la que entra un barbero nuevo (se guarda junto con él). */
@@ -41,7 +42,11 @@ export interface RepositorioBarberosAdmin {
   crear(barberiaId: string, datos: FilaBarbero, servicioIds: string[], acuerdo: AcuerdoInicial): Promise<string>;
   actualizar(barberiaId: string, barberoId: string, cambios: Partial<FilaBarbero>): Promise<void>;
   /** Elimina solo fichas inactivas sin historial y devuelve las claves de sus imágenes. */
-  eliminar(barberiaId: string, barberoId: string): Promise<string[]>;
+  /**
+   * Sin historial se borra (con su acceso al panel); con citas, cobros, pagos o traspasos se archiva:
+   * inactivo, sin acceso y fuera del panel. Devuelve las fotos que ya no se usan. null si no existe.
+   */
+  eliminar(barberiaId: string, barberoId: string): Promise<{ resultado: ResultadoEliminacion; claves: string[] } | null>;
   asignarServicios(barberoId: string, servicioIds: string[]): Promise<void>;
   ordenar(barberiaId: string, ids: string[]): Promise<void>;
 }

@@ -19,6 +19,7 @@ export function registrarRutasDuenoAdmin(servidor: FastifyInstance, c: DuenoAdmi
   servidor.get("/barberias/:barberiaId/duenos", c.listar);
   servidor.post("/barberias/:barberiaId/duenos", c.crear);
   servidor.patch("/barberias/:barberiaId/duenos/:duenoId", c.actualizar);
+  servidor.delete("/barberias/:barberiaId/duenos/:duenoId", c.eliminar);
 }
 
 /** Cuentas del equipo de todas las barberías; solo SUPERADMIN. */
@@ -26,4 +27,5 @@ export function registrarRutasUsuarioAdmin(servidor: FastifyInstance, c: Usuario
   servidor.get("/usuarios", c.listar);
   servidor.post("/usuarios", c.crear);
   servidor.patch("/usuarios/:usuarioId", c.actualizar);
+  servidor.delete("/usuarios/:usuarioId", c.eliminar);
 }

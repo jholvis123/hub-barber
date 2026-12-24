@@ -40,8 +40,7 @@ export class BarberoAdminControlador {
 
   eliminar = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId, barberoId } = esquemaParamsBarberoAdmin.parse(p.params);
-    await this.casos.barberos.eliminar(actorDe(p), barberiaId, barberoId);
-    return r.code(204).send();
+    return r.send(await this.casos.barberos.eliminar(actorDe(p), barberiaId, barberoId));
   };
 
   asignarServicios = async (p: FastifyRequest, r: FastifyReply) => {

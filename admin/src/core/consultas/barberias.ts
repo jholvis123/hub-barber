@@ -31,6 +31,19 @@ export function useActualizarBarberia(id: string) {
   });
 }
 
+export function useEliminarBarberia(id: string) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (confirmacion: string) => barberiasApi.eliminar(id, confirmacion),
+    onSuccess: () => {
+      cliente.setQueryData<BarberiaAdmin[]>(claves.barberias, (lista) => lista?.filter((b) => b.id !== id));
+      cliente.removeQueries({ queryKey: claves.barberia(id) });
+      void cliente.invalidateQueries({ queryKey: claves.usuarios });
+      void cliente.invalidateQueries({ queryKey: ["actividad"] });
+    },
+  });
+}
+
 export function useFotoEntrada(id: string) {
   const cliente = useQueryClient();
   const guardar = (b: BarberiaAdmin) => {

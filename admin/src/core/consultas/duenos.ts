@@ -21,3 +21,14 @@ export function useCambiarActivoDueno(barberiaId: string) {
     onSuccess: () => void cliente.invalidateQueries({ queryKey: claves.duenos(barberiaId) }),
   });
 }
+
+export function useEliminarDueno(barberiaId: string) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (duenoId: string) => duenosApi.eliminar(barberiaId, duenoId),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: claves.duenos(barberiaId) });
+      void cliente.invalidateQueries({ queryKey: claves.usuarios });
+    },
+  });
+}

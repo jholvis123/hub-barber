@@ -43,6 +43,7 @@ function memoria() {
         .filter((a) => a.rol === "DUENO" && a.barberiaId === barberiaId)
         .map((a) => ({ id: a.id, correo: a.correo, nombre: a.nombre, activo: a.activo, ultimoIngresoEn: null })),
     cambiarActivo: async (id, activo) => void (admins.get(id)!.activo = activo),
+    eliminarCuentaEquipo: async (id) => admins.get(id)?.rol !== "SUPERADMIN" && admins.delete(id),
     listarEquipo: async () => [],
     cambiarActivoCerrandoSesiones: async (id, activo) => void (admins.get(id)!.activo = activo),
   };
@@ -226,6 +227,16 @@ describe("cuentas de dueño", () => {
     await duenos.cambiarActivo(actor, "barberia-1", dueno.id, false);
     expect(m.admins.get(dueno.id)!.activo).toBe(false);
     expect(m.sesionesMap.size).toBe(0);
+  });
+
+  it("se eliminan solo desde su barbería", async () => {
+    const m = memoria();
+    const crear = new CrearAdministrador({ administradores: m.administradores, hasheador, auditoria: m.auditoria });
+    const duenos = new AdministrarDuenos({ administradores: m.administradores, sesiones: m.sesiones, crear, auditoria: m.auditoria });
+    const dueno = await duenos.crear(actor, "barberia-1", { correo: "chau@bar.bo", nombre: "Dueño", contrasena: CONTRASENA });
+    await expect(duenos.eliminar(actor, "barberia-2", dueno.id)).rejects.toThrow(/no existe/);
+    await duenos.eliminar(actor, "barberia-1", dueno.id);
+    expect(await duenos.listar("barberia-1")).toHaveLength(0);
   });
 
   it("el dueño no puede cambiar slug, tema, estilos, WhatsApp de Meta ni el estado", () => {

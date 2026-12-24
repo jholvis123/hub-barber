@@ -1,5 +1,6 @@
 import type { BaseDatos } from "../prisma.js";
 import { leerMedia } from "./repositorio-media-servicio-prisma.js";
+import type { ResultadoEliminacion } from "../../../application/compartido/dto/resultado-eliminacion.js";
 import type { FilaServicio, RepositorioServiciosAdmin, ServicioAdminLeido } from "../../../application/servicios/puertos/repositorio-servicios-admin.js";
 
 const SELECCION = {
@@ -35,12 +36,12 @@ export class RepositorioServiciosAdminPrisma implements RepositorioServiciosAdmi
   }
 
   async listar(barberiaId: string): Promise<ServicioAdminLeido[]> {
-    const filas = await this.db.servicio.findMany({ where: { barberiaId }, orderBy: [{ orden: "asc" }, { nombre: "asc" }], select: SELECCION });
+    const filas = await this.db.servicio.findMany({ where: { barberiaId, eliminadoEn: null }, orderBy: [{ orden: "asc" }, { nombre: "asc" }], select: SELECCION });
     return filas.map(aLeido);
   }
 
   async obtener(barberiaId: string, servicioId: string): Promise<ServicioAdminLeido | null> {
-    const fila = await this.db.servicio.findFirst({ where: { id: servicioId, barberiaId }, select: SELECCION });
+    const fila = await this.db.servicio.findFirst({ where: { id: servicioId, barberiaId, eliminadoEn: null }, select: SELECCION });
     return fila ? aLeido(fila) : null;
   }
 
@@ -62,5 +63,25 @@ export class RepositorioServiciosAdminPrisma implements RepositorioServiciosAdmi
 
   async ordenar(barberiaId: string, ids: string[]): Promise<void> {
     await this.db.$transaction(ids.map((id, orden) => this.db.servicio.updateMany({ where: { id, barberiaId }, data: { orden } })));
+  }
+
+  async eliminar(barberiaId: string, servicioId: string): Promise<{ resultado: ResultadoEliminacion; claves: string[] } | null> {
+    return this.db.$transaction(async (tx) => {
+      // Bloquea el servicio para que no entre una reserva entre la revisión y el borrado.
+      const [fila] = await tx.$queryRaw<{ mediaClave: string | null; mediaPortada: string | null }[]>`
+        SELECT media_clave AS "mediaClave", media_portada AS "mediaPortada" FROM servicios
+        WHERE id = ${servicioId}::uuid AND barberia_id = ${barberiaId}::uuid AND eliminado_en IS NULL FOR UPDATE`;
+      if (!fila) return null;
+      const claves = [fila.mediaClave, fila.mediaPortada].filter((c): c is string => !!c);
+      if (await tx.reserva.findFirst({ where: { servicioId }, select: { id: true } })) {
+        await tx.barberoServicio.deleteMany({ where: { servicioId } });
+        await tx.servicio.update({ where: { id: servicioId }, data: {
+          activo: false, eliminadoEn: new Date(), mediaTipo: null, mediaClave: null, mediaPortada: null,
+        } });
+        return { resultado: "archivado" as const, claves };
+      }
+      await tx.servicio.delete({ where: { id: servicioId } });
+      return { resultado: "eliminado" as const, claves };
+    });
   }
 }

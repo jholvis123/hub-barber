@@ -97,6 +97,11 @@ export class RepositorioAdministradoresPrisma implements RepositorioAdministrado
     }));
   }
 
+  async eliminarCuentaEquipo(id: string): Promise<boolean> {
+    const { count } = await this.db.administrador.deleteMany({ where: { id, rol: { not: "SUPERADMIN" } } });
+    return count > 0;
+  }
+
   async cambiarActivoCerrandoSesiones(id: string, activo: boolean): Promise<void> {
     await this.db.administrador.update({
       where: { id },

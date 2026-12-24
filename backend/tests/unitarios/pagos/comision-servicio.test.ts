@@ -35,6 +35,7 @@ function servicios(reglas: ReglasBarberia = reglasPorDefecto()) {
     },
     actualizar: async (_b, id, cambios) => void filas.set(id, { ...filas.get(id)!, ...cambios }),
     ordenar: async () => {},
+    eliminar: async (_b, id) => (filas.delete(id) ? { resultado: "eliminado" as const, claves: [] } : null),
   };
   return new AdministrarServicios(repo, auditoria, archivos, permisos(reglas));
 }
@@ -84,7 +85,7 @@ function barberos(reglas: ReglasBarberia = reglasPorDefecto()) {
     },
     crear: async (_b, fila, _s, acuerdo) => String(creados.push({ fila, acuerdo }) - 1),
     actualizar: async () => {},
-    eliminar: async () => [],
+    eliminar: async () => ({ resultado: "eliminado" as const, claves: [] }),
     asignarServicios: async () => {},
     ordenar: async () => {},
   };
