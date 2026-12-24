@@ -20,6 +20,11 @@ export function useCrearUsuario() {
   return useMutation({ mutationFn: (datos: DatosUsuarioPanel) => usuariosApi.crear(datos), onSuccess: alCambiar });
 }
 
+export function useEliminarUsuario() {
+  const alCambiar = useAlCambiar();
+  return useMutation({ mutationFn: (id: string) => usuariosApi.eliminar(id), onSuccess: alCambiar });
+}
+
 export function useCambiarActivoUsuario() {
   const alCambiar = useAlCambiar();
   return useMutation({

@@ -7,4 +7,5 @@ export const duenosApi = {
     pedirAdmin<DuenoAdmin>(`/barberias/${barberiaId}/duenos`, { metodo: "POST", cuerpo: datos }),
   cambiarActivo: (barberiaId: string, duenoId: string, activo: boolean) =>
     pedirAdmin<void>(`/barberias/${barberiaId}/duenos/${duenoId}`, { metodo: "PATCH", cuerpo: { activo } }),
+  eliminar: (barberiaId: string, duenoId: string) => pedirAdmin<void>(`/barberias/${barberiaId}/duenos/${duenoId}`, { metodo: "DELETE" }),
 };

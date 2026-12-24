@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { useCambiarActivoDueno, useCrearDueno, useDuenos } from "../../core/consultas/duenos";
+import { useCambiarActivoDueno, useCrearDueno, useDuenos, useEliminarDueno } from "../../core/consultas/duenos";
 import { fechaCorta } from "../../core/utilidades/zona-horaria";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
+import { BotonEliminar } from "../../ui/componentes/BotonEliminar";
+import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Campo } from "../../ui/componentes/Campo";
 import { Dialogo } from "../../ui/componentes/Dialogo";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
@@ -13,6 +15,7 @@ import { Tarjeta } from "../../ui/componentes/Tarjeta";
 export function SeccionDuenos({ barberiaId, zona }: { barberiaId: string; zona: string }) {
   const duenos = useDuenos(barberiaId);
   const cambiarActivo = useCambiarActivoDueno(barberiaId);
+  const eliminar = useEliminarDueno(barberiaId);
   const [creando, setCreando] = useState(false);
 
   return (
@@ -56,6 +59,11 @@ export function SeccionDuenos({ barberiaId, zona }: { barberiaId: string; zona: 
               >
                 {d.activo ? "Desactivar" : "Activar"}
               </Boton>
+              <ConfirmarAccion titulo={`Eliminar a ${d.nombre}`} textoConfirmar="Eliminar dueño" peligro
+                mensaje={`${d.correo} ya no podrá entrar al panel y se cierran sus sesiones. Lo que hizo queda en la actividad.`}
+                alConfirmar={() => eliminar.mutateAsync(d.id).then(() => avisar(`${d.nombre}: eliminado.`), avisarError)}>
+                {(abrir) => <BotonEliminar etiqueta={`Eliminar a ${d.nombre}`} onClick={abrir} disabled={eliminar.isPending} />}
+              </ConfirmarAccion>
             </li>
           ))}
         </ul>

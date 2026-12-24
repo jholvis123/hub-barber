@@ -46,4 +46,10 @@ export class UsuarioAdminControlador {
     await this.casos.cambiarActivo(actorDe(p), usuarioId, esquemaCambio.parse(p.body).activo);
     return r.status(204).send();
   };
+
+  eliminar = async (p: FastifyRequest, r: FastifyReply) => {
+    const { usuarioId } = esquemaParams.parse(p.params);
+    await this.casos.eliminar(actorDe(p), usuarioId);
+    return r.status(204).send();
+  };
 }

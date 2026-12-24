@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {} from "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
@@ -28,6 +29,12 @@ export class BarberiaAdminControlador {
     return r.header("Cache-Control", "no-store").send({
       barberia: { id: b.id, nombre: b.nombre, temaId: b.temaId, colorPrimario: b.marca.colorPrimario ?? null, activa: b.activa, urlReserva: b.urlReserva },
     });
+  };
+
+  eliminar = async (p: FastifyRequest, r: FastifyReply) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    const { confirmacion } = z.object({ confirmacion: z.string().max(200) }).parse(p.body ?? {});
+    return r.send(await this.casos.eliminar(actorDe(p), barberiaId, confirmacion));
   };
 
   crear = async (p: FastifyRequest, r: FastifyReply) => {

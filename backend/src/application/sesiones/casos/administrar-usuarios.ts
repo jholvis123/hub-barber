@@ -46,6 +46,19 @@ export class AdministrarUsuarios {
     return { id: creado.id };
   }
 
+  /** Borra la cuenta y cierra sus sesiones. La ficha del barbero, si tenía, no se toca. */
+  async eliminar(actor: Actor, id: string): Promise<void> {
+    const { administradores, auditoria } = this.deps;
+    const cuenta = await administradores.buscarPorId(id);
+    if (!cuenta || cuenta.rol === "SUPERADMIN" || !(await administradores.eliminarCuentaEquipo(id))) {
+      throw new ErrorNoEncontrado("Esa cuenta no existe");
+    }
+    await auditoria.registrar(actor, {
+      accion: "administrador.eliminar", entidad: "administrador", entidadId: id, barberiaId: cuenta.barberiaId,
+      detalles: { correo: cuenta.correo, rol: cuenta.rol },
+    });
+  }
+
   /** Quitar el acceso cierra sus sesiones abiertas al momento. */
   async cambiarActivo(actor: Actor, id: string, activo: boolean): Promise<void> {
     const { administradores, auditoria } = this.deps;

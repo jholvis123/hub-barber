@@ -1,4 +1,4 @@
-import type {
+import type { EliminacionAdmin,
   BarberoAdmin,
   BloqueoAdmin,
   BloqueoCreadoAdmin,
@@ -19,7 +19,7 @@ export const barberosApi = {
   actualizar: (barberiaId: string, barberoId: string, cambios: CambiosBarberoAdmin) =>
     pedirAdmin<BarberoAdmin>(`${base(barberiaId)}/${barberoId}`, { metodo: "PATCH", cuerpo: cambios }),
   eliminar: (barberiaId: string, barberoId: string) =>
-    pedirAdmin<void>(`${base(barberiaId)}/${barberoId}`, { metodo: "DELETE" }),
+    pedirAdmin<EliminacionAdmin>(`${base(barberiaId)}/${barberoId}`, { metodo: "DELETE" }),
   ordenar: (barberiaId: string, ids: string[]) => pedirAdmin<BarberoAdmin[]>(`${base(barberiaId)}/orden`, { metodo: "PUT", cuerpo: { ids } }),
   asignarServicios: (barberiaId: string, barberoId: string, servicioIds: string[]) =>
     pedirAdmin<BarberoAdmin>(`${base(barberiaId)}/${barberoId}/servicios`, { metodo: "PUT", cuerpo: { servicioIds } }),

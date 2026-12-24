@@ -1,3 +1,4 @@
+import type { ResultadoEliminacion } from "../../compartido/dto/resultado-eliminacion.js";
 import type { EstiloBarberos } from "../../../domain/barberos/estilo-barberos.js";
 import type { EstiloServicios } from "../../../domain/servicios/media-servicio.js";
 import type { Marca } from "../../../domain/barberias/configuracion-barberia.js";
@@ -56,6 +57,11 @@ export interface RepositorioBarberiasAdmin {
   crear(datos: FilaBarberia): Promise<string>;
   actualizar(id: string, cambios: Partial<FilaBarberia>): Promise<void>;
   /** undefined si la barbería no existe; null si no tiene foto. */
+  /**
+   * Sin citas, cobros, caja ni pagos se borra con todo lo suyo. Con historial se archiva: inactiva, fuera del panel,
+   * sin WhatsApp, con el enlace libre y sin acceso para su equipo. Devuelve las fotos que ya no se usan. null si no existe.
+   */
+  eliminar(id: string): Promise<{ resultado: ResultadoEliminacion; claves: string[] } | null>;
   fotoEntrada(id: string): Promise<string | null | undefined>;
   guardarFotoEntrada(id: string, clave: string | null): Promise<void>;
 }

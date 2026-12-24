@@ -442,3 +442,8 @@ export interface AcuerdosBarbero {
   /** Cambio que empieza el próximo periodo. */
   programado: AcuerdoPagoGuardado | null;
 }
+
+/** Resultado de «Eliminar»: «archivado» cuando tenía historial (deja de verse, pero sus registros se conservan). */
+export interface EliminacionAdmin {
+  resultado: "eliminado" | "archivado";
+}

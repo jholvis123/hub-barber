@@ -13,6 +13,7 @@ import {
   validarNombreServicio,
 } from "../../../domain/servicios/reglas-servicio.js";
 import { aMediaDto } from "../dto/media-servicio.dto.js";
+import type { EliminacionDto } from "../../compartido/dto/resultado-eliminacion.js";
 import type { CambiosServicio, DatosServicio, ServicioAdminDto } from "../dto/servicio-admin.dto.js";
 import type { FilaServicio, RepositorioServiciosAdmin, ServicioAdminLeido } from "../puertos/repositorio-servicios-admin.js";
 
@@ -87,6 +88,18 @@ export class AdministrarServicios {
     await this.repositorio.ordenar(barberiaId, ids);
     await this.auditoria.registrar(actor, { accion: "servicio.ordenar", entidad: "servicio", barberiaId, detalles: { ids } });
     return this.listar(barberiaId);
+  }
+
+  /** Sin citas se borra; con citas se archiva: sale del panel, la web y el bot, y las citas pasadas lo siguen nombrando. */
+  async eliminar(actor: Actor, barberiaId: string, servicioId: string): Promise<EliminacionDto> {
+    const hecho = await this.repositorio.eliminar(barberiaId, servicioId);
+    if (!hecho) throw new ErrorNoEncontrado("El servicio no existe");
+    await this.auditoria.registrar(actor, {
+      accion: "servicio.eliminar", entidad: "servicio", entidadId: servicioId, barberiaId, detalles: { resultado: hecho.resultado },
+    });
+    const carpeta = `barberias/${barberiaId}/`;
+    await Promise.allSettled(hecho.claves.filter((c) => c.startsWith(carpeta)).map((c) => this.archivos.eliminar(c)));
+    return { resultado: hecho.resultado };
   }
 
   /** Poner o cambiar el % de un servicio es parte del pago al equipo: mismo permiso que los acuerdos. */

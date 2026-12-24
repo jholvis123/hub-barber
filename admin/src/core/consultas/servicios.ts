@@ -29,6 +29,20 @@ export function useActualizarServicio(barberiaId: string) {
   });
 }
 
+export function useEliminarServicio(barberiaId: string) {
+  const cliente = useQueryClient();
+  const refrescar = useRefrescar(barberiaId);
+  return useMutation({
+    mutationFn: (servicioId: string) => serviciosApi.eliminar(barberiaId, servicioId),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: claves.servicios(barberiaId) });
+      // Los barberos muestran qué servicios hacen.
+      void cliente.invalidateQueries({ queryKey: claves.barberos(barberiaId) });
+      refrescar();
+    },
+  });
+}
+
 export function useOrdenarServicios(barberiaId: string) {
   const cliente = useQueryClient();
   return useMutation({
