@@ -19,16 +19,20 @@ export function detalleSellos(t: Pick<TarjetaClienteAviso, "faltan" | "premio" |
   return `Te ${t.faltan === 1 ? "falta" : "faltan"} ${visitas} para tu premio: ${t.premio.toLowerCase()}.`;
 }
 
-/** Aviso al cliente después de sumar un sello. */
-export function selloSumado(t: TarjetaClienteAviso, barberia: string): MensajeSaliente {
+/** Aviso al cliente después de sumar un sello. Con imagen, la fila de puntos sobra: los sellos se ven en la tarjeta. */
+export function textoSelloSumado(t: TarjetaClienteAviso, barberia: string, conImagen = false): string {
   const lineas = [
     `${saludo(t)} ✂️`,
     `Sumaste un sello en *${barberia}*: llevas *${Math.min(t.sellos, t.meta)}/${t.meta}*.`,
-    filaSellos(t),
+    ...(conImagen ? [] : [filaSellos(t)]),
     "",
     detalleSellos(t),
   ];
-  return { tipo: "texto", texto: lineas.join("\n") };
+  return lineas.join("\n");
+}
+
+export function selloSumado(t: TarjetaClienteAviso, barberia: string): MensajeSaliente {
+  return { tipo: "texto", texto: textoSelloSumado(t, barberia) };
 }
 
 /** Parámetros de la plantilla de sellos: nombre, barbería, "5/6", detalle. */

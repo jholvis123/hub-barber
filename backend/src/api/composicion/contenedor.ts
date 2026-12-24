@@ -154,7 +154,8 @@ import { RegistroMensajesPrisma } from "../../infrastructure/persistencia/bot-wh
 import { ProgramadorAvisosCola } from "../../infrastructure/mensajeria/whatsapp/programador-avisos-cola.js";
 import { CanalWhatsappConsola } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-consola.js";
 import { CanalWhatsappPorBarberia } from "../../infrastructure/mensajeria/whatsapp/canal-whatsapp-por-barberia.js";
-import { imagenTarjetaSellos, MediosWhatsapp } from "../../infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
+import { MediosWhatsapp } from "../../infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
+import { dibujarTarjetaSellos } from "../../infrastructure/tarjetas/tarjeta-sellos.js";
 import { ConexionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conexiones-whatsapp-prisma.js";
 import { ConversacionesWhatsappPrisma } from "../../infrastructure/persistencia/bot-whatsapp/conversaciones-whatsapp-prisma.js";
 import { AdministrarWhatsapp } from "../../application/bot-whatsapp/casos/administrar-whatsapp.js";
@@ -195,6 +196,7 @@ import { AdministrarCaja } from "../../application/caja/casos/administrar-caja.j
 import { CerrarCita } from "../../application/caja/casos/cerrar-cita.js";
 import { RepositorioCajaPrisma } from "../../infrastructure/persistencia/caja/repositorio-caja-prisma.js";
 import { RepositorioCobrosPrisma } from "../../infrastructure/persistencia/caja/repositorio-cobros-prisma.js";
+import { ConsultasDiaCajaPrisma } from "../../infrastructure/persistencia/caja/consultas-dia-caja-prisma.js";
 import { RepositorioCitaRapidaPrisma } from "../../infrastructure/persistencia/caja/repositorio-cita-rapida-prisma.js";
 import { RegistrarCitaRapida } from "../../application/caja/casos/registrar-cita-rapida.js";
 import { CitaRapidaChat } from "../../application/bot-whatsapp/casos/cita-rapida-chat.js";
@@ -463,7 +465,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
       redes: recordatorioRedes,
       tarjetaSellos: tarjetaSellos.porTelefono.bind(tarjetaSellos),
-      imagenSellos: imagenTarjetaSellos,
+      imagenSellos: dibujarTarjetaSellos,
       ultimasVisitas: consultasReserva.ultimasVisitasDelCliente.bind(consultasReserva),
       agendaEquipo: async (barberia, telefono, fecha, deBarbero) => {
         const [propios, telefonoDueno] = await Promise.all([
@@ -545,6 +547,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const administrarCaja = new AdministrarCaja({
     caja: repositorioCaja,
     cobros: repositorioCobros,
+    dia: new ConsultasDiaCajaPrisma(db),
     notificador: new NotificadorCajaCola(cola, logger),
     auditoria,
     reloj,
@@ -629,6 +632,9 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         enviador,
         reloj,
         config: configMensajeria,
+        dibujar: dibujarTarjetaSellos,
+        enlaceReserva: async (barberia, telefono, nombre) => enlaceReserva(configMensajeria.urlFrontend, barberia.slug,
+          await firmador.firmarInvitacion({ barberiaId: barberia.id, telefono, nombre })),
       }),
       invitarRedes: new InvitarRedes({
         directorio, reservas: reservasCliente, fichas: guionBot, invitaciones: invitacionesRedes,

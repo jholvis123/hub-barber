@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { reglasPorDefecto, exigirPermiso, type ReglasBarberia } from "../../../src/domain/barberias/reglas-barberia.js";
 import { ErrorConflicto, ErrorNoAutorizado, ErrorReglaNegocio } from "../../../src/domain/compartido/error-dominio.js";
 import { estadoTarjeta, SALDO_VACIO, type SaldoSellos } from "../../../src/domain/fidelidad/tarjeta-sellos.js";
@@ -196,6 +196,27 @@ describe("aviso del sello por WhatsApp", () => {
     });
     return { caso, enviados };
   };
+
+  it("dentro de las 24 h manda la tarjeta dibujada con el botón de reservar; si no se puede dibujar, el texto", async () => {
+    const enviados: MensajeSaliente[] = [];
+    const dibujar = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    const base = {
+      directorio: { porId: async () => barberia },
+      tarjetas: { tarjeta: async () => t({ sellos: 2, faltan: 4 }) },
+      registro: { ultimoEntrante: async () => new Date("2026-12-20T10:00:00Z") } as never,
+      enviador: { enviar: async (_b: unknown, _t: unknown, m: MensajeSaliente) => (enviados.push(m), true) } as unknown as EnviadorMensajes,
+      reloj: { ahora: () => new Date("2026-12-20T12:00:00Z") },
+      config: { urlFrontend: "", horasRecordatorio: 2, plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null } },
+    };
+    await new AvisarSello({ ...base, dibujar, enlaceReserva: async () => "https://web/la-mafia?t=x" }).ejecutar({ barberiaId: BARBERIA, clienteId: "c1" });
+    expect(dibujar).toHaveBeenCalledWith({ barberia: "La Mafia", sellos: 2, meta: 6, premio: "Corte gratis", premioListo: false });
+    expect(enviados[0]).toMatchObject({ tipo: "enlace", textoBoton: "Reservar mi cita", url: "https://web/la-mafia?t=x", imagen: new Uint8Array([1, 2, 3]) });
+    // Con imagen no se repite la fila de puntos: los sellos se ven en la tarjeta.
+    expect(enviados[0]!.tipo === "enlace" && enviados[0]!.cuerpo).not.toContain("●");
+
+    await new AvisarSello({ ...base, dibujar: async () => { throw new Error("sin fuentes"); } }).ejecutar({ barberiaId: BARBERIA, clienteId: "c1" });
+    expect(enviados[1]!.tipo).toBe("texto");
+  });
 
   it("texto dentro de las 24 h; fuera, la plantilla si existe", async () => {
     const dentro = avisar(new Date("2026-12-20T10:00:00Z"), null);
