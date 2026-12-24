@@ -1,11 +1,13 @@
 import { diferenciaAlContar, efectivoEsperado, type MotivoSalida, type MotivoSalidaManual } from "../../../domain/caja/caja.js";
 import { Dinero } from "../../../domain/compartido/dinero.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
-import { etiquetaHora, minutoLocal } from "../../../domain/compartido/zona-horaria.js";
+import { resumirDia, situacionCita } from "../../../domain/caja/dia-caja.js";
+import { etiquetaHora, fechaLocal, instanteDesdeHoraLocal, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
 import type { RegistroAuditoria } from "../../compartido/puertos/registro-auditoria.js";
 import type { Reloj } from "../../compartido/puertos/reloj.js";
 import type { Actor } from "../../compartido/seguridad/actor.js";
-import type { CajaDto, MovimientoCajaDto, VistaCajaDto } from "../dto/caja.dto.js";
+import type { CajaDto, MovimientoCajaDto, ResumenDiaDto, VistaCajaDto } from "../dto/caja.dto.js";
+import type { ConsultasDiaCaja } from "../puertos/consultas-dia-caja.js";
 import type { NotificadorCaja } from "../puertos/notificador-caja.js";
 import type { CajaLeida, RepositorioCaja } from "../puertos/repositorio-caja.js";
 import type { RepositorioCobros } from "../puertos/repositorio-cobros.js";
@@ -24,6 +26,7 @@ const TITULOS_SALIDA: Record<MotivoSalida, string> = {
 export interface DependenciasCaja {
   caja: RepositorioCaja;
   cobros: Pick<RepositorioCobros, "porCobrar" | "barberoActivo">;
+  dia: ConsultasDiaCaja;
   notificador: NotificadorCaja;
   auditoria: RegistroAuditoria;
   reloj: Reloj;
@@ -43,13 +46,23 @@ export class AdministrarCaja {
   async ver(barberiaId: string): Promise<VistaCajaDto> {
     const barberia = await this.barberia(barberiaId);
     const desde = new Date(this.d.reloj.ahora().getTime() - DIAS_POR_COBRAR * 86_400_000);
-    const [caja, porCobrar] = await Promise.all([this.d.caja.actual(barberiaId), this.d.cobros.porCobrar(barberiaId, desde)]);
+    const hoy = this.hoy(barberia.zonaHoraria);
+    const [caja, porCobrar, dia] = await Promise.all([
+      this.d.caja.actual(barberiaId), this.d.cobros.porCobrar(barberiaId, desde), this.d.dia.dia(barberiaId, hoy.desde, hoy.hasta),
+    ]);
     const dinero = (c: number) => Dinero.deCentavos(c, barberia.moneda).formatear();
     return {
       moneda: barberia.moneda,
       caja: caja ? await this.aDto(caja, barberia) : null,
       porCobrar: porCobrar.map((c) => ({ ...c, inicio: c.inicio.toISOString(), precioTexto: dinero(c.precioCentavos) })),
+      hoy: resumenDto(dia, dinero),
     };
+  }
+
+  /** El día local de la barbería, de medianoche a medianoche. */
+  private hoy(zona: string): { desde: Date; hasta: Date } {
+    const fecha = fechaLocal(this.d.reloj.ahora(), zona);
+    return { desde: instanteDesdeHoraLocal(fecha, 0, zona), hasta: instanteDesdeHoraLocal(sumarDias(fecha, 1), 0, zona) };
   }
 
   /** Resumen de una caja (para el aviso al dueño). */
@@ -60,9 +73,12 @@ export class AdministrarCaja {
   }
 
   async abrir(actor: Actor, barberiaId: string, inicialCentavos: number): Promise<VistaCajaDto> {
-    await this.barberia(barberiaId);
+    const barberia = await this.barberia(barberiaId);
     validarMonto(inicialCentavos, 0, "El cambio inicial no es válido");
-    const caja = await this.d.caja.abrir({ barberiaId, inicialCentavos, abiertaPorId: actor.administradorId, en: this.d.reloj.ahora() });
+    // Lo cobrado hoy antes de abrir (y los registros rápidos pendientes) entra en esta caja.
+    const caja = await this.d.caja.abrir({
+      barberiaId, inicialCentavos, abiertaPorId: actor.administradorId, en: this.d.reloj.ahora(), sueltosDesde: this.hoy(barberia.zonaHoraria).desde,
+    });
     await this.auditar(actor, barberiaId, caja.id, "caja.abrir", { inicialCentavos });
     return this.ver(barberiaId);
   }
@@ -198,6 +214,28 @@ export class AdministrarCaja {
   private auditar(actor: Actor, barberiaId: string, cajaId: string, accion: string, detalles: Record<string, unknown>) {
     return this.d.auditoria.registrar(actor, { accion, entidad: "caja", entidadId: cajaId, barberiaId, detalles });
   }
+}
+
+function resumenDto(dia: Awaited<ReturnType<ConsultasDiaCaja["dia"]>>, dinero: (c: number) => string): ResumenDiaDto {
+  const r = resumirDia(dia.cobros, dia.citas, dia.adelantosRecibidosCentavos);
+  return {
+    servicios: r.servicios, cobradoCentavos: r.cobradoCentavos, efectivoCentavos: r.efectivoCentavos, qrCentavos: r.qrCentavos,
+    adelantosRecibidosCentavos: r.adelantosRecibidosCentavos, faltaCobrarCentavos: r.faltaCobrarCentavos,
+    sinCaja: { ...r.sinCaja, texto: dinero(r.sinCaja.centavos) },
+    textos: {
+      cobrado: dinero(r.cobradoCentavos), efectivo: dinero(r.efectivoCentavos), qr: dinero(r.qrCentavos),
+      adelantos: dinero(r.adelantosRecibidosCentavos), faltaCobrar: dinero(r.faltaCobrarCentavos),
+    },
+    porBarbero: r.porBarbero.map((b) => ({ ...b, textos: { cobrado: dinero(b.cobradoCentavos), comision: dinero(b.comisionCentavos) } })),
+    agenda: [...dia.citas].sort((a, b) => a.inicio.getTime() - b.inicio.getTime()).map((c) => {
+      const monto = c.cobradoCentavos ?? c.precioCentavos;
+      return {
+        reservaId: c.reservaId, inicio: c.inicio.toISOString(), cliente: c.dePaso ? "Cliente de paso" : c.cliente ?? "Cliente",
+        servicio: c.servicio, barbero: c.barbero, situacion: situacionCita(c), montoCentavos: monto, montoTexto: dinero(monto),
+        adelantoCentavos: c.adelantoCentavos,
+      };
+    }),
+  };
 }
 
 function validarMonto(centavos: number, min: number, mensaje: string): void {

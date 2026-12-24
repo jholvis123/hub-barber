@@ -243,6 +243,7 @@ function mundo(opciones: { estado?: EstadoReserva; reglas?: ReglasBarberia; acue
   const caja = new AdministrarCaja({
     caja: repoCaja,
     cobros: repoCobros,
+    dia: { dia: async () => ({ cobros: [], citas: [], adelantosRecibidosCentavos: 0 }) },
     notificador: { cajaCerrada: async (e) => void avisos.push(e.cajaId) },
     auditoria,
     reloj,

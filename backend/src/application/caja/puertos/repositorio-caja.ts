@@ -40,8 +40,11 @@ export interface RepositorioCaja {
   abierta(barberiaId: string): Promise<CajaLeida | null>;
   porId(barberiaId: string, cajaId: string): Promise<CajaLeida | null>;
   movimientos(cajaId: string): Promise<{ cobros: CobroDeCaja[]; salidas: SalidaDeCaja[] }>;
-  /** Lanza ErrorConflicto si ya hay una abierta. */
-  abrir(datos: { barberiaId: string; inicialCentavos: number; abiertaPorId: string | null; en: Date }): Promise<CajaLeida>;
+  /**
+   * Lanza ErrorConflicto si ya hay una abierta. Suma a la nueva caja los cobros sueltos (sin caja) hechos desde
+   * `sueltosDesde` y los registros rápidos sin caja de cualquier día.
+   */
+  abrir(datos: { barberiaId: string; inicialCentavos: number; abiertaPorId: string | null; en: Date; sueltosDesde: Date }): Promise<CajaLeida>;
   agregarSalida(datos: {
     cajaId: string;
     motivo: MotivoSalida;

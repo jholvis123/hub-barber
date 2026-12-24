@@ -410,10 +410,52 @@ export interface CitaPorCobrar {
   adelantoCentavos?: number;
 }
 
+export interface BarberoDelDia {
+  barbero: { id: string; nombre: string };
+  /** Servicios cobrados hoy. */
+  atendidos: number;
+  /** Citas de hoy que faltan atender o cobrar. */
+  pendientes: number;
+  cobradoCentavos: number;
+  comisionCentavos: number;
+  textos: { cobrado: string; comision: string };
+}
+
+export type SituacionCitaDia = "cobrada" | "rapida" | "por-cobrar" | "por-atender" | "no-vino";
+
+export interface CitaDelDia {
+  reservaId: string;
+  inicio: string;
+  cliente: string;
+  servicio: string;
+  barbero: { id: string; nombre: string };
+  situacion: SituacionCitaDia;
+  /** Lo cobrado, o el precio si todavía no se cobró. */
+  montoCentavos: number;
+  montoTexto: string;
+  adelantoCentavos: number;
+}
+
+/** El día completo, con o sin caja abierta. */
+export interface ResumenDiaCaja {
+  servicios: number;
+  cobradoCentavos: number;
+  efectivoCentavos: number;
+  qrCentavos: number;
+  adelantosRecibidosCentavos: number;
+  faltaCobrarCentavos: number;
+  /** Cobros de hoy hechos sin caja abierta: entran en la caja al abrirla. */
+  sinCaja: { cobros: number; centavos: number; texto: string };
+  textos: { cobrado: string; efectivo: string; qr: string; adelantos: string; faltaCobrar: string };
+  porBarbero: BarberoDelDia[];
+  agenda: CitaDelDia[];
+}
+
 export interface VistaCaja {
   moneda: string;
   caja: CajaPanel | null;
   porCobrar: CitaPorCobrar[];
+  hoy: ResumenDiaCaja;
 }
 
 export interface DatosSalidaCaja {

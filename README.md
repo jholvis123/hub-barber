@@ -151,6 +151,20 @@ pnpm --dir backend admin:crear
 Una barbería nueva nace **inactiva** (no se ve en la web). Se activa cuando tiene al menos un barbero y un servicio.
 
 
+### Caja del día
+
+- Arriba, lo cobrado hoy (efectivo y QR), los adelantos aprobados hoy y lo que falta cobrar de la agenda, haya o no
+  caja abierta. Con la caja abierta, además, el efectivo que debe haber.
+- Lo cobrado hoy sin caja abierta se avisa y entra en la caja al abrirla (los registros rápidos sin caja, de cualquier día).
+- «Por barbero»: servicios hechos, los que le faltan, lo cobrado y la comisión que suma hoy.
+- «Agenda de hoy» con filtros: cobrada, registro rápido, por cobrar, por atender o no vino.
+
+### Tarjeta de sellos en WhatsApp
+
+Al sumar un sello, el cliente recibe la tarjeta como imagen (negro y dorado, el último lugar es el premio) con el texto
+debajo y el botón «Reservar mi cita». La imagen no lleva el nombre ni el teléfono del cliente. Si la barbería apagó las
+imágenes del bot, o no se puede dibujar, va solo el texto. Fuera de las 24 h se usa la plantilla, como antes.
+
 ### Registro rápido (cliente sin cita)
 
 Para un cliente que llegó sin reserva y ya fue atendido. Solo el dueño (y el superadmin).

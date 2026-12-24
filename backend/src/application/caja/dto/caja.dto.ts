@@ -1,4 +1,5 @@
 import type { MotivoSalida } from "../../../domain/caja/caja.js";
+import type { SituacionCita } from "../../../domain/caja/dia-caja.js";
 import type { MetodoCobro, QuienDescuenta } from "../../../domain/pagos/comision.js";
 import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
 
@@ -74,10 +75,47 @@ export interface CitaPorCobrarDto {
   cliente: { nombre: string | null; telefono: string };
 }
 
+export interface BarberoDelDiaDto {
+  barbero: { id: string; nombre: string };
+  atendidos: number;
+  pendientes: number;
+  cobradoCentavos: number;
+  comisionCentavos: number;
+  textos: { cobrado: string; comision: string };
+}
+
+export interface CitaDelDiaDto {
+  reservaId: string;
+  inicio: string;
+  cliente: string;
+  servicio: string;
+  barbero: { id: string; nombre: string };
+  situacion: SituacionCita;
+  /** Lo cobrado, o el precio si todavía no se cobró. */
+  montoCentavos: number;
+  montoTexto: string;
+  adelantoCentavos: number;
+}
+
+/** El día completo: lo cobrado (con o sin caja), lo que falta y el detalle por barbero. */
+export interface ResumenDiaDto {
+  servicios: number;
+  cobradoCentavos: number;
+  efectivoCentavos: number;
+  qrCentavos: number;
+  adelantosRecibidosCentavos: number;
+  faltaCobrarCentavos: number;
+  sinCaja: { cobros: number; centavos: number; texto: string };
+  textos: { cobrado: string; efectivo: string; qr: string; adelantos: string; faltaCobrar: string };
+  porBarbero: BarberoDelDiaDto[];
+  agenda: CitaDelDiaDto[];
+}
+
 export interface VistaCajaDto {
   moneda: string;
   caja: CajaDto | null;
   porCobrar: CitaPorCobrarDto[];
+  hoy: ResumenDiaDto;
 }
 
 export interface DatosDevolucionDto {
