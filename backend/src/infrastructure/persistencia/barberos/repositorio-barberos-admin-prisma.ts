@@ -82,7 +82,11 @@ export class RepositorioBarberosAdminPrisma implements RepositorioBarberosAdmin 
   }
 
   async actualizar(barberiaId: string, barberoId: string, cambios: Partial<FilaBarbero>): Promise<void> {
-    await this.db.barbero.updateMany({ where: { id: barberoId, barberiaId }, data: cambios });
+    await this.db.$transaction(async (tx) => {
+      // La fecha de baja se anota solo al pasar de activo a inactivo (no se pisa si ya lo estaba); al reactivarlo se borra.
+      if (cambios.activo === false) await tx.barbero.updateMany({ where: { id: barberoId, barberiaId, activo: true }, data: { inactivoDesde: new Date() } });
+      await tx.barbero.updateMany({ where: { id: barberoId, barberiaId }, data: { ...cambios, ...(cambios.activo === true ? { inactivoDesde: null } : {}) } });
+    });
   }
 
   async eliminar(barberiaId: string, barberoId: string): Promise<{ resultado: ResultadoEliminacion; claves: string[] } | null> {
@@ -115,6 +119,7 @@ export class RepositorioBarberosAdminPrisma implements RepositorioBarberosAdmin 
         await tx.barberoServicio.deleteMany({ where: { barberoId } });
         await tx.trabajoBarbero.deleteMany({ where: { barberoId } });
         await tx.administrador.updateMany({ where: { barberoId }, data: { activo: false, versionAcceso: { increment: 1 } } });
+        await tx.barbero.updateMany({ where: { id: barberoId, inactivoDesde: null }, data: { inactivoDesde: new Date() } });
         await tx.barbero.update({ where: { id: barberoId }, data: {
           activo: false, eliminadoEn: new Date(), fotoRetrato: null, fotoCuerpo: null,
         } });

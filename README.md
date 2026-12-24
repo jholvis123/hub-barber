@@ -186,6 +186,8 @@ Servicios, barberos, barberías, dueños y cuentas del panel tienen **Eliminar**
   conservan y lo siguen nombrando. Columnas `eliminado_en` / `eliminada_en`.
 - **Barbero**: no hace falta desactivarlo antes. Si tiene citas próximas, primero hay que pasarlas a otro barbero o
   cancelarlas. Al eliminarlo pierde su acceso al panel.
+- **Sueldo al dar de baja**: si un barbero con sueldo (o sueldo + %) se desactiva o elimina a mitad del periodo, sigue
+  en Pagos del equipo y su sueldo se cuenta hasta ese día (con «sueldo proporcional»; si no, el periodo entero).
 - **Barbería** (solo el superadmin): hay que escribir su nombre exacto. Con historial, su equipo pierde el acceso, se
   desconecta su WhatsApp y su enlace queda libre para otra barbería.
 - **Dueños y cuentas del panel**: se borra la cuenta y se cierran sus sesiones; lo que hizo queda en la actividad.

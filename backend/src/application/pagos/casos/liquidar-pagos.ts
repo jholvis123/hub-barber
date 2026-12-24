@@ -224,14 +224,19 @@ export class LiquidarPagos {
       ...pendientes.adelantos.map((c) => c.barberoId),
       ...saldos.keys(),
     ]);
+    const tramosDe = (barberoId: string) => {
+      // El acuerdo vigente al empezar el periodo y los que empezaron dentro.
+      const suyos = acuerdos.filter((a) => a.barberoId === barberoId);
+      return suyos.slice(Math.max(0, suyos.findLastIndex((a) => a.desde <= abierto.desde)));
+    };
+    // Entra también el que se dio de baja dentro del periodo y tenía sueldo: le toca hasta ese día.
+    const bajaConSueldo = (b: BarberoLiquidable) => !b.activo && !!b.inactivoDesde && b.inactivoDesde > abierto.desde
+      && tramosDe(b.id).some((t) => t.sueldoCentavos > 0 && (t.modalidad === "sueldo" || t.modalidad === "mixta"));
     return barberos
-      .filter((b) => b.activo || conPendientes.has(b.id))
+      .filter((b) => b.activo || conPendientes.has(b.id) || bajaConSueldo(b))
       .map((barbero) => {
         const propios = <T extends { barberoId: string }>(lista: T[]) => lista.filter((x) => x.barberoId === barbero.id);
-        // El acuerdo vigente al empezar el periodo y los que empezaron dentro.
-        const suyos = propios(acuerdos);
-        const primero = suyos.findLastIndex((a) => a.desde <= abierto.desde);
-        const tramos = suyos.slice(Math.max(0, primero));
+        const tramos = tramosDe(barbero.id);
         const calculo = calcularLiquidacion({
           desde: abierto.desde,
           hasta: abierto.hasta,
@@ -246,6 +251,7 @@ export class LiquidarPagos {
           faltas: faltas[barbero.id] ?? 0,
           saldoAnteriorCentavos: saldos.get(barbero.id) ?? 0,
           reglas: reglas.pagos,
+          bajaEn: barbero.activo ? null : barbero.inactivoDesde,
         });
         const vigente = tramos.at(-1) ?? null;
         const sueldo = vigente && vigente.sueldoCentavos > 0 ? dinero(vigente.sueldoCentavos) : null;

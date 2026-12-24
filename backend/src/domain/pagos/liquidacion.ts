@@ -36,6 +36,8 @@ export interface DatosLiquidacion {
   /** Lo que quedó debiendo del periodo anterior (≤ 0). */
   saldoAnteriorCentavos: number;
   reglas: { sueldoProporcional: boolean; descontarFaltas: boolean };
+  /** Desde cuándo está desactivado o archivado (null si está activo). */
+  bajaEn?: Date | null;
 }
 
 export type TipoLinea = "sueldo" | "faltas" | "comisiones" | "servicios" | "devolucion" | "adelantos" | "saldo";
@@ -67,6 +69,7 @@ const TIENE_SUELDO: readonly ModalidadPago[] = ["sueldo", "mixta"];
  * Lo que le toca a un barbero por un periodo.
  * - Sueldo: cada acuerdo con sueldo cuenta por la parte del periodo en que rigió. Si entró a mitad de
  *   periodo y el sueldo no es proporcional, el primer tramo cuenta desde el inicio del periodo.
+ *   Si se le dio de baja a mitad de periodo y el sueldo es proporcional, cuenta hasta ese día.
  * - Faltas: si las reglas lo piden, cada falta resta un día del sueldo (nunca más que el sueldo).
  * - Comisiones: las congeladas en cada cobro, agrupadas por % para que se vea cada tramo.
  * - Se restan las devoluciones que fueron su falla, los adelantos y lo que quedó debiendo antes.
@@ -78,8 +81,11 @@ export function calcularLiquidacion(d: DatosLiquidacion): CalculoLiquidacion {
   // ── sueldo ──
   let sueldo = 0;
   let sueldoDiario = 0;
+  // De baja antes de empezar el periodo: no le toca sueldo. A mitad: se cuenta hasta ese día si el sueldo es proporcional.
+  const baja = d.bajaEn ? d.bajaEn.getTime() : Infinity;
+  const corteBaja = d.reglas.sueldoProporcional ? baja : baja <= d.desde.getTime() ? baja : Infinity;
   d.tramos.forEach((tramo, i) => {
-    const siguiente = d.tramos[i + 1]?.desde.getTime() ?? Infinity;
+    const siguiente = Math.min(d.tramos[i + 1]?.desde.getTime() ?? Infinity, corteBaja);
     if (!TIENE_SUELDO.includes(tramo.modalidad) || tramo.sueldoCentavos <= 0) return;
     const primero = i === 0;
     const inicio = primero && !d.reglas.sueldoProporcional ? d.desde.getTime() : Math.max(tramo.desde.getTime(), d.desde.getTime());
@@ -90,7 +96,8 @@ export function calcularLiquidacion(d: DatosLiquidacion): CalculoLiquidacion {
   });
   if (sueldo > 0) {
     const parcial = sueldo !== ultimoSueldo(d.tramos);
-    lineas.push({ tipo: "sueldo", concepto: "Sueldo", nota: parcial ? "Por los días que rigió" : "Del periodo", montoCentavos: sueldo });
+    const hastaBaja = corteBaja < d.hasta.getTime();
+    lineas.push({ tipo: "sueldo", concepto: "Sueldo", nota: hastaBaja ? "Hasta el día de su baja" : parcial ? "Por los días que rigió" : "Del periodo", montoCentavos: sueldo });
   }
 
   let faltasCentavos = 0;

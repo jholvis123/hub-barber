@@ -87,6 +87,23 @@ describe("liquidación de un barbero", () => {
     expect(calcularLiquidacion({ ...base, tramos: entro22, reglas: { ...base.reglas, sueldoProporcional: false } }).sueldoCentavos).toBe(310000);
   });
 
+  it("dado de baja a mitad de periodo: sueldo hasta ese día; antes del periodo, nada", () => {
+    const tramos = [{ modalidad: "sueldo" as const, sueldoCentavos: 310000, porcentaje: 0, desde: new Date("2026-10-01T04:00:00Z") }];
+    // Baja el 11: 10 de 31 días.
+    const r = calcularLiquidacion({ ...base, tramos, bajaEn: new Date("2026-12-11T04:00:00Z") });
+    expect(r.sueldoCentavos).toBe(100000);
+    expect(r.lineas[0]).toMatchObject({ tipo: "sueldo", nota: "Hasta el día de su baja", montoCentavos: 100000 });
+    // Mixta: el sueldo se corta, las comisiones de lo que atendió se pagan enteras.
+    const mixta = calcularLiquidacion({ ...base, tramos: [{ ...tramos[0]!, modalidad: "mixta", porcentaje: 10 }], bajaEn: new Date("2026-12-11T04:00:00Z"),
+      cobros: [{ modalidad: "mixta", porcentajeComision: 10, comisionCentavos: 300 }] });
+    expect(mixta.totalCentavos).toBe(100300);
+    expect(calcularLiquidacion({ ...base, tramos, bajaEn: new Date("2026-11-20T04:00:00Z") }).sueldoCentavos).toBe(0);
+    // Sueldo no proporcional: si estuvo algún día del periodo, cobra el periodo entero.
+    const fijo = { ...base.reglas, sueldoProporcional: false };
+    expect(calcularLiquidacion({ ...base, tramos, reglas: fijo, bajaEn: new Date("2026-12-11T04:00:00Z") }).sueldoCentavos).toBe(310000);
+    expect(calcularLiquidacion({ ...base, tramos, reglas: fijo, bajaEn: new Date("2026-11-20T04:00:00Z") }).sueldoCentavos).toBe(0);
+  });
+
   it("un cambio a mitad de mes se paga por tramos", () => {
     const r = calcularLiquidacion({
       ...base,
@@ -185,8 +202,8 @@ function repositorioFalso(estado: { cierres: (CierreLeido & { liquidaciones: Liq
   const repo: RepositorioLiquidaciones = {
     barberia: async () => ({ nombre: "La Mafia", moneda: "BOB", zonaHoraria: ZONA }),
     barberos: async () => [
-      { id: MATEO, nombre: "Mateo", activo: true },
-      { id: SOFIA, nombre: "Sofía", activo: true },
+      { id: MATEO, nombre: "Mateo", activo: true, inactivoDesde: null },
+      { id: SOFIA, nombre: "Sofía", activo: true, inactivoDesde: null },
     ],
     ultimoCierre: async () => estado.cierres.at(-1) ?? null,
     cierrePorDesde: async (_b, desde) => estado.cierres.find((c) => c.desde.getTime() === desde.getTime()) ?? null,
