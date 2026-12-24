@@ -56,7 +56,12 @@ export class RepositorioCajaPrisma implements RepositorioCaja {
 
   async abrir(d: { barberiaId: string; inicialCentavos: number; abiertaPorId: string | null; en: Date }): Promise<CajaLeida> {
     const fila = await traducirUnicos(YA_ABIERTA, () =>
-      this.db.caja.create({ data: { barberiaId: d.barberiaId, inicialCentavos: d.inicialCentavos, abiertaPorId: d.abiertaPorId, abiertaEn: d.en } }),
+      this.db.$transaction(async (tx) => {
+        const caja = await tx.caja.create({ data: { barberiaId: d.barberiaId, inicialCentavos: d.inicialCentavos, abiertaPorId: d.abiertaPorId, abiertaEn: d.en } });
+        // Las citas rápidas registradas con la caja cerrada entran en la siguiente que se abre.
+        await tx.cobro.updateMany({ where: { barberiaId: d.barberiaId, cajaId: null, reserva: { cliente: { dePaso: true } } }, data: { cajaId: caja.id } });
+        return caja;
+      }),
     );
     return (await this.leer(fila))!;
   }

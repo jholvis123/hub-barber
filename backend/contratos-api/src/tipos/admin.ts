@@ -447,3 +447,29 @@ export interface AcuerdosBarbero {
 export interface EliminacionAdmin {
   resultado: "eliminado" | "archivado";
 }
+
+/** Registro rápido: cliente que llegó sin cita y ya fue atendido (solo el dueño). */
+export interface OpcionesCitaRapida {
+  moneda: string;
+  servicios: { id: string; nombre: string; duracionMin: number; precioCentavos: number }[];
+  barberos: { id: string; nombre: string }[];
+}
+
+export interface DatosCitaRapida {
+  servicioId: string;
+  barberoId: string;
+  /** Lo que pagó el cliente, aunque no sea el precio de lista. */
+  montoCentavos: number;
+}
+
+export interface CitaRapidaRegistrada {
+  reservaId: string;
+  servicio: string;
+  barbero: string;
+  cobradoTexto: string;
+  comisionCentavos: number;
+  comisionTexto: string;
+  porcentajeComision: number;
+  /** false: la caja estaba cerrada; el cobro entra en la próxima que se abra. */
+  enCaja: boolean;
+}

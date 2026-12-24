@@ -1,12 +1,13 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AdministrarCaja } from "../../../application/caja/casos/administrar-caja.js";
 import type { CerrarCita } from "../../../application/caja/casos/cerrar-cita.js";
+import type { RegistrarCitaRapida } from "../../../application/caja/casos/registrar-cita-rapida.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 import { actorDe } from "../sesiones/requerir-administrador.js";
-import { esquemaAbrirCaja, esquemaCerrarCaja, esquemaCerrarCita, esquemaParamsCobro, esquemaSalida } from "./caja-admin.esquemas.js";
+import { esquemaAbrirCaja, esquemaCerrarCaja, esquemaCerrarCita, esquemaCitaRapida, esquemaParamsCobro, esquemaSalida } from "./caja-admin.esquemas.js";
 
 export class CajaAdminControlador {
-  constructor(private readonly casos: { caja: AdministrarCaja; cerrarCita: CerrarCita }) {}
+  constructor(private readonly casos: { caja: AdministrarCaja; cerrarCita: CerrarCita; citaRapida: RegistrarCitaRapida }) {}
 
   ver = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
@@ -33,6 +34,16 @@ export class CajaAdminControlador {
   reabrir = async (p: FastifyRequest, r: FastifyReply) => {
     const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
     return r.send(await this.casos.caja.reabrir(actorDe(p), barberiaId));
+  };
+
+  opcionesCitaRapida = async (p: FastifyRequest, r: FastifyReply) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    return r.header("Cache-Control", "no-store").send(await this.casos.citaRapida.opciones(actorDe(p), barberiaId));
+  };
+
+  citaRapida = async (p: FastifyRequest, r: FastifyReply) => {
+    const { barberiaId } = esquemaParamsBarberiaAdmin.parse(p.params);
+    return r.code(201).send(await this.casos.citaRapida.ejecutar(actorDe(p), barberiaId, esquemaCitaRapida.parse(p.body)));
   };
 
   cerrarCita = async (p: FastifyRequest, r: FastifyReply) => {

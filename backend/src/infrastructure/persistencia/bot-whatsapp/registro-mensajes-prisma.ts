@@ -65,9 +65,12 @@ export class RegistroMensajesPrisma implements RegistroMensajes {
       orderBy: [{ creadoEn: "desc" }, { id: "desc" }],
       select: { contenido: true, tipo: true, origenAtencion: true },
     });
-    if (fila?.tipo !== "botones" || fila.origenAtencion !== "automatico") return [];
-    const contenido = fila.contenido as { botones?: { id?: unknown }[] } | null;
-    return Array.isArray(contenido?.botones)
-      ? contenido.botones.flatMap((b) => typeof b?.id === "string" ? [b.id] : []) : [];
+    if ((fila?.tipo !== "botones" && fila?.tipo !== "lista") || fila.origenAtencion !== "automatico") return [];
+    // De una lista cuentan sus filas: cada una es una opción que se puede tocar.
+    const contenido = fila.contenido as { botones?: { id?: unknown }[]; secciones?: { filas?: { id?: unknown }[] }[] } | null;
+    const opciones = fila.tipo === "lista"
+      ? (Array.isArray(contenido?.secciones) ? contenido.secciones.flatMap((s) => Array.isArray(s?.filas) ? s.filas : []) : [])
+      : Array.isArray(contenido?.botones) ? contenido.botones : [];
+    return opciones.flatMap((b) => typeof b?.id === "string" ? [b.id] : []);
   }
 }

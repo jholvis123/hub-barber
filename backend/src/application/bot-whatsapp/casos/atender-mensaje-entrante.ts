@@ -3,6 +3,7 @@ import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.
 import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { AdelantoPendiente } from "../../reservas/casos/cambiar-estado-reserva.js";
 import { PEDIR_PAGOS_PENDIENTES, type AdelantosChat } from "./adelantos-chat.js";
+import type { CitaRapidaChat } from "./cita-rapida-chat.js";
 import { botonEquipo, interpretarMensaje, type AccionBotonEquipo } from "../mensajes/interpretar-mensaje.js";
 import { idBotonBloqueo, idBotonCitasEquipo, idBotonDiaLibre, idBotonPedirLibre, idBotonPasar, idBotonReubicar, idBotonSoloAdmin, leerBloqueo, leerBotonPasar, leerBotonBloqueo, leerBotonDiaLibre, leerBotonReubicar, leerBotonSoloAdmin, leerDiaLibre,
   type MotivoDiaLibre,   idBotonConsultaEquipo, leerBotonConsultaEquipo, leerPedidoEquipo, type PedidoEquipo } from "../../../domain/guion-bot/bloqueo-chat.js";
@@ -95,6 +96,8 @@ export interface DependenciasAtender {
   transcribir?: (clave: ClaveAtencion, operacion: string, audioId: string, vigente: () => Promise<boolean>) => Promise<ResultadoNotaVoz>;
   /** Confirmar o cancelar desde el aviso al barbero y al dueño. */
   equipo?: AccionesEquipo;
+  /** «Registra un corte de 30 Bs de Diego»: el dueño anota a un cliente que llegó sin cita. */
+  citaRapida?: Pick<CitaRapidaChat, "atender">;
   /** Lo que el bot no entiende se le pregunta al dueño, y su respuesta llega al cliente. */
   consultas?: Pick<ConsultasEquipo, "abrir" | "delEquipo">;
   /** «No recibir más» del recordatorio mensual de redes. */
@@ -268,6 +271,13 @@ export class AtenderMensajeEntrante {
         if (this.d.adelantos && !mensaje.botonId && PEDIR_PAGOS_PENDIENTES.test(normalizarChat(mensaje.texto ?? ""))) {
           for (const saliente of await this.d.adelantos.pendientes(barberia, mensaje.telefono)) if (!await responder(saliente)) return "atencion-humana";
           return "accion-equipo";
+        }
+        if (this.d.citaRapida) {
+          const rapida = await this.d.citaRapida.atender(barberia, mensaje, clave, proteccion?.reloj.ahora() ?? new Date());
+          if (rapida) {
+            if (!await vigente()) return "limitada";
+            return await responder(rapida) ? "accion-equipo" : "atencion-humana";
+          }
         }
         const bloqueo = await this.bloqueoEquipo(barberia, mensaje, clave, responder, vigente);
         if (bloqueo) return bloqueo;

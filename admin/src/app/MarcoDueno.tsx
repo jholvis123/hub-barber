@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
+import { DialogoCitaRapida } from "../paginas/barberia/DialogoCitaRapida";
 import { AvisoAtencionWhatsapp } from "./AvisoAtencionWhatsapp";
 import { useBarberia } from "../core/consultas/barberias";
 import { useSesion } from "../core/consultas/use-sesion";
@@ -25,6 +27,7 @@ export function MarcoDueno() {
   const ubicacion = useLocation();
   const barberiaId = sesion.data?.rol === "DUENO" ? sesion.data.barberiaId ?? "" : "";
   const barberia = useBarberia(barberiaId, { enabled: barberiaId !== "" });
+  const [registrando, setRegistrando] = useState(false);
   usePerdidaSesion();
   useTemaPanel(barberia.data ? { colorPrimario: barberia.data.marca.colorPrimario } : null);
 
@@ -39,9 +42,13 @@ export function MarcoDueno() {
   return (
     <EstructuraPanel movil ancho={ubicacion.pathname.replace(/\/$/, "") === "/mi/agenda"}
       titulo={b.nombre} ambito="Mi barbería" inicio="/mi" enlaces={pestanas}
-      acciones={<a href={b.urlReserva} target="_blank" rel="noreferrer" className="panel-accion">Ver web <IconoPanel nombre="externo" className="size-4" /></a>}>
+      acciones={<>
+        <button type="button" className="panel-accion" onClick={() => setRegistrando(true)}>+ Registro rápido</button>
+        <a href={b.urlReserva} target="_blank" rel="noreferrer" className="panel-accion">Ver web <IconoPanel nombre="externo" className="size-4" /></a>
+      </>}>
       <AvisoAtencionWhatsapp barberiaId={b.id} ruta="/mi/whatsapp" />
       <Outlet context={b} />
+      <DialogoCitaRapida barberiaId={b.id} abierto={registrando} alCerrar={() => setRegistrando(false)} />
     </EstructuraPanel>
   );
 }

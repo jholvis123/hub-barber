@@ -41,6 +41,7 @@ export class InvitacionesRedesPrisma implements InvitacionesRedes, ClientesRecor
     return {
       barberiaId,
       telefono: { startsWith: "+" },
+      dePaso: false,
       redesBajaEn: null,
       OR: [{ redesInvitadoEn: null }, { redesInvitadoEn: { lt: invitadoAntesDe } }],
       // Ya vino alguna vez (no es un número que solo escribió) y no tiene citas desde el mes pasado.
