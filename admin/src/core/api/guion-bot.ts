@@ -15,9 +15,20 @@ export interface FichaBot {
   redes: { instagram: string | null; facebook: string | null; tiktok: string | null };
   /** Tras confirmar una cita, el bot invita al cliente a seguir las redes (una vez cada 30 días). */
   invitarRedes: boolean;
+  /** El día 1 de cada mes, a los clientes que no reservaron el mes anterior (plantilla de Marketing, Meta la cobra). */
+  recordatorioRedes: boolean;
   promociones: { titulo: string; detalle: string; hasta: string | null }[];
   preguntas: { pregunta: string; frases: string[]; respuesta: string }[];
 }
+export interface ResumenRecordatorioRedes {
+  activo: boolean;
+  plantillaLista: boolean;
+  conRedes: boolean;
+  destinatarios: number;
+  bajas: number;
+  proximoEnvio: string;
+}
+
 export interface FichaRespuesta {
   barberiaId: string;
   nombre: string;
@@ -96,6 +107,7 @@ export const guionApi = {
   ignorar: (normalizado: string) => pedirAdmin<{ marcadas: number }>("/guion-bot/no-entendidas/ignorar", { metodo: "POST", cuerpo: { normalizado } }),
   fichas: () => pedirAdmin<{ barberias: EstadoFicha[] }>("/guion-bot/fichas"),
   ficha: (barberiaId: string) => pedirAdmin<FichaRespuesta>(`/barberias/${barberiaId}/ficha-bot`),
+  recordatorioRedes: (barberiaId: string) => pedirAdmin<ResumenRecordatorioRedes>(`/barberias/${barberiaId}/ficha-bot/recordatorio-redes`),
   guardarFicha: (barberiaId: string, ficha: FichaBot) =>
     pedirAdmin<FichaRespuesta>(`/barberias/${barberiaId}/ficha-bot`, { metodo: "PUT", cuerpo: ficha }),
 };

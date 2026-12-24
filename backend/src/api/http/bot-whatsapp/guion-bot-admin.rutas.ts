@@ -1,7 +1,8 @@
+import type { RecordatorioRedes } from "../../../application/bot-whatsapp/casos/recordatorio-redes.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AdministrarGuion } from "../../../application/bot-whatsapp/casos/administrar-guion.js";
-import { ErrorNoAutorizado } from "../../../domain/compartido/error-dominio.js";
+import { ErrorNoAutorizado, ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 import { actorDe } from "../sesiones/requerir-administrador.js";
 
@@ -26,6 +27,7 @@ export const esquemaFichaBot = z.strictObject({
   redes: z.strictObject({ instagram: texto(60), facebook: texto(120), tiktok: texto(60) }),
   /** Opcional para paneles viejos: si falta, queda activado. */
   invitarRedes: z.boolean().optional(),
+  recordatorioRedes: z.boolean().optional(),
   promociones: z.array(z.strictObject({ titulo: z.string().trim().min(1).max(80), detalle: z.string().trim().max(300), hasta: fecha.nullable() })).max(10),
   preguntas: z.array(z.strictObject({ pregunta: z.string().trim().min(3).max(120), frases: z.array(z.string().trim().min(3).max(120)).max(10),
     respuesta: z.string().trim().min(1).max(600) })).max(20),
@@ -82,9 +84,20 @@ export function registrarRutasGuionBot(api: FastifyInstance, guion: AdministrarG
 }
 
 /** Ficha del bot de una barbería: el superadmin o su dueño. */
-export function registrarRutasFichaBot(api: FastifyInstance, guion: AdministrarGuion, origenPanel: string): void {
+export function registrarRutasFichaBot(
+  api: FastifyInstance, guion: AdministrarGuion, origenPanel: string,
+  redes?: Pick<RecordatorioRedes, "resumen">,
+): void {
   const base = "/barberias/:barberiaId/ficha-bot";
   api.get(base, async (p) => guion.ficha(esquemaParamsBarberiaAdmin.parse(p.params).barberiaId));
+  // Recordatorio mensual de redes: cuántos lo recibirían, cuántos pidieron no recibir más y si la plantilla está lista.
+  if (redes) {
+    api.get(`${base}/recordatorio-redes`, async (p, r) => {
+      const resumen = await redes.resumen(esquemaParamsBarberiaAdmin.parse(p.params).barberiaId);
+      if (!resumen) throw new ErrorNoEncontrado("Barbería no encontrada");
+      return r.header("Cache-Control", "no-store").send(resumen);
+    });
+  }
   api.put(base, { onRequest: async (p: FastifyRequest) => {
     if (p.headers.origin !== origenPanel) throw new ErrorNoAutorizado("Origen del panel no autorizado");
   } }, async (p) => guion.guardarFicha(actorDe(p), esquemaParamsBarberiaAdmin.parse(p.params).barberiaId, esquemaFichaBot.parse(p.body)));

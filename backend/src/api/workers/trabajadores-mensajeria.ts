@@ -1,3 +1,4 @@
+import { TAREA_RECORDATORIO_REDES, type DatosRecordatorioRedes, type RecordatorioRedes } from "../../application/bot-whatsapp/casos/recordatorio-redes.js";
 import type { Logger } from "pino";
 import type { ColaTareas } from "../../application/compartido/puertos/cola-tareas.js";
 import {
@@ -41,6 +42,7 @@ export async function registrarTrabajadoresMensajeria(
     avisarSello: AvisarSello;
     /** «Síguenos en nuestras redes» tras confirmar la cita. */
     invitarRedes?: InvitarRedes;
+    recordatorioRedes?: RecordatorioRedes;
     /** Resumen del día y «¿llegó?» al barbero. */
     equipoGuion?: EquipoGuion;
     consultasEquipo?: Pick<ConsultasEquipo, "avisarDemora">;
@@ -81,6 +83,12 @@ export async function registrarTrabajadoresMensajeria(
   if (invitarRedes) {
     await cola.procesar<DatosTareaInvitarRedes>(TAREA_INVITAR_REDES, async (datos) => {
       registrar(TAREA_INVITAR_REDES, datos, await invitarRedes.ejecutar(datos));
+    });
+  }
+  const recordatorioRedes = casos.recordatorioRedes;
+  if (recordatorioRedes) {
+    await cola.procesar<DatosRecordatorioRedes>(TAREA_RECORDATORIO_REDES, async (datos) => {
+      logger.info({ tarea: TAREA_RECORDATORIO_REDES, ...datos, enviados: await recordatorioRedes.enviarMes(datos) }, "Recordatorio de redes del mes");
     });
   }
   const consultas = casos.consultasEquipo;

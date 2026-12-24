@@ -7,6 +7,8 @@ export const useVersionesGuion = () => useQuery({ queryKey: claves.guionVersione
 export const useNoEntendidas = () => useQuery({ queryKey: claves.noEntendidas, queryFn: guionApi.noEntendidas });
 export const useEstadoFichas = () => useQuery({ queryKey: claves.fichasBot, queryFn: guionApi.fichas });
 export const useFichaBot = (barberiaId: string) => useQuery({ queryKey: claves.fichaBot(barberiaId), queryFn: () => guionApi.ficha(barberiaId) });
+export const useRecordatorioRedes = (barberiaId: string) =>
+  useQuery({ queryKey: [...claves.fichaBot(barberiaId), "recordatorio-redes"], queryFn: () => guionApi.recordatorioRedes(barberiaId) });
 
 function useRefrescarGuion() {
   const cliente = useQueryClient();

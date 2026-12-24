@@ -18,6 +18,8 @@ export interface AjustesWhatsappAdmin {
     cierreCaja: string | null;
     /** Sello sumado al cliente (tarjeta de sellos). */
     sellos: string | null;
+    /** Recordatorio mensual de redes: plantilla de Marketing con imagen y botones. */
+    redes?: string | null;
   };
   /** Botones, listas y fotos en las respuestas del bot. Sin él, solo texto. */
   presentacion?: { interactivos: boolean; imagenes: "todas" | "tarjeta" | "ninguna" };
@@ -29,6 +31,8 @@ export interface PlantillaMetaWhatsapp {
   estado: string;
   categoria: string;
   parametros: number | null;
+  /** "redes": imagen arriba, dos botones de enlace y «No recibir más». */
+  forma?: "redes";
 }
 
 export interface WhatsappAdmin {

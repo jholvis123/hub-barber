@@ -60,3 +60,45 @@ it("cifra la credencial para una barbería y un número, y permite rotar la clav
   expect(() => rotacion.descifrar(valor, "otra:numero")).toThrow();
   expect(() => viejo.descifrar(rotacion.cifrar("token", "barberia:numero"), "barberia:numero")).toThrow();
 });
+
+it("reconoce la plantilla de redes y la crea como Marketing con imagen de ejemplo y botones", async () => {
+  const componentes = [
+    { type: "HEADER", format: "IMAGE" },
+    { type: "BODY", text: "¡Hola {{1}}! No te olvides de seguir a {{2}} en redes." },
+    { type: "BUTTONS", buttons: [
+      { type: "URL", text: "Ver nuestras redes", url: "https://web.example/{{1}}" },
+      { type: "URL", text: "Reservar cita", url: "https://web.example/{{1}}" },
+      { type: "QUICK_REPLY", text: "No recibir más" },
+    ] },
+  ];
+  const mock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ data: [
+      { name: "redes_mes", language: "es", status: "APPROVED", category: "MARKETING", parameter_format: "POSITIONAL", components: componentes },
+      { name: "otra", language: "es", status: "APPROVED", category: "MARKETING", components: componentes.slice(0, 2) },
+    ] }))
+    .mockResolvedValueOnce(Response.json({ id: "upload:sesion" }))
+    .mockResolvedValueOnce(Response.json({ h: "handle-ejemplo" }))
+    .mockResolvedValueOnce(Response.json({ status: "PENDING" }));
+  vi.stubGlobal("fetch", mock);
+  const meta = new AltaMetaHttp(config);
+
+  const { plantillas } = await meta.listarPlantillas("12345", "token-ficticio");
+  expect(plantillas[0]).toMatchObject({ nombre: "redes_mes", parametros: 2, forma: "redes" });
+  expect(plantillas[1]).toMatchObject({ nombre: "otra", parametros: null });
+  expect(plantillas[1]).not.toHaveProperty("forma");
+
+  await meta.crearPlantilla("12345", "token-ficticio", { nombre: "redes_mes", idioma: "es", texto: "¡Hola {{1}}! Sigue a {{2}}.", ejemplos: ["Juan", "Filo"],
+    marketing: { imagen: new Uint8Array([1, 2]), urlBase: "https://web.example/", botones: [
+      { tipo: "url", texto: "Ver nuestras redes", ejemplo: "filo/redes" }, { tipo: "respuesta", texto: "No recibir más" }] } });
+  const [, [urlSesion], [urlSubida, subida], [, envio]] = mock.mock.calls as [Parameters<typeof fetch>, Parameters<typeof fetch>, Parameters<typeof fetch>, Parameters<typeof fetch>];
+  expect(String(urlSesion)).toContain(`/${config.appId}/uploads?file_length=2&file_type=image%2Fpng`);
+  expect(String(urlSubida)).toMatch(/\/upload:sesion$/);
+  expect(subida?.headers).toMatchObject({ file_offset: "0" });
+  expect(JSON.parse(String(envio?.body))).toMatchObject({ category: "MARKETING", components: [
+    { type: "HEADER", format: "IMAGE", example: { header_handle: ["handle-ejemplo"] } },
+    { type: "BODY", example: { body_text: [["Juan", "Filo"]] } },
+    { type: "BUTTONS", buttons: [
+      { type: "URL", text: "Ver nuestras redes", url: "https://web.example/{{1}}", example: ["https://web.example/filo/redes"] },
+      { type: "QUICK_REPLY", text: "No recibir más" }] },
+  ] });
+});

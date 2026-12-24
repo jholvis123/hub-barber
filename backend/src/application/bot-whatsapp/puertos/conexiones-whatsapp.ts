@@ -79,7 +79,7 @@ export const AJUSTES_WHATSAPP: AjustesWhatsapp = {
     servicios: true, barberos: true, horarios: true, reservas: true, cancelaciones: true,
     avisarCliente: true, avisarBarbero: true, avisarDueno: true,
   },
-  plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null },
+  plantillas: { idioma: "es", confirmacion: null, recordatorio: null, cancelacion: null, equipo: null, cierreCaja: null, sellos: null, redes: null },
   // El diseño con botones y fotos viene encendido; cada barbería puede apagarlo en el panel.
   presentacion: { interactivos: true, imagenes: "todas" },
 };

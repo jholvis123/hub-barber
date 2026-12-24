@@ -39,8 +39,15 @@ export type MensajeSaliente =
   | { tipo: "botones"; cuerpo: string; botones: BotonRespuesta[]; imagen?: ImagenSaliente; pie?: string }
   /** Texto con un botón que abre una lista de hasta 10 opciones. La lista no admite imagen. */
   | { tipo: "lista"; cuerpo: string; textoBoton: string; secciones: SeccionLista[]; encabezado?: string; pie?: string }
-  /** Plantilla aprobada por Meta (para escribir fuera de las 24 h). */
-  | { tipo: "plantilla"; nombre: string; idioma: string; parametros: string[] };
+  /** Plantilla aprobada por Meta (para escribir fuera de las 24 h). Imagen y botones solo si la plantilla los tiene. */
+  | { tipo: "plantilla"; nombre: string; idioma: string; parametros: string[]; imagen?: ImagenSaliente; botones?: BotonPlantilla[] };
+
+/** Lo variable de cada botón de la plantilla, en el orden en que la plantilla los define. */
+export type BotonPlantilla =
+  /** Botón de enlace con URL dinámica: lo que va después de la parte fija que aprobó Meta. */
+  | { tipo: "url"; sufijo: string }
+  /** Respuesta rápida: llega de vuelta como un botón tocado con este id. */
+  | { tipo: "respuesta"; id: string };
 
 export function comoTexto(m: MensajeSaliente): MensajeSaliente {
   if (m.tipo === "enlace") return { tipo: "texto", texto: `${m.cuerpo}\n\n${m.textoBoton}: ${m.url}` };

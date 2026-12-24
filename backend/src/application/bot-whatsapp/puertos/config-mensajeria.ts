@@ -17,6 +17,8 @@ export interface ConfigMensajeria {
     cierreCaja: string | null;
     /** Plantilla del aviso de sello sumado al cliente. */
     sellos: string | null;
+    /** Plantilla de Marketing del recordatorio mensual de redes (imagen y botones). */
+    redes?: string | null;
   };
 }
 

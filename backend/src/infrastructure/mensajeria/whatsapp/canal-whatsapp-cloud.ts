@@ -31,6 +31,7 @@ const MAXIMO_DESCARGA = 5 * 1024 * 1024;
 
 export class CanalWhatsappCloud implements CanalWhatsapp {
   private readonly base: string;
+  private readonly subidas = new WeakMap<Uint8Array, Map<string, Promise<string>>>();
 
   constructor(private readonly config: ConfigWhatsappCloud) {
     this.base = `${config.urlBase ?? "https://graph.facebook.com"}/${config.versionApi}`;
@@ -179,15 +180,25 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
             },
           },
         };
-      case "plantilla":
+      case "plantilla": {
+        // Sin la imagen, una plantilla con cabecera de imagen es rechazada: mejor fallar que mandarla rota.
+        const imagen = m.imagen ? await this.idImagen(phoneNumberId, m.imagen) : null;
+        if (m.imagen && !imagen) throw new Error("No se pudo subir la imagen de la plantilla");
         return {
           type: "template",
           template: {
             name: m.nombre,
             language: { code: m.idioma },
-            components: [{ type: "body", parameters: m.parametros.map((text) => ({ type: "text", text })) }],
+            components: [
+              ...(imagen ? [{ type: "header", parameters: [{ type: "image", image: { id: imagen } }] }] : []),
+              { type: "body", parameters: m.parametros.map((text) => ({ type: "text", text })) },
+              ...(m.botones ?? []).map((b, index) => b.tipo === "url"
+                ? { type: "button", sub_type: "url", index: String(index), parameters: [{ type: "text", text: b.sufijo }] }
+                : { type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload: b.id }] }),
+            ],
           },
         };
+      }
     }
   }
 
@@ -201,7 +212,19 @@ export class CanalWhatsappCloud implements CanalWhatsapp {
   private async idImagen(phoneNumberId: string, imagen: ImagenSaliente) {
     return esImagenAlmacen(imagen)
       ? await this.config.medios?.idPara(phoneNumberId, imagen, (jpeg) => this.subirImagen(phoneNumberId, jpeg, "image/jpeg")).catch(() => null) ?? null
-      : this.subirImagen(phoneNumberId, imagen, "image/png");
+      : this.subirPng(phoneNumberId, imagen);
+  }
+
+  /** La misma tarjeta enviada a muchos clientes (el recordatorio del mes) se sube una sola vez. */
+  private subirPng(phoneNumberId: string, datos: Uint8Array): Promise<string> {
+    let porNumero = this.subidas.get(datos);
+    if (!porNumero) this.subidas.set(datos, porNumero = new Map());
+    let id = porNumero.get(phoneNumberId);
+    if (!id) {
+      porNumero.set(phoneNumberId, id = this.subirImagen(phoneNumberId, datos, "image/png"));
+      id.catch(() => porNumero!.delete(phoneNumberId));
+    }
+    return id;
   }
 
   /** Descarga una foto que mandó el cliente (hasta 5 MB, solo imágenes y solo desde los servidores de Meta). */

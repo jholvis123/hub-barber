@@ -29,9 +29,9 @@ const avisos = ["avisarCliente", "avisarBarbero", "avisarDueno"] as const;
 const nombresPlantilla = {
   confirmacion: "Solicitud de confirmación", recordatorio: "Recordatorio",
   cancelacion: "Cancelación", equipo: "Aviso al equipo", cierreCaja: "Cierre de caja",
-  sellos: "Sello sumado",
+  sellos: "Sello sumado", redes: "Recordatorio de redes",
 } as const;
-const plantillas = ["confirmacion", "recordatorio", "cancelacion", "equipo", "cierreCaja", "sellos"] as const;
+const plantillas = ["confirmacion", "recordatorio", "cancelacion", "equipo", "cierreCaja", "sellos", "redes"] as const;
 const estados = { pendiente: "Pendiente de verificar", verificada: "Acceso al número verificado", expirada: "Credencial vencida",
   revocada: "Desvinculada de BarberHub", suspendida: "Cloud API suspendida temporalmente" };
 

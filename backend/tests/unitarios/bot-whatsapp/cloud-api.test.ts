@@ -132,6 +132,35 @@ it("sube la tarjeta al número configurado antes de adjuntarla a los botones", a
   });
 });
 
+it("plantilla con imagen y botones: sube la tarjeta una sola vez para muchos clientes", async () => {
+  const pedir = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ id: "media-redes" }))
+    .mockImplementation(async () => Response.json({ messages: [{ id: "wamid.redes" }] }));
+  vi.stubGlobal("fetch", pedir);
+  const canal = new CanalWhatsappCloud({ token: TOKEN, versionApi: "v25.0" });
+  const tarjeta = new Uint8Array([1, 2, 3]);
+  const mensaje = (nombre: string) => ({
+    tipo: "plantilla" as const, nombre: "redes_mes", idioma: "es", parametros: [nombre, "Filo Barber"], imagen: tarjeta,
+    botones: [{ tipo: "url" as const, sufijo: "filo/redes" }, { tipo: "url" as const, sufijo: "filo" }, { tipo: "respuesta" as const, id: "redes-baja" }],
+  });
+
+  await canal.enviar(PHONE_NUMBER_ID, `+${TELEFONO}`, mensaje("Juan"));
+  await canal.enviar(PHONE_NUMBER_ID, "+59170000001", mensaje("Ana"));
+
+  const urls = pedir.mock.calls.map(([url]) => String(url));
+  expect(urls.filter((u) => u.endsWith("/media"))).toHaveLength(1);
+  expect(JSON.parse(String(pedir.mock.calls[1]![1]?.body)).template).toEqual({
+    name: "redes_mes", language: { code: "es" },
+    components: [
+      { type: "header", parameters: [{ type: "image", image: { id: "media-redes" } }] },
+      { type: "body", parameters: [{ type: "text", text: "Juan" }, { type: "text", text: "Filo Barber" }] },
+      { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "filo/redes" }] },
+      { type: "button", sub_type: "url", index: "1", parameters: [{ type: "text", text: "filo" }] },
+      { type: "button", sub_type: "quick_reply", index: "2", parameters: [{ type: "payload", payload: "redes-baja" }] },
+    ],
+  });
+});
+
 it.each([[401, 190, 463], [429, 130429, null], [503, 2, null]])(
   "propaga HTTP %i y los códigos de Meta sin incluir el texto privado en el error",
   async (status, code, subcodigo) => {

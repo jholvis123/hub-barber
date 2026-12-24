@@ -75,6 +75,25 @@ unos 15 segundos después el bot le manda al cliente un segundo mensaje invitán
 - Como mucho una invitación cada 30 días por cliente y barbería (`clientes.redes_invitado_en`).
 - Solo se envía dentro de la ventana de 24 h de WhatsApp: no usa plantilla pagada.
 
+### Recordatorio mensual de redes
+
+El día 1 de cada mes, desde las 10:00 de la barbería, el bot les escribe a los clientes que no reservaron el mes
+anterior: «¡Hola Juan! ¿Qué tal? No te olvides de seguir a Filo Barber en redes…», con la tarjeta «Síguenos en
+redes» arriba y tres botones: **Ver nuestras redes** (`/<slug>/redes`), **Reservar cita** (`/<slug>`) y
+**No recibir más**.
+
+- Es una plantilla de **Marketing** de WhatsApp: Meta cobra cada envío. Por eso viene **apagado**; el dueño lo
+  enciende en la Ficha del bot (**Recordatorio mensual**), donde ve cuántos clientes lo recibirían y cuántos
+  pidieron no recibir más.
+- La plantilla («Recordatorio de redes») se envía a revisión y se asocia en la sección WhatsApp del panel, como las
+  demás. En el número compartido se configura con `WHATSAPP_PLANTILLA_REDES`. Debe tener: imagen arriba, cuerpo con
+  `{{1}}` (nombre o «de nuevo») y `{{2}}` (barbería), dos botones de enlace a `URL_FRONTEND/{{1}}` y una respuesta
+  rápida «No recibir más», en ese orden. Sin plantilla asociada no se envía nada.
+- Lo reciben quienes vinieron alguna vez y no tienen citas (no canceladas) desde el día 1 del mes pasado ni cita
+  próxima. No lo recibe quien tocó **No recibir más** (`clientes.redes_baja_en`; tampoco vuelve a recibir la
+  invitación tras confirmar) ni quien recibió algo de redes en los últimos 25 días.
+- Cada cliente se marca antes de enviarle: si la tarea se repite, nadie recibe dos.
+
 ### Avisos al barbero y al dueño
 
 Desde el panel se carga el **WhatsApp del dueño** (datos de la barbería) y el **WhatsApp** de cada barbero

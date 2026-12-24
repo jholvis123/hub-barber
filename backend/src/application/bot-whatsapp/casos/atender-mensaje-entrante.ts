@@ -1,3 +1,4 @@
+import { BOTON_BAJA_REDES, type RecordatorioRedes } from "./recordatorio-redes.js";
 import type { FirmadorEnlaces } from "../../compartido/puertos/firmador-enlaces.js";
 import { ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { AdelantoPendiente } from "../../reservas/casos/cambiar-estado-reserva.js";
@@ -96,6 +97,8 @@ export interface DependenciasAtender {
   equipo?: AccionesEquipo;
   /** Lo que el bot no entiende se le pregunta al dueño, y su respuesta llega al cliente. */
   consultas?: Pick<ConsultasEquipo, "abrir" | "delEquipo">;
+  /** «No recibir más» del recordatorio mensual de redes. */
+  redes?: Pick<RecordatorioRedes, "darDeBaja">;
   /** Acciones del guion general: avisos al equipo y foto de referencia. */
   guion?: {
     avisos: AvisosGuion;
@@ -219,6 +222,11 @@ export class AtenderMensajeEntrante {
     // El dueño responde una consulta: tocando un botón del aviso o citándolo.
     if (this.d.consultas && (mensaje.citaId || mensaje.botonId?.startsWith("cq:"))
       && await this.d.consultas.delEquipo(barberia, mensaje, responder)) return "accion-equipo";
+
+    // «No recibir más» en el recordatorio de redes: se anota siempre, aunque el chatbot esté apagado.
+    if (this.d.redes && mensaje.botonId === BOTON_BAJA_REDES) {
+      return await responder(await this.d.redes.darDeBaja(barberia, mensaje.telefono)) ? "conversacion-atendida" : "atencion-humana";
+    }
 
     const intencion = interpretarMensaje(mensaje);
     if (intencion.tipo === "reservar") {

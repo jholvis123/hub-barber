@@ -41,6 +41,7 @@ const esquemaEntorno = z
     WHATSAPP_PLANTILLA_EQUIPO: z.string().optional().default(""),
     WHATSAPP_PLANTILLA_CIERRE_CAJA: z.string().optional().default(""),
     WHATSAPP_PLANTILLA_SELLOS: z.string().optional().default(""),
+    WHATSAPP_PLANTILLA_REDES: z.string().optional().default(""),
     WHATSAPP_IDIOMA_PLANTILLAS: z.string().default("es"),
     RECORDATORIO_HORAS_ANTES: z.coerce.number().min(0).max(48).default(2),
     WHATSAPP_IA_PROVEEDOR: z.enum(["reglas", "deepseek", "openai"]).default("reglas"),

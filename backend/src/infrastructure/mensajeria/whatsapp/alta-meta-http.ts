@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AutorizacionWhatsapp, AutorizadorWhatsapp, FlowWhatsapp, SeleccionWhatsapp } from "../../../application/bot-whatsapp/puertos/alta-whatsapp.js";
 import { ErrorReglaNegocio } from "../../../domain/compartido/error-dominio.js";
-import type { CatalogoPlantillasMeta } from "../../../application/bot-whatsapp/casos/plantillas-whatsapp.js";
+import type { CatalogoPlantillasMeta, DatosNuevaPlantilla } from "../../../application/bot-whatsapp/casos/plantillas-whatsapp.js";
 import type { MetaSincronizacion, TipoSincronizacion } from "../../../application/bot-whatsapp/puertos/sincronizacion-coex.js";
 
 const id = z.string().regex(/^\d{5,32}$/);
@@ -30,9 +30,22 @@ const suscripciones = z.object({
 const plantillasMeta = z.object({
   data: z.array(z.object({ name: z.string(), language: z.string(), status: z.string(), category: z.string(),
     parameter_format: z.string().optional(),
-    components: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional() })),
+    components: z.array(z.object({ type: z.string(), text: z.string().optional(), format: z.string().optional(),
+      buttons: z.array(z.object({ type: z.string(), text: z.string().optional(), url: z.string().optional() })).optional() })).optional() })),
   paging: numeros.shape.paging,
 });
+
+type ComponenteMeta = { type: string; text?: string; format?: string; buttons?: { type: string; text?: string; url?: string }[] };
+
+/** Imagen arriba, cuerpo con {{1}} y {{2}}, y botones: dos enlaces con final variable y «No recibir más». */
+function formaRedes(componentes: ComponenteMeta[], formato: string | undefined, campos: number[]): boolean {
+  const tipos = componentes.map((c) => c.type);
+  const botones = componentes.find((c) => c.type === "BUTTONS")?.buttons ?? [];
+  return formato !== "NAMED" && tipos.join() === "HEADER,BODY,BUTTONS"
+    && componentes[0]?.format === "IMAGE" && campos.join() === "1,2"
+    && botones.length === 3 && botones.slice(0, 2).every((b) => b.type === "URL" && /^https:\/\/[^{}]+\{\{1\}\}$/.test(b.url ?? ""))
+    && botones[2]?.type === "QUICK_REPLY";
+}
 
 export class AltaMetaHttp implements AutorizadorWhatsapp, CatalogoPlantillasMeta, MetaSincronizacion {
   constructor(private readonly config: { appId: string; appSecret: string; version: string; tokenDepuracion: string; callback?: string }) {}
@@ -213,16 +226,49 @@ export class AltaMetaHttp implements AutorizadorWhatsapp, CatalogoPlantillasMeta
       const compatible = p.parameter_format !== "NAMED" && cuerpos.length === 1 &&
         p.components?.every((c) => c.type === "BODY" || (c.type === "FOOTER" && !c.text?.includes("{{"))) &&
         campos.every((n, i) => n === i + 1);
-      return { nombre: p.name, idioma: p.language, estado: p.status, categoria: p.category, parametros: compatible ? campos.length : null };
+      const forma = formaRedes(p.components ?? [], p.parameter_format, campos) ? "redes" as const : undefined;
+      return { nombre: p.name, idioma: p.language, estado: p.status, categoria: p.category,
+        parametros: compatible || forma ? campos.length : null, ...(forma && { forma }) };
     }) };
   }
 
-  async crearPlantilla(wabaId: string, token: string, datos: { nombre: string; idioma: string; texto: string; ejemplos: string[] }) {
+  async crearPlantilla(wabaId: string, token: string, datos: DatosNuevaPlantilla) {
+    const cuerpo = { type: "BODY", text: datos.texto, example: { body_text: [datos.ejemplos] } };
+    const m = datos.marketing;
+    const components = m
+      ? [
+        { type: "HEADER", format: "IMAGE", example: { header_handle: [await this.subirEjemplo(token, m.imagen)] } },
+        cuerpo,
+        { type: "BUTTONS", buttons: m.botones.map((b) => b.tipo === "url"
+          ? { type: "URL", text: b.texto, url: `${m.urlBase}{{1}}`, example: [`${m.urlBase}${b.ejemplo}`] }
+          : { type: "QUICK_REPLY", text: b.texto }) },
+      ]
+      : [cuerpo];
     const resultado = await this.pedir("enviar la plantilla a revisión", `${wabaId}/message_templates`, z.object({ status: z.string() }), {
-      token, metodo: "POST", cuerpo: { name: datos.nombre, language: datos.idioma, category: "UTILITY", parameter_format: "POSITIONAL",
-        components: [{ type: "BODY", text: datos.texto, example: { body_text: [datos.ejemplos] } }] },
+      token, metodo: "POST", cuerpo: { name: datos.nombre, language: datos.idioma, category: m ? "MARKETING" : "UTILITY",
+        parameter_format: "POSITIONAL", components },
     });
     return { estado: resultado.status };
+  }
+
+  /** La imagen de ejemplo de una cabecera se sube con la API de subidas reanudables; Meta devuelve un «handle». */
+  private async subirEjemplo(token: string, png: Uint8Array): Promise<string> {
+    const sesion = await this.pedir("preparar la imagen de ejemplo", `${this.config.appId}/uploads`, z.object({ id: z.string().startsWith("upload:") }), {
+      token, metodo: "POST", parametros: { file_length: String(png.byteLength), file_type: "image/png", file_name: "tarjeta-redes.png" },
+    });
+    let datos: unknown;
+    try {
+      const respuesta = await fetch(`https://graph.facebook.com/${this.config.version}/${sesion.id}`, {
+        method: "POST", headers: { Authorization: `OAuth ${token}`, file_offset: "0" }, body: new Uint8Array(png),
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000),
+      });
+      datos = respuesta.ok ? await respuesta.json() : null;
+    } catch {
+      datos = null;
+    }
+    const handle = z.object({ h: z.string().min(1) }).safeParse(datos).data?.h;
+    if (!handle) throw new ErrorReglaNegocio("No se pudo subir la imagen de ejemplo a Meta. Vuelve a intentar.");
+    return handle;
   }
 
   async solicitarDatos(phoneNumberId: string, token: string, tipo: TipoSincronizacion) {

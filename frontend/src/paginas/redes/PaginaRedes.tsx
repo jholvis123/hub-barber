@@ -7,14 +7,14 @@ import { PaginaNoEncontrado } from "../no-encontrado/PaginaNoEncontrado";
 const ACENTO = "#ff6a13";
 const HEX = /^#[0-9a-f]{6}$/i;
 
-/** Texto negro o blanco según lo claro del color (para el botón con el color de marca). */
+/** Texto negro o blanco, el que más contraste tenga con el color de marca (cruce WCAG en luminancia ≈ 0,179). */
 function textoSobre(hex: string): string {
   const n = Number.parseInt(hex.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#111" : "#fff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#111" : "#fff";
 }
 
 /** Mismo diseño que la imagen que manda el bot (backend/src/infrastructure/tarjetas/tarjeta-redes.ts). */
