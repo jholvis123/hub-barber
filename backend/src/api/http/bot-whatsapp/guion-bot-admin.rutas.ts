@@ -24,6 +24,8 @@ export const esquemaFichaBot = z.strictObject({
   referencias: texto(300).optional(),
   parqueo: texto(300),
   redes: z.strictObject({ instagram: texto(60), facebook: texto(120), tiktok: texto(60) }),
+  /** Opcional para paneles viejos: si falta, queda activado. */
+  invitarRedes: z.boolean().optional(),
   promociones: z.array(z.strictObject({ titulo: z.string().trim().min(1).max(80), detalle: z.string().trim().max(300), hasta: fecha.nullable() })).max(10),
   preguntas: z.array(z.strictObject({ pregunta: z.string().trim().min(3).max(120), frases: z.array(z.string().trim().min(3).max(120)).max(10),
     respuesta: z.string().trim().min(1).max(600) })).max(20),

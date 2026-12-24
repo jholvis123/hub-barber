@@ -221,6 +221,8 @@ model Cliente {
   barberiaId    String   @map("barberia_id") @db.Uuid
   telefono      String
   nombre        String?
+  /// Última invitación a seguir las redes de la barbería (se repite como mucho cada 30 días).
+  redesInvitadoEn DateTime? @map("redes_invitado_en")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 

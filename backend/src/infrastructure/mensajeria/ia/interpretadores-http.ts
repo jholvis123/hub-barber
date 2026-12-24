@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ALCANCES_AGENDA, ALCANCES_EQUIPO, CONSULTAS_ADICIONALES, ErrorProveedorIa, INTENCIONES_CONVERSACION, PREFERENCIAS_ESTILO,
-  type AdaptadorInterpretacion, type EntradaInterpretacion, type LecturaProveedorIa, type MotivoSalidaIa } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
+  type AdaptadorInterpretacion, type EntradaInterpretacion, type LecturaProveedorIa, type MotivoSalidaIa,
+  type PedidoRedaccion, type RedaccionProveedorIa } from "../../../application/bot-whatsapp/puertos/interpretador-conversacion.js";
 
 const instruccion = `Interpreta y redacta para una barbería. Devuelve solo JSON. Las entradas vacías del catálogo están omitidas; no las selecciones.
 Intenciones: ${INTENCIONES_CONVERSACION.join(", ")}.
@@ -268,8 +269,41 @@ function leerJson(texto: string | null | undefined) {
   } catch { return null; }
 }
 
+
+// ─── Redacción libre (texto corto, sin JSON) ─────────────────────────
+type Protocolo = "gemini" | "anthropic" | "bearer";
+const textoSalida = (texto: string | null | undefined) => texto?.trim() ? texto.trim().slice(0, 1000) : null;
+
+function prepararRedaccion(url: string, pedido: PedidoRedaccion, armar: (sistema: string, usuario: string) => object,
+  cfg: Config, leer: (respuesta: unknown) => RedaccionProveedorIa, protocolo: Protocolo = "bearer") {
+  const body = JSON.stringify(armar(pedido.instruccion, JSON.stringify(pedido.datos)));
+  const entrada = Buffer.byteLength(body, "utf8") + 128;
+  if (entrada > cfg.maxEntrada) return null;
+  return { tokensEstimados: entrada + cfg.maxSalida, ejecutar: () => solicitar(url, cfg, leer, protocolo, body) };
+}
+
+const mensajesRedaccion = (sistema: string, usuario: string) => [{ role: "system", content: sistema }, { role: "user", content: usuario }];
+
+function leerTextoChat(respuesta: unknown): RedaccionProveedorIa {
+  const datos = respuestaDeepSeek.parse(respuesta);
+  const opcion = datos.choices?.[0];
+  const motivoSalida: MotivoSalidaIa | undefined = opcion?.finish_reason === "length" ? "salida-truncada"
+    : opcion?.finish_reason === "content_filter" ? "salida-filtrada" : undefined;
+  return {
+    texto: opcion?.finish_reason === "stop" ? textoSalida(opcion.message.content) : null,
+    tokens: datos.usage ? { entrada: datos.usage.prompt_tokens, salida: datos.usage.completion_tokens } : null,
+    ...(motivoSalida && { motivoSalida }),
+  };
+}
+
 export class InterpretadorDeepSeek implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
+
+  redactar(pedido: PedidoRedaccion) {
+    return prepararRedaccion("https://api.deepseek.com/chat/completions", pedido, (sistema, usuario) => ({
+      model: this.cfg.modelo, max_tokens: this.cfg.maxSalida, thinking: { type: "disabled" }, messages: mensajesRedaccion(sistema, usuario),
+    }), this.cfg, leerTextoChat);
+  }
 
   preparar(entrada: EntradaInterpretacion) {
     return preparar("https://api.deepseek.com/chat/completions", entrada, (entrada) => ({
@@ -282,6 +316,23 @@ export class InterpretadorDeepSeek implements AdaptadorInterpretacion {
 
 export class InterpretadorOpenAI implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
+
+  redactar(pedido: PedidoRedaccion) {
+    return prepararRedaccion("https://api.openai.com/v1/responses", pedido, (sistema, usuario) => ({
+      model: this.cfg.modelo, max_output_tokens: this.cfg.maxSalida, store: false, reasoning: { effort: "none" },
+      instructions: sistema, input: usuario,
+    }), this.cfg, (respuesta) => {
+      const datos = respuestaOpenAI.parse(respuesta);
+      const partes = datos.output?.filter((item) => item.type === "message").flatMap((item) => item.content ?? []) ?? [];
+      const motivoSalida: MotivoSalidaIa | undefined = datos.incomplete_details?.reason === "max_output_tokens" ? "salida-truncada"
+        : datos.incomplete_details?.reason === "content_filter" ? "salida-filtrada" : undefined;
+      return {
+        texto: datos.status === "completed" ? textoSalida(partes.filter((p) => p.type === "output_text").map((p) => p.text ?? "").join("")) : null,
+        tokens: datos.usage ? { entrada: datos.usage.input_tokens, salida: datos.usage.output_tokens } : null,
+        ...(motivoSalida && { motivoSalida }),
+      };
+    });
+  }
 
   preparar(entrada: EntradaInterpretacion) {
     return preparar("https://api.openai.com/v1/responses", entrada, (entrada) => ({
@@ -317,6 +368,27 @@ const respuestaGemini = z.object({
 export class InterpretadorGemini implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
 
+  redactar(pedido: PedidoRedaccion) {
+    return prepararRedaccion(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.cfg.modelo)}:generateContent`, pedido,
+      (sistema, usuario) => ({
+        systemInstruction: { parts: [{ text: sistema }] },
+        contents: [{ role: "user", parts: [{ text: usuario }] }],
+        generationConfig: { maxOutputTokens: this.cfg.maxSalida, thinkingConfig: { thinkingLevel: "MINIMAL" } },
+      }), this.cfg, (respuesta) => {
+        const datos = respuestaGemini.parse(respuesta);
+        const candidato = datos.candidates?.[0];
+        const uso = datos.usageMetadata;
+        const motivoSalida: MotivoSalidaIa | undefined = candidato?.finishReason === "MAX_TOKENS" ? "salida-truncada"
+          : datos.promptFeedback?.blockReason || candidato?.finishReason === "SAFETY" ? "salida-filtrada" : undefined;
+        return {
+          texto: !motivoSalida && candidato?.finishReason === "STOP"
+            ? textoSalida(candidato.content?.parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("")) : null,
+          tokens: uso ? { entrada: uso.promptTokenCount, salida: (uso.candidatesTokenCount ?? 0) + (uso.thoughtsTokenCount ?? 0) } : null,
+          ...(motivoSalida && { motivoSalida }),
+        };
+      }, "gemini");
+  }
+
   preparar(entrada: EntradaInterpretacion) {
     return preparar(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.cfg.modelo)}:generateContent`, entrada, (entrada) => ({
       systemInstruction: { parts: [{ text: instruccion }] },
@@ -343,6 +415,24 @@ export class InterpretadorGemini implements AdaptadorInterpretacion {
 
 export class InterpretadorAnthropic implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
+
+  redactar(pedido: PedidoRedaccion) {
+    return prepararRedaccion("https://api.anthropic.com/v1/messages", pedido, (sistema, usuario) => ({
+      model: this.cfg.modelo, max_tokens: this.cfg.maxSalida, system: sistema, messages: [{ role: "user", content: usuario }],
+    }), this.cfg, (respuesta) => {
+      const datos = z.object({
+        stop_reason: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+        usage: z.object({ input_tokens: conteo, output_tokens: conteo }).optional(),
+      }).parse(respuesta);
+      const motivoSalida: MotivoSalidaIa | undefined = datos.stop_reason === "max_tokens" ? "salida-truncada"
+        : datos.stop_reason === "refusal" ? "salida-filtrada" : undefined;
+      return {
+        texto: datos.stop_reason === "end_turn" && datos.content.length === 1 && datos.content[0]?.type === "text" ? textoSalida(datos.content[0].text) : null,
+        tokens: datos.usage ? { entrada: datos.usage.input_tokens, salida: datos.usage.output_tokens } : null,
+        ...(motivoSalida && { motivoSalida }),
+      };
+    }, "anthropic");
+  }
 
   preparar(entrada: EntradaInterpretacion) {
     return preparar("https://api.anthropic.com/v1/messages", entrada, (datos) => ({
@@ -371,6 +461,13 @@ export class InterpretadorAnthropic implements AdaptadorInterpretacion {
 export class InterpretadorGroq implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
 
+  redactar(pedido: PedidoRedaccion) {
+    return prepararRedaccion("https://api.groq.com/openai/v1/chat/completions", pedido, (sistema, usuario) => ({
+      model: this.cfg.modelo, max_completion_tokens: this.cfg.maxSalida, messages: mensajesRedaccion(sistema, usuario),
+      reasoning_effort: this.cfg.modelo.startsWith("openai/gpt-oss") ? "low" : "none",
+    }), this.cfg, leerTextoChat);
+  }
+
   preparar(entrada: EntradaInterpretacion) {
     return preparar("https://api.groq.com/openai/v1/chat/completions", entrada, (datos) => ({
       model: this.cfg.modelo, max_completion_tokens: this.cfg.maxSalida, messages: mensajes(datos),
@@ -382,6 +479,18 @@ export class InterpretadorGroq implements AdaptadorInterpretacion {
 
 export class InterpretadorOpenRouter implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
+
+  redactar(pedido: PedidoRedaccion) {
+    if (!this.cfg.operador) return null;
+    return prepararRedaccion("https://openrouter.ai/api/v1/chat/completions", pedido, (sistema, usuario) => ({
+      model: this.cfg.modelo, max_tokens: this.cfg.maxSalida, messages: mensajesRedaccion(sistema, usuario),
+      provider: { only: [this.cfg.operador], allow_fallbacks: false, data_collection: "deny", zdr: true },
+    }), this.cfg, (respuesta) => {
+      const error = z.object({ error: z.object({ code: z.number().optional() }).optional() }).parse(respuesta).error;
+      if (error) throw clasificarError(error.code ?? 503, respuesta);
+      return leerTextoChat(respuesta);
+    });
+  }
 
   preparar(entrada: EntradaInterpretacion) {
     if (!this.cfg.operador) return null;
@@ -399,6 +508,23 @@ export class InterpretadorOpenRouter implements AdaptadorInterpretacion {
 
 export class InterpretadorCloudflare implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
+
+  redactar(pedido: PedidoRedaccion) {
+    if (!this.cfg.cuentaId || !/^[a-f0-9]{32}$/i.test(this.cfg.cuentaId)) return null;
+    const path = this.cfg.modelo.split("/").map((parte) => encodeURIComponent(parte).replace(/^%40/, "@")).join("/");
+    return prepararRedaccion(`https://api.cloudflare.com/client/v4/accounts/${this.cfg.cuentaId}/ai/run/${path}`, pedido, (sistema, usuario) => ({
+      max_tokens: this.cfg.maxSalida, messages: mensajesRedaccion(sistema, usuario),
+    }), this.cfg, (respuesta) => {
+      const datos = z.object({ success: z.boolean(), result: z.object({ response: z.unknown(),
+        usage: z.object({ prompt_tokens: conteo, completion_tokens: conteo }).optional() }).nullish() }).parse(respuesta);
+      if (!datos.success) throw clasificarError(400, respuesta);
+      const resultado = datos.result;
+      return {
+        texto: typeof resultado?.response === "string" ? textoSalida(resultado.response) : null,
+        tokens: resultado?.usage ? { entrada: resultado.usage.prompt_tokens, salida: resultado.usage.completion_tokens } : null,
+      };
+    });
+  }
 
   preparar(entrada: EntradaInterpretacion) {
     if (!this.cfg.cuentaId || !/^[a-f0-9]{32}$/i.test(this.cfg.cuentaId)) return null;
@@ -420,6 +546,24 @@ export class InterpretadorCloudflare implements AdaptadorInterpretacion {
 
 export class InterpretadorOllama implements AdaptadorInterpretacion {
   constructor(private readonly cfg: Config) {}
+
+  redactar(pedido: PedidoRedaccion) {
+    if (!this.cfg.baseOllama) return null;
+    return prepararRedaccion(`${this.cfg.baseOllama}/api/chat`, pedido, (sistema, usuario) => ({
+      model: this.cfg.modelo, stream: false, messages: mensajesRedaccion(sistema, usuario),
+      think: this.cfg.modelo.startsWith("gpt-oss:") ? "low" : this.cfg.modelo.startsWith("qwen3:") ? false : undefined,
+      options: { num_predict: this.cfg.maxSalida, num_ctx: 8192 },
+    }), this.cfg, (respuesta) => {
+      const datos = z.object({ done: z.boolean(), done_reason: z.string().optional(), message: z.object({ content: z.string() }),
+        prompt_eval_count: conteo.optional(), eval_count: conteo.optional() }).parse(respuesta);
+      return {
+        texto: datos.done && datos.done_reason === "stop" ? textoSalida(datos.message.content) : null,
+        tokens: datos.prompt_eval_count !== undefined && datos.eval_count !== undefined
+          ? { entrada: datos.prompt_eval_count, salida: datos.eval_count } : null,
+        ...(datos.done_reason === "length" && { motivoSalida: "salida-truncada" as const }),
+      };
+    });
+  }
 
   async listarModelos() {
     if (!this.cfg.baseOllama) throw new ErrorProveedorIa("no-disponible");

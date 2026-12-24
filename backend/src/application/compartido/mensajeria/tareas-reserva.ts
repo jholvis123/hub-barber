@@ -3,6 +3,8 @@ export const TAREA_RESERVA_CREADA = "reserva-creada";
 export const TAREA_RECORDATORIO_RESERVA = "reserva-recordatorio";
 export const TAREA_CANCELACION_BARBERIA = "reserva-cancelada-barberia";
 export const TAREA_AVISO_EQUIPO = "reserva-aviso-equipo";
+/** Tras confirmar la cita: «Síguenos en nuestras redes», como segundo mensaje. */
+export const TAREA_INVITAR_REDES = "reserva-invitar-redes";
 
 export interface DatosTareaReservaCreada {
   barberiaId: string;
@@ -29,6 +31,12 @@ export interface DatosTareaAvisoEquipo {
 
 /** La barbería canceló la cita desde el panel: hay que avisarle al cliente. */
 export interface DatosTareaCancelacionBarberia {
+  barberiaId: string;
+  reservaId: string;
+}
+
+/** Invitar al cliente a seguir las redes; la tarea revisa que la cita siga confirmada. */
+export interface DatosTareaInvitarRedes {
   barberiaId: string;
   reservaId: string;
 }

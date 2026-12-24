@@ -3,10 +3,12 @@ import type { ColaTareas } from "../../application/compartido/puertos/cola-tarea
 import {
   TAREA_AVISO_EQUIPO,
   TAREA_CANCELACION_BARBERIA,
+  TAREA_INVITAR_REDES,
   TAREA_RECORDATORIO_RESERVA,
   TAREA_RESERVA_CREADA,
   type DatosTareaAvisoEquipo,
   type DatosTareaCancelacionBarberia,
+  type DatosTareaInvitarRedes,
   type DatosTareaRecordatorio,
   type DatosTareaReservaCreada,
 } from "../../application/compartido/mensajeria/tareas-reserva.js";
@@ -17,6 +19,7 @@ import type { AvisarCierreCaja } from "../../application/bot-whatsapp/casos/avis
 import type { AvisarCancelacionBarberia } from "../../application/bot-whatsapp/casos/avisar-cancelacion-barberia.js";
 import type { AvisarEquipo } from "../../application/bot-whatsapp/casos/avisar-equipo.js";
 import type { EnviarRecordatorio } from "../../application/bot-whatsapp/casos/enviar-recordatorio.js";
+import type { InvitarRedes } from "../../application/bot-whatsapp/casos/invitar-redes.js";
 import type { NotificarReservaCreada } from "../../application/bot-whatsapp/casos/notificar-reserva-creada.js";
 import type { ResultadoAviso } from "../../application/bot-whatsapp/dto/resultado-aviso.dto.js";
 import { TAREA_ESPERA_PERSONA, type AtencionWhatsapp, type DatosEsperaPersona } from "../../application/bot-whatsapp/casos/atencion-whatsapp.js";
@@ -36,6 +39,8 @@ export async function registrarTrabajadoresMensajeria(
     avisarEquipo: AvisarEquipo;
     avisarCierreCaja: AvisarCierreCaja;
     avisarSello: AvisarSello;
+    /** «Síguenos en nuestras redes» tras confirmar la cita. */
+    invitarRedes?: InvitarRedes;
     /** Resumen del día y «¿llegó?» al barbero. */
     equipoGuion?: EquipoGuion;
     consultasEquipo?: Pick<ConsultasEquipo, "avisarDemora">;
@@ -72,6 +77,12 @@ export async function registrarTrabajadoresMensajeria(
   await cola.procesar<DatosTareaSelloSumado>(TAREA_SELLO_SUMADO, async (datos) => {
     registrar(TAREA_SELLO_SUMADO, datos, await casos.avisarSello.ejecutar(datos));
   });
+  const invitarRedes = casos.invitarRedes;
+  if (invitarRedes) {
+    await cola.procesar<DatosTareaInvitarRedes>(TAREA_INVITAR_REDES, async (datos) => {
+      registrar(TAREA_INVITAR_REDES, datos, await invitarRedes.ejecutar(datos));
+    });
+  }
   const consultas = casos.consultasEquipo;
   if (consultas) {
     await cola.procesar<DatosDemoraConsulta>(TAREA_DEMORA_CONSULTA, async (datos) => {

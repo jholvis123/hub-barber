@@ -54,13 +54,15 @@ export interface FichaBot {
   domicilio: boolean | null;
   parqueo: string | null;
   redes: { instagram: string | null; facebook: string | null; tiktok: string | null };
+  /** Tras confirmar una cita, el bot invita al cliente a seguir las redes (como mucho una vez cada 30 días). */
+  invitarRedes: boolean;
   promociones: PromocionFicha[];
   preguntas: PreguntaPropia[];
 }
 
 export const FICHA_VACIA: FichaBot = {
   horario: null, feriados: [], pagos: null, adelanto: null, factura: null, toleranciaMin: null, sinCita: null, domicilio: null,
-  parqueo: null, redes: { instagram: null, facebook: null, tiktok: null }, promociones: [], preguntas: [],
+  parqueo: null, redes: { instagram: null, facebook: null, tiktok: null }, invitarRedes: true, promociones: [], preguntas: [],
 };
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -97,6 +99,7 @@ export function leerFicha(guardada: unknown): FichaBot {
     domicilio: bool(f.domicilio),
     parqueo: texto(f.parqueo, 300),
     redes: { instagram: texto(r.instagram, 60), facebook: texto(r.facebook, 120), tiktok: texto(r.tiktok, 60) },
+    invitarRedes: f.invitarRedes !== false,
     promociones: lista(f.promociones).map(objeto).filter((x): x is Record<string, unknown> => !!x && !!texto(x.titulo, 80))
       .map((x) => ({ titulo: texto(x.titulo, 80)!, detalle: texto(x.detalle, 300) ?? "", hasta: FECHA.test(String(x.hasta)) ? String(x.hasta) : null }))
       .slice(0, 10),
@@ -105,6 +108,47 @@ export function leerFicha(guardada: unknown): FichaBot {
         frases: lista(x.frases).map((y) => texto(y, 120)).filter((y): y is string => !!y).slice(0, 10) }))
       .slice(0, 20),
   };
+}
+
+export type RedSocial = "instagram" | "tiktok" | "facebook";
+export interface EnlaceRed { red: RedSocial; nombre: string; url: string }
+
+const USUARIO = /^[A-Za-z0-9._]{1,30}$/;
+const PAGINA_FACEBOOK = /^[A-Za-z0-9.\-]{1,100}$/;
+
+/** Toma «@usuario», «usuario» o el enlace del perfil y devuelve solo el usuario, o null si no es válido. */
+function usuarioDe(valor: string, dominio: RegExp): string | null {
+  const limpio = valor.trim().replace(dominio, "").replace(/^@/, "").replace(/[/?#].*$/, "");
+  return USUARIO.test(limpio) ? limpio : null;
+}
+
+/**
+ * Enlaces a las redes de la barbería, armados por el sistema (nunca por la IA).
+ * Lo que no parece un usuario o una página válida se omite en lugar de enviarse.
+ */
+export function enlacesRedes(redes: FichaBot["redes"]): EnlaceRed[] {
+  const enlaces: EnlaceRed[] = [];
+  const instagram = redes.instagram && usuarioDe(redes.instagram, /^https?:\/\/(www\.)?instagram\.com\//i);
+  if (instagram) enlaces.push({ red: "instagram", nombre: "Instagram", url: `https://instagram.com/${instagram}` });
+  const tiktok = redes.tiktok && usuarioDe(redes.tiktok, /^https?:\/\/(www\.)?tiktok\.com\/@?/i);
+  if (tiktok) enlaces.push({ red: "tiktok", nombre: "TikTok", url: `https://www.tiktok.com/@${tiktok}` });
+  if (redes.facebook) {
+    const valor = redes.facebook.trim();
+    let url: string | null = null;
+    if (/^https?:\/\//i.test(valor)) {
+      try {
+        const u = new URL(valor);
+        if (/^(www\.|m\.|web\.)?(facebook\.com|fb\.com|fb\.me)$/i.test(u.hostname) && u.pathname.length > 1) {
+          url = `https://${u.hostname.toLowerCase()}${u.pathname}${u.search}`;
+        }
+      } catch { url = null; }
+    } else {
+      const pagina = valor.replace(/^@/, "").replace(/^(www\.)?facebook\.com\//i, "").replace(/\/$/, "");
+      if (PAGINA_FACEBOOK.test(pagina)) url = `https://facebook.com/${pagina}`;
+    }
+    if (url) enlaces.push({ red: "facebook", nombre: "Facebook", url });
+  }
+  return enlaces;
 }
 
 /** Datos que hacen falta para activar el bot en una barbería nueva. */

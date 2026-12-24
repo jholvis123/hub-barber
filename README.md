@@ -57,6 +57,20 @@ Desde la raíz, instala las dependencias con `pnpm install`. Configura
    con los botones **Confirmar** y **Cancelar cita**.
 4. Unas horas antes (`RECORDATORIO_HORAS_ANTES`, 2 por defecto), le llega un **recordatorio**.
 
+### «Síguenos en nuestras redes»
+
+Cuando una cita queda confirmada (en el chat, con el botón **Confirmar**, desde el panel o al aprobar el adelanto),
+unos 15 segundos después el bot le manda al cliente un segundo mensaje invitándolo a seguir las redes de la barbería.
+
+- Las redes se cargan en el panel, en la **Ficha del bot** (Instagram, TikTok, Facebook). El interruptor
+  **Invitar a seguir nuestras redes** viene activado y se puede apagar.
+- La frase la escribe la IA de la barbería (si tiene una aprobada para WhatsApp), con el nombre del cliente y el
+  servicio, en el tono configurado. Si no hay IA, falla o devuelve algo con enlaces, usuarios o cifras, se envía
+  un texto fijo.
+- Los enlaces los arma siempre el sistema con los datos de la ficha, nunca la IA.
+- Como mucho una invitación cada 30 días por cliente y barbería (`clientes.redes_invitado_en`).
+- Solo se envía dentro de la ventana de 24 h de WhatsApp: no usa plantilla pagada.
+
 ### Avisos al barbero y al dueño
 
 Desde el panel se carga el **WhatsApp del dueño** (datos de la barbería) y el **WhatsApp** de cada barbero

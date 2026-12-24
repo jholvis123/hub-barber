@@ -116,8 +116,25 @@ export interface LecturaProveedorIa {
   motivoSalida?: MotivoSalidaIa;
 }
 
+/** Un texto corto que redacta la IA (sin JSON). Los datos van aparte de la instrucción y se tratan como no confiables. */
+export interface PedidoRedaccion {
+  instruccion: string;
+  datos: object;
+}
+
+export interface RedaccionProveedorIa {
+  texto: string | null;
+  tokens: TokensInterpretacion | null;
+  motivoSalida?: MotivoSalidaIa;
+}
+
 export interface AdaptadorInterpretacion {
   listarModelos?(): Promise<string[]>;
+  /** Redacción libre y breve (ej. la invitación a seguir las redes). */
+  redactar?(pedido: PedidoRedaccion): {
+    tokensEstimados: number;
+    ejecutar(): Promise<RedaccionProveedorIa>;
+  } | null;
   preparar(entrada: EntradaInterpretacion): {
     tokensEstimados: number;
     ejecutar(): Promise<LecturaProveedorIa>;
