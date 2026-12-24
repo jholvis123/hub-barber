@@ -159,6 +159,13 @@ Una barbería nueva nace **inactiva** (no se ve en la web). Se activa cuando tie
 - «Por barbero»: servicios hechos, los que le faltan, lo cobrado y la comisión que suma hoy.
 - «Agenda de hoy» con filtros: cobrada, registro rápido, por cobrar, por atender o no vino.
 
+### Despedida del bot
+
+Cuando el cliente solo agradece o se despide («gracias, son muy chéveres», «mil gracias, nos vemos»), el bot contesta una
+vez según la hora del local («¡Gracias a ti, Juan! Que tengas una buena noche. 👋») y no lo pasa al equipo. Durante las
+12 horas siguientes, otro «gracias», un «ok», un emoji o un sticker no reciben respuesta. Si el cliente pide algo, el bot
+vuelve a atender. Un agradecimiento con una pregunta o un reclamo («gracias, ¿mañana hay hora?») se atiende como siempre.
+
 ### Tarjeta de sellos en WhatsApp
 
 Al sumar un sello, el cliente recibe la tarjeta como imagen (negro y dorado, el último lugar es el premio) con el texto
