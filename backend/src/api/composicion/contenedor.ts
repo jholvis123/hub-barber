@@ -208,6 +208,7 @@ import { RepositorioDevolucionesPrisma } from "../../infrastructure/persistencia
 import { DevolucionAdminControlador } from "../http/caja/devolucion-admin.controlador.js";
 import { registrarRutasDevolucionAdmin } from "../http/caja/devolucion-admin.rutas.js";
 import { LiquidarPagos } from "../../application/pagos/casos/liquidar-pagos.js";
+import { ConsultasTrabajoBarberoPrisma } from "../../infrastructure/persistencia/pagos/consultas-trabajo-barbero-prisma.js";
 import { RepositorioLiquidacionesPrisma } from "../../infrastructure/persistencia/pagos/repositorio-liquidaciones-prisma.js";
 import { PagosAdminControlador } from "../http/pagos/pagos-admin.controlador.js";
 import { registrarRutaMisPagos, registrarRutasPagosAdmin } from "../http/pagos/pagos-admin.rutas.js";
@@ -589,7 +590,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     barberia: (id) => db.barberia.findUnique({ where: { id }, select: { zonaHoraria: true } }),
   }));
   const pagosAdminControlador = new PagosAdminControlador(
-    new LiquidarPagos({ repositorio: new RepositorioLiquidacionesPrisma(db), reglas, auditoria, reloj }),
+    new LiquidarPagos({ repositorio: new RepositorioLiquidacionesPrisma(db), reglas, auditoria, reloj, trabajo: new ConsultasTrabajoBarberoPrisma(db) }),
   );
 
   await registrarTrabajadoresMensajeria(

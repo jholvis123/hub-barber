@@ -14,9 +14,14 @@ import {
   type LiquidacionDto,
   type MetodoPagoBarbero,
   type MisPagosDto,
+  type MiTrabajoDto,
+  type RangoTrabajo,
   type PagosEquipoDto,
   type PeriodoPagoDto,
 } from "../dto/pagos.dto.js";
+import { resumirTrabajo } from "../../../domain/pagos/trabajo-barbero.js";
+import { diaSemana } from "../../../domain/compartido/zona-horaria.js";
+import type { ConsultasTrabajoBarbero } from "../puertos/consultas-trabajo-barbero.js";
 import type { BarberoLiquidable, CierreLeido, LiquidacionLeida, NuevaLiquidacion, PendientesLiquidar, RepositorioLiquidaciones } from "../puertos/repositorio-liquidaciones.js";
 
 /** Periodos cerrados que se listan. */
@@ -28,6 +33,8 @@ export interface DependenciasLiquidar {
   reglas: Pick<AdministrarReglas, "obtener" | "exigir">;
   auditoria: RegistroAuditoria;
   reloj: Reloj;
+  /** Detalle de lo que hizo cada barbero (sin esto, «Mi trabajo» no está disponible). */
+  trabajo?: ConsultasTrabajoBarbero;
 }
 
 interface Barberia {
@@ -169,6 +176,65 @@ export class LiquidarPagos {
       anteriores: historial.map((l) => ({
         ...liquidacionCerradaDto(l, dinero),
         etiqueta: etiquetaPeriodo(fechaLocal(l.cierre.desde, barberia.zonaHoraria), fechaLocal(l.cierre.hasta, barberia.zonaHoraria)),
+      })),
+    };
+  }
+
+  /** «Mi trabajo» del barbero: cada servicio que hizo, cuánto le toca de cada uno y el resumen por tipo de servicio. */
+  async miTrabajo(cuenta: AdministradorAutenticado, rango: RangoTrabajo): Promise<MiTrabajoDto> {
+    const { rol, barberiaId, barberoId } = cuenta;
+    if (rol !== "BARBERO" || !barberiaId || !barberoId) throw new ErrorNoAutorizado("No tienes acceso a estos pagos");
+    if (!this.d.trabajo) throw new ErrorNoEncontrado("El detalle del trabajo no está disponible");
+    await this.d.reglas.exigir(barberiaId, rol, "verGananciasPropias");
+    const barberia = await this.barberia(barberiaId);
+    const zona = barberia.zonaHoraria;
+    const hoy = fechaLocal(this.d.reloj.ahora(), zona);
+    let desdeFecha: string, hastaFecha: string;
+    if (rango === "periodo") {
+      const abierto = await this.periodoAbierto(barberiaId, barberia);
+      ({ desdeFecha, hastaFecha } = abierto);
+    } else {
+      desdeFecha = rango === "hoy" ? hoy : sumarDias(hoy, -diaSemana(hoy));
+      hastaFecha = sumarDias(desdeFecha, rango === "hoy" ? 1 : 7);
+    }
+    const desde = instanteDesdeHoraLocal(desdeFecha, 0, zona);
+    const hasta = instanteDesdeHoraLocal(hastaFecha, 0, zona);
+    const [datos, acuerdos] = await Promise.all([
+      this.d.trabajo.trabajo(barberiaId, barberoId, desde, hasta),
+      this.d.repositorio.acuerdos(barberiaId, hasta, barberoId),
+    ]);
+    const resumen = resumirTrabajo(datos.hechos, datos.porAtender, datos.noVinieron);
+    const dinero = formateador(barberia.moneda);
+    const vigente = acuerdos.at(-1);
+    return {
+      rango, desde: desdeFecha, hasta: hastaFecha, zonaHoraria: zona,
+      etiqueta: rango === "hoy" ? "Hoy" : etiquetaPeriodo(desdeFecha, hastaFecha),
+      acuerdoTexto: textoAcuerdo(vigente ?? null, vigente?.sueldoCentavos ? dinero(vigente.sueldoCentavos) : null),
+      resumen: {
+        servicios: resumen.servicios,
+        comisionTexto: dinero(resumen.comisionCentavos),
+        cobradoTexto: dinero(resumen.cobradoCentavos),
+        efectivoTexto: dinero(resumen.efectivoCentavos),
+        qrTexto: dinero(resumen.qrCentavos),
+        conCita: resumen.conCita,
+        rapidas: resumen.rapidas,
+        noVinieron: resumen.noVinieron,
+        porAtender: resumen.porAtender,
+      },
+      porServicio: resumen.porServicio.map((g) => ({
+        servicio: g.servicio, cantidad: g.cantidad, rapidas: g.rapidas,
+        comisionCentavos: g.comisionCentavos, comisionTexto: dinero(g.comisionCentavos), cobradoTexto: dinero(g.cobradoCentavos),
+      })),
+      hechos: datos.hechos.map((h) => ({
+        id: h.cobroId, inicio: h.inicio.toISOString(), servicio: h.servicio, cliente: h.cliente, rapida: h.rapida, metodo: h.metodo,
+        precioTexto: dinero(h.precioCentavos), descuentoCentavos: h.descuentoCentavos, descuentoTexto: dinero(h.descuentoCentavos),
+        cobradoTexto: dinero(h.cobradoCentavos), adelantoCentavos: h.adelantoCentavos, adelantoTexto: dinero(h.adelantoCentavos),
+        porcentajeComision: h.porcentajeComision,
+        comisionCentavos: h.comisionCentavos - h.comisionPerdidaCentavos, comisionTexto: dinero(h.comisionCentavos - h.comisionPerdidaCentavos),
+        perdidaCentavos: h.comisionPerdidaCentavos, perdidaTexto: dinero(h.comisionPerdidaCentavos),
+      })),
+      porAtender: datos.porAtender.map((c) => ({
+        id: c.reservaId, inicio: c.inicio.toISOString(), servicio: c.servicio, cliente: c.cliente, precioTexto: dinero(c.precioCentavos),
       })),
     };
   }

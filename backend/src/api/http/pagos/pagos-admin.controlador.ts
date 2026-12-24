@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { LiquidarPagos } from "../../../application/pagos/casos/liquidar-pagos.js";
 import { esquemaParamsBarberiaAdmin } from "../compartido/admin.esquemas.js";
 import { actorDe, sesionDe } from "../sesiones/requerir-administrador.js";
-import { esquemaCerrarPeriodo, esquemaConsultaPagos, esquemaMarcarPagada, esquemaParamsLiquidacion } from "./pagos-admin.esquemas.js";
+import { esquemaCerrarPeriodo, esquemaConsultaPagos, esquemaConsultaTrabajo, esquemaMarcarPagada, esquemaParamsLiquidacion } from "./pagos-admin.esquemas.js";
 
 export class PagosAdminControlador {
   constructor(private readonly caso: LiquidarPagos) {}
@@ -27,5 +27,10 @@ export class PagosAdminControlador {
 
   misPagos = async (p: FastifyRequest, r: FastifyReply) => {
     return r.header("Cache-Control", "no-store").send(await this.caso.misPagos(sesionDe(p).administrador));
+  };
+
+  miTrabajo = async (p: FastifyRequest, r: FastifyReply) => {
+    const { rango } = esquemaConsultaTrabajo.parse(p.query);
+    return r.header("Cache-Control", "no-store").send(await this.caso.miTrabajo(sesionDe(p).administrador, rango));
   };
 }

@@ -1,8 +1,10 @@
 import type { LiquidacionBarbero, MisPagos } from "@bar/shared";
 import { useState } from "react";
-import { useMisPagos } from "../../core/consultas/pagos";
+import { Link } from "react-router";
+import { useMiTrabajo, useMisPagos } from "../../core/consultas/pagos";
 import { Cargando, ErrorCarga } from "../../ui/componentes/Estados";
 import { Insignia } from "../../ui/componentes/Insignia";
+import { PorServicio } from "./PaginaMiTrabajo";
 import { diaCorto, diaDeInstante, estadoLiquidacion, LineasLiquidacion, TEXTO_METODO_PAGO } from "./LineasLiquidacion";
 
 /** Lo que va ganando el barbero en el periodo y sus pagos anteriores. */
@@ -18,6 +20,7 @@ export function PaginaMisPagos() {
         <h1 className="panel-titulo">Mis pagos</h1>
       </header>
       <Actual vista={v} />
+      <ServiciosDelPeriodo />
       <section className="flex flex-col gap-2.5">
         <h2 className="text-sm font-bold">Pagos anteriores</h2>
         {v.anteriores.length === 0 ? (
@@ -78,5 +81,19 @@ function Anterior({ liquidacion: l }: { liquidacion: LiquidacionBarbero & { etiq
         </div>
       )}
     </li>
+  );
+}
+
+/** Lo que va del periodo, por tipo de servicio, con un enlace al detalle servicio por servicio. */
+function ServiciosDelPeriodo() {
+  const trabajo = useMiTrabajo("periodo");
+  if (!trabajo.data?.porServicio.length) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <PorServicio trabajo={trabajo.data} />
+      <Link to="/mis-citas/trabajo?rango=periodo" className="self-start text-sm font-semibold text-acento-oscuro underline-offset-2 hover:underline">
+        Ver servicio por servicio →
+      </Link>
+    </div>
   );
 }

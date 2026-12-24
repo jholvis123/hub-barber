@@ -1,10 +1,13 @@
-import type { DatosCerrarPeriodo, DatosDevolucion, MetodoPagoBarbero } from "@bar/shared";
+import type { DatosCerrarPeriodo, DatosDevolucion, MetodoPagoBarbero, RangoTrabajo } from "@bar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pagosApi } from "../api/pagos";
 import { claves } from "./claves";
 
 export const usePagosEquipo = (barberiaId: string, desde?: string) =>
   useQuery({ queryKey: claves.pagos(barberiaId, desde), queryFn: () => pagosApi.equipo(barberiaId, desde) });
+
+export const useMiTrabajo = (rango: RangoTrabajo) =>
+  useQuery({ queryKey: claves.miTrabajo(rango), queryFn: () => pagosApi.miTrabajo(rango), refetchInterval: 2 * 60_000 });
 
 export const useMisPagos = () => useQuery({ queryKey: claves.misPagos, queryFn: pagosApi.misPagos, refetchInterval: 5 * 60_000 });
 

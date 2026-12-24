@@ -159,6 +159,18 @@ Una barbería nueva nace **inactiva** (no se ve en la web). Se activa cuando tie
 - «Por barbero»: servicios hechos, los que le faltan, lo cobrado y la comisión que suma hoy.
 - «Agenda de hoy» con filtros: cobrada, registro rápido, por cobrar, por atender o no vino.
 
+### Mi trabajo (panel del barbero)
+
+El barbero ve, para hoy, la semana o el periodo de pago:
+- cuánto le toca, lo cobrado en efectivo y por QR, y cuántas citas le faltan atender;
+- lo hecho por tipo de servicio (cuántos, cuántos por registro rápido y cuánto ganó con cada uno);
+- la lista servicio por servicio, con su cliente (o «Cliente de paso»), si fue registro rápido, el método de pago, el
+  adelanto y lo que le toca.
+
+Al tocar un servicio, ve el precio, el descuento, lo que pagó el cliente, su porcentaje, lo que perdió por una devolución
+y lo que le toca. En «Mis pagos», además del total, aparece el periodo por tipo de servicio. Ruta: `GET /api/admin/mi-trabajo?rango=hoy|semana|periodo`
+(solo el barbero, con el permiso «verGananciasPropias»).
+
 ### Despedida del bot
 
 Cuando el cliente solo agradece o se despide («gracias, son muy chéveres», «mil gracias, nos vemos»), el bot contesta una
