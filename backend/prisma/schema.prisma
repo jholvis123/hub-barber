@@ -107,6 +107,8 @@ model Barbero {
   activo        Boolean  @default(true)
   /// Eliminado con historial: fuera del panel; se conservan sus citas y pagos.
   eliminadoEn   DateTime? @map("eliminado_en")
+  /// Desde cuándo está desactivado o archivado (null si está activo): su sueldo se cuenta hasta ese día.
+  inactivoDesde  DateTime? @map("inactivo_desde")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 

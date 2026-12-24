@@ -57,7 +57,7 @@ export class RepositorioLiquidacionesPrisma implements RepositorioLiquidaciones 
   }
 
   barberos(barberiaId: string): Promise<BarberoLiquidable[]> {
-    return this.db.barbero.findMany({ where: { barberiaId }, orderBy: [{ orden: "asc" }, { nombre: "asc" }], select: { id: true, nombre: true, activo: true } });
+    return this.db.barbero.findMany({ where: { barberiaId }, orderBy: [{ orden: "asc" }, { nombre: "asc" }], select: { id: true, nombre: true, activo: true, inactivoDesde: true } });
   }
 
   async ultimoCierre(barberiaId: string): Promise<CierreLeido | null> {

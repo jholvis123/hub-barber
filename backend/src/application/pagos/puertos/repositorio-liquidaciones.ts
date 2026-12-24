@@ -5,6 +5,8 @@ export interface BarberoLiquidable {
   id: string;
   nombre: string;
   activo: boolean;
+  /** Desde cuándo está desactivado o archivado (null si está activo). */
+  inactivoDesde: Date | null;
 }
 
 /** Lo que aún no entró en ninguna liquidación (creado antes del corte). */
