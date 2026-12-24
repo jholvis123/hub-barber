@@ -154,6 +154,20 @@ describe("cómo empieza la respuesta según cómo llegó el pedido", () => {
 });
 
 describe("conversación de WhatsApp", () => {
+  it("se despide una sola vez y después no contesta otro agradecimiento ni un «ok»", async () => {
+    const c = preparar();
+    const adios = await c.enviar("Gracias, son muy chéveres");
+    expect(adios).toMatchObject({ texto: "¡Gracias a ti, Prueba! Que tengas una buena noche. 👋" });
+    expect(adios.silenciar).toBeUndefined();
+    expect(adios.consultable).toBeUndefined();
+    for (const t of ["gracias de nuevo 🙌", "igualmente", "👍"]) {
+      expect(await c.enviar(t), t).toMatchObject({ silenciar: true, despedida: true });
+    }
+    // Si después pide algo, el bot vuelve a atender, y una nueva despedida recibe respuesta.
+    expect((await c.enviar("precios")).silenciar).toBeUndefined();
+    expect(await c.enviar("ok, mil gracias")).toMatchObject({ texto: expect.stringContaining("Que tengas una buena noche") });
+  });
+
   it("resuelve precio y agenda con la misma lectura sin iniciar una reserva", async () => {
     const interpretar = vi.fn<InterpretadorConversacion["interpretar"]>().mockResolvedValue({
       motor: "groq", lectura: { intencion: "horarios", consultaAdicional: "precio", servicio: 1, barbero: null, fecha, hora: null, agenda: "dia" },

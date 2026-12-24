@@ -67,6 +67,8 @@ export interface EstadoConversacion extends SeleccionConversacion {
   aclaraciones?: number;
   viendoCitas?: boolean;
   simulacion?: { turnos: number; cita?: Pick<ReservaDto, "id" | "estado" | "fecha" | "hora" | "inicio" | "fin">; servicioId?: string; barberoId?: string };
+  /** Cuándo el bot se despidió: un «gracias» u «ok» después ya no recibe respuesta. */
+  despedidaEn?: string;
   /** Insultos en esta conversación: al primero se avisa, después el bot calla. */
   respeto?: number;
   intercambioCatalogo?: { pregunta: IntencionCatalogo; respuesta: HechoCatalogo; mostrados: string[]; referencia?: string; presupuestoCentavos?: number };
@@ -105,6 +107,8 @@ export interface RespuestaConversacion {
   resumenVerificado?: "agenda" | "horarios" | "propuesta" | "citas";
   datoVerificado?: string;
   silenciar?: boolean;
+  /** Con silenciar: el bot ya se despidió y el cliente solo volvió a agradecer. */
+  despedida?: boolean;
   turnoPorEntregar?: TurnoConversacional;
   muestraPropuesta?: boolean;
   intercambioPorEntregar?: EstadoConversacion["intercambioCatalogo"];

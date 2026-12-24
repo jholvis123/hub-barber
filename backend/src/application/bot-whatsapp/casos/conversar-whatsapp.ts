@@ -1,4 +1,5 @@
 import { esConsultable } from "../../../domain/guion-bot/consulta-equipo.js";
+import { esCierreCorto, esDespedida, textoDespedida, yaSeDespidio } from "../../../domain/guion-bot/despedida.js";
 import { esSaludo } from "./atencion-whatsapp.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorReglaNegocio, ErrorValidacion } from "../../../domain/compartido/error-dominio.js";
 import { diaSemana, etiquetaHora, fechaLocal, leerFecha, minutoLocal, sumarDias } from "../../../domain/compartido/zona-horaria.js";
@@ -291,6 +292,18 @@ export class ConversarWhatsapp {
         return { estado, motor: "reglas", texto: `Esa opción ya no está vigente. ${pregunta.texto}`,
           tocables: tocables(barberia, { paso: "menu" }, { ...pregunta, aclaracion: true }, requiereConfirmacion(estado.paso)) };
       }
+      // Gracias y despedidas: una sola respuesta con la hora del local; después, otro «gracias» u «ok» no se contesta.
+      if (!datos.botonId && !requiereConfirmacion(estado.paso)) {
+        const despedida = !datos.noTexto && esDespedida(datos.texto);
+        if (yaSeDespidio(estado.despedidaEn, ahora) && (despedida || datos.noTexto || esCierreCorto(datos.texto))) {
+          return { estado, motor: "reglas", texto: "", silenciar: true, despedida: true };
+        }
+        if (despedida) {
+          return { estado: { ...estado, paso: "menu", opciones: undefined, despedidaEn: ahora.toISOString(), aclaraciones: undefined },
+            motor: "reglas", texto: textoDespedida(datos.nombre, ahora, barberia.zonaHoraria) };
+        }
+      }
+      if (estado.despedidaEn) estado = { ...estado, despedidaEn: undefined };
       const delGuion = toque ? null : await this.guion(datos, barberia, estado, ahora);
       if (toque) datos = { ...datos, texto: toque, motor: "reglas" };
       let respuesta = delGuion ?? await this.decidir(datos, barberia, estado, ahora);

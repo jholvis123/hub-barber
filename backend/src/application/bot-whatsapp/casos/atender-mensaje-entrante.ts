@@ -61,6 +61,7 @@ export type ResultadoAtencion =
   | "invitacion-enviada"
   | "equipo-saludado"
   | "conversacion-atendida"
+  | "conversacion-cerrada"
   | "cancelacion-desactivada"
   | "confirmada"
   | "cancelada"
@@ -334,6 +335,7 @@ export class AtenderMensajeEntrante {
           colorPrimario: barberia.colorPrimario,
         });
         const respuesta = await (this.d.medicion ? this.d.medicion.medir("motor", ejecutar) : ejecutar());
+        if (respuesta.despedida) return "conversacion-cerrada";
         if (respuesta.silenciar || !await vigente()) {
           await proteccion?.control.registrar(barberia.id, "turno-expirado", proteccion.reloj.ahora()).catch(() => {});
           return "limitada";
