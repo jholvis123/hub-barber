@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { DiaFicha, FichaBot, TramoFicha } from "../../core/api/guion-bot";
-import { useFichaBot, useGuardarFichaBot } from "../../core/consultas/guion-bot";
+import { useFichaBot, useGuardarFichaBot, useRecordatorioRedes } from "../../core/consultas/guion-bot";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { AreaTexto, Campo } from "../../ui/componentes/Campo";
@@ -147,6 +147,11 @@ function FormularioFicha({ barberiaId, datos }: { barberiaId: string; datos: Non
                 : "Cuando se confirma una cita, el bot le manda al cliente un mensaje con los enlaces a tus redes. Como mucho una vez cada 30 días por cliente."}
               alCambiar={(on) => cambiar("invitarRedes", on)} />
           </div>
+          <div className="sm:col-span-3">
+            <RecordatorioRedes barberiaId={barberiaId} activo={f.recordatorioRedes === true}
+              sinRedes={!f.redes.instagram && !f.redes.facebook && !f.redes.tiktok}
+              alCambiar={(on) => cambiar("recordatorioRedes", on)} />
+          </div>
         </fieldset>
 
         <Lista
@@ -222,5 +227,35 @@ function Lista<T>({ titulo, ayuda, filas, nuevo, maximo = 60, alCambiar, render 
         <div><Boton type="button" variante="secundario" pequeno onClick={() => alCambiar([...filas, nuevo])}>Agregar</Boton></div>
       )}
     </fieldset>
+  );
+}
+
+const fechaEnvio = new Intl.DateTimeFormat("es", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+/** El recordatorio del día 1: interruptor, cuántos clientes lo recibirían y el aviso de que Meta lo cobra. */
+function RecordatorioRedes({ barberiaId, activo, sinRedes, alCambiar }: {
+  barberiaId: string; activo: boolean; sinRedes: boolean; alCambiar: (on: boolean) => void;
+}) {
+  const resumen = useRecordatorioRedes(barberiaId).data;
+  const sinPlantilla = resumen && !resumen.plantillaLista;
+  return (
+    <div className="grid gap-3">
+      <Interruptor etiqueta="Recordatorio mensual" activo={activo} deshabilitado={sinRedes && !activo}
+        descripcion={sinRedes ? "Carga al menos una red para activarlo."
+          : "El día 1 de cada mes, a las 10:00, a los clientes que no reservaron el mes anterior: tu tarjeta de redes con los botones «Ver nuestras redes», «Reservar cita» y «No recibir más»."}
+        alCambiar={alCambiar} />
+      {activo && resumen && (
+        <div className="grid gap-3 rounded-xl border border-linea p-4">
+          <p className="text-xs text-tinta-tenue">Próximo envío · {fechaEnvio.format(new Date(resumen.proximoEnvio))}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-lg bg-papel p-3"><p className="text-2xl font-bold">{resumen.destinatarios}</p><p className="text-xs text-tinta-tenue">clientes lo recibirían hoy</p></div>
+            <div className="rounded-lg bg-papel p-3"><p className="text-2xl font-bold">{resumen.bajas}</p><p className="text-xs text-tinta-tenue">pidieron no recibir más</p></div>
+          </div>
+          <p className="text-xs text-alerta">Es una plantilla de Marketing de WhatsApp: Meta cobra cada mensaje enviado.</p>
+          {sinPlantilla && <p className="text-xs text-alerta">Falta la plantilla «Recordatorio de redes»: créala y asóciala en la sección WhatsApp. Sin ella no se envía nada.</p>}
+          <p className="text-xs text-tinta-tenue">No lo reciben: quien reservó desde el mes pasado o tiene una cita próxima, quien tocó «No recibir más» y quien recibió algo de tus redes hace menos de 25 días.</p>
+        </div>
+      )}
+    </div>
   );
 }

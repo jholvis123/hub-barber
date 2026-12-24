@@ -29,7 +29,7 @@ function armar(cambios: Partial<{ ficha: object; reserva: Partial<ReservaParaAvi
     reservas: { obtener: async () => ({ ...reserva, ...cambios.reserva }) },
     fichas: { leer: async () => ({ barberiaId: "b1", nombre: "La Esquina", direccion: null, referencias: null, ubicacion: false,
       ficha: cambios.ficha ?? { redes } }) },
-    invitaciones: { reclamar, liberar },
+    invitaciones: { reclamar, liberar, darDeBaja: async () => true },
     registro: { ultimoEntrante: async () => cambios.ultimo === undefined ? new Date(AHORA.getTime() - 60_000) : cambios.ultimo },
     enviador: { enviar: vi.fn(async (_b: BarberiaMensajeria, _t: string, m: MensajeSaliente) => {
       enviados.push(m);

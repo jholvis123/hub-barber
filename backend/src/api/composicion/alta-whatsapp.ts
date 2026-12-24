@@ -1,3 +1,4 @@
+import { RenderizadorTarjetaRedesSatori } from "../../infrastructure/tarjetas/tarjeta-redes.js";
 import { AltaWhatsapp } from "../../application/bot-whatsapp/casos/alta-whatsapp.js";
 import type { Reloj } from "../../application/compartido/puertos/reloj.js";
 import type { Entorno } from "../../infrastructure/configuracion/entorno.js";
@@ -27,7 +28,8 @@ export function componerAltaWhatsapp(e: Entorno, db: BaseDatos, conexiones: Cone
     : null;
   const servicio = servicioMeta ? new AltaWhatsapp(servicioMeta, new IntentosAltaWhatsappPrisma(db, cifrado), conexiones, reloj) : null;
   return {
-    servicio, origen, pendientes, plantillas: servicioMeta ? new PlantillasWhatsapp(servicioMeta, conexiones) : null,
+    servicio, origen, pendientes, plantillas: servicioMeta
+      ? new PlantillasWhatsapp(servicioMeta, conexiones, { tarjeta: new RenderizadorTarjetaRedesSatori(), urlFrontend: e.URL_FRONTEND }) : null,
     sincronizacion: servicioMeta ? new SincronizarCoexistencia(servicioMeta, new SincronizacionCoexPrisma(db),
       conexiones.tokenActivo.bind(conexiones), reloj) : null,
     configuracion: !pendientes.length && servicio ? {

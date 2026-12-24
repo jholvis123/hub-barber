@@ -223,6 +223,8 @@ model Cliente {
   nombre        String?
   /// Última invitación a seguir las redes de la barbería (se repite como mucho cada 30 días).
   redesInvitadoEn DateTime? @map("redes_invitado_en")
+  /// Tocó «No recibir más»: no se le vuelve a escribir sobre las redes (ni el recordatorio del mes ni la invitación).
+  redesBajaEn   DateTime? @map("redes_baja_en")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 

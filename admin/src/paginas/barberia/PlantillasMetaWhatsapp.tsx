@@ -10,7 +10,7 @@ import { Tarjeta } from "../../ui/componentes/Tarjeta";
 
 const usos = {
   confirmacion: "Confirmación", recordatorio: "Recordatorio", cancelacion: "Cancelación",
-  equipo: "Avisos al equipo", cierreCaja: "Cierre de caja", sellos: "Sellos",
+  equipo: "Avisos al equipo", cierreCaja: "Cierre de caja", sellos: "Sellos", redes: "Recordatorio de redes",
 } as const;
 const estados: Record<string, string> = {
   APPROVED: "Aprobada", PENDING: "En revisión", REJECTED: "Rechazada", PAUSED: "Pausada", DISABLED: "Deshabilitada",
@@ -68,7 +68,7 @@ export function PlantillasMetaWhatsapp({ barberiaId, valores }: { barberiaId: st
         <form className="grid gap-3 rounded-lg border border-linea p-3" method="post" aria-labelledby={tituloCrear} onSubmit={(e) => {
           e.preventDefault(); crear.mutate(Object.fromEntries(new FormData(e.currentTarget)));
         }}>
-          <h3 id={tituloCrear} className="font-semibold">Enviar plantilla de utilidad a revisión</h3>
+          <h3 id={tituloCrear} className="font-semibold">Enviar plantilla a revisión</h3>
           <div className="grid gap-1 text-sm">
             <label htmlFor={`${tituloCrear}-uso`}>Tipo de aviso</label>
             <select id={`${tituloCrear}-uso`} name="uso" className="rounded-md border border-linea bg-papel p-2">
@@ -77,7 +77,8 @@ export function PlantillasMetaWhatsapp({ barberiaId, valores }: { barberiaId: st
           </div>
           <Campo etiqueta="Nombre de la plantilla" name="nombre" pattern="[a-z0-9_]+" maxLength={128} required />
           <Campo etiqueta="Idioma del texto (español)" name="idioma" defaultValue="es" pattern="es(_[A-Z]{2})?" required />
-          <p className="text-sm text-tinta-suave">Se envía un texto de ejemplo con datos ficticios y los campos que necesita ese aviso.</p>
+          <p className="text-sm text-tinta-suave">Se envía un texto de ejemplo con datos ficticios y los campos que necesita ese aviso.
+            El «Recordatorio de redes» va como plantilla de Marketing, con la tarjeta de redes de ejemplo y sus botones: Meta cobra cada envío.</p>
           <div><Boton type="submit" cargando={crear.isPending}>Enviar a revisión</Boton></div>
         </form>
         <form className="grid gap-3 rounded-lg border border-linea p-3" method="post" aria-labelledby={tituloAsociar} onSubmit={(e) => {
@@ -95,8 +96,10 @@ export function PlantillasMetaWhatsapp({ barberiaId, valores }: { barberiaId: st
           </div>
           <div key={idioma} className="grid gap-2 sm:grid-cols-2">
             {destinos.map((uso) => {
-              const candidatas = filas.filter((p) => p.idioma === idioma && p.estado === "APPROVED" && p.categoria === "UTILITY" &&
-                p.parametros === (uso === "cierreCaja" ? 5 : 4));
+              // La de redes es de Marketing, con imagen y botones; las demás, de utilidad y solo texto.
+              const candidatas = filas.filter((p) => p.idioma === idioma && p.estado === "APPROVED" && (uso === "redes"
+                ? p.categoria === "MARKETING" && p.forma === "redes" && p.parametros === 2
+                : p.categoria === "UTILITY" && !p.forma && p.parametros === (uso === "cierreCaja" ? 5 : 4)));
               const actual = idioma === valores.idioma ? valores[uso] : null;
               return <div key={uso} className="grid min-w-0 gap-1 text-sm">
                 <label htmlFor={`${tituloAsociar}-${uso}`}>{usos[uso]}</label>

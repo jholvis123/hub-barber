@@ -132,6 +132,7 @@ import { ReservaControlador } from "../http/reservas/reserva.controlador.js";
 import { registrarRutasReserva } from "../http/reservas/reserva.rutas.js";
 
 import { GenerarTarjetaReserva } from "../../application/tarjetas/casos/generar-tarjeta-reserva.js";
+import { RecordatorioRedes } from "../../application/bot-whatsapp/casos/recordatorio-redes.js";
 import { RenderizadorTarjetaRedesSatori } from "../../infrastructure/tarjetas/tarjeta-redes.js";
 import { RenderizadorSatori } from "../../infrastructure/tarjetas/renderizador-satori.js";
 import { TarjetaControlador } from "../http/tarjetas/tarjeta.controlador.js";
@@ -317,6 +318,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       equipo: entorno.WHATSAPP_PLANTILLA_EQUIPO || null,
       cierreCaja: entorno.WHATSAPP_PLANTILLA_CIERRE_CAJA || null,
       sellos: entorno.WHATSAPP_PLANTILLA_SELLOS || null,
+      redes: entorno.WHATSAPP_PLANTILLA_REDES || null,
     },
   };
   const directorio = new DirectorioBarberiasPrisma(db, conexionesWhatsapp,
@@ -358,6 +360,12 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     avisos: avisosGuion, fichas: guionBot, atencion: atencionWhatsapp, cola, reloj,
     enlaceReserva: async (barberia, telefono, nombre) => enlaceReserva(configMensajeria.urlFrontend, barberia.slug,
       await firmador.firmarInvitacion({ barberiaId: barberia.id, telefono, nombre })) });
+  const invitacionesRedes = new InvitacionesRedesPrisma(db);
+  const tarjetaRedes = new RenderizadorTarjetaRedesSatori();
+  const recordatorioRedes = new RecordatorioRedes({
+    barberias: () => agendaEquipo.barberiasConWhatsapp(), directorio, fichas: guionBot, clientes: invitacionesRedes,
+    invitaciones: invitacionesRedes, enviador, tarjeta: tarjetaRedes, cola, reloj, config: configMensajeria,
+  });
   const equipoGuion = new EquipoGuion({ agenda: agendaEquipo, directorio, reservas: reservasCliente, avisos: avisosGuion, datos: guionBot, cola, reloj,
     urlPanel: entorno.URL_PANEL_ADMIN });
   // Las acciones usan casos de uso compuestos más abajo; solo se llaman al llegar un mensaje.
@@ -449,6 +457,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const appSecret = entorno.WHATSAPP_APP_SECRET;
   const webhookControlador = new WebhookControlador(
     new AtenderMensajeEntrante({ directorio, registro: registroMensajes, reservas: reservasCliente, firmador, enviador, config: configMensajeria, conversar,
+      redes: recordatorioRedes,
       tarjetaSellos: tarjetaSellos.porTelefono.bind(tarjetaSellos),
       imagenSellos: imagenTarjetaSellos,
       ultimasVisitas: consultasReserva.ultimasVisitasDelCliente.bind(consultasReserva),
@@ -600,10 +609,11 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         config: configMensajeria,
       }),
       invitarRedes: new InvitarRedes({
-        directorio, reservas: reservasCliente, fichas: guionBot, invitaciones: new InvitacionesRedesPrisma(db),
+        directorio, reservas: reservasCliente, fichas: guionBot, invitaciones: invitacionesRedes,
         registro: registroMensajes, enviador, reloj, redactor: ia.byok,
-        tarjeta: new RenderizadorTarjetaRedesSatori(), urlFrontend: configMensajeria.urlFrontend,
+        tarjeta: tarjetaRedes, urlFrontend: configMensajeria.urlFrontend,
       }),
+      recordatorioRedes,
       equipoGuion,
       consultasEquipo,
       reubicacion: { vencer: async (datos) => reubicarCitas.vencer(datos, await directorio.porId(datos.barberiaId)) },
@@ -614,7 +624,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     logger,
   );
   // El resumen del día sale a las 08:00 de cada barbería: se revisa cada 10 minutos y la cola evita duplicados.
-  const revisarResumenes = () => { void equipoGuion.revisarResumenes().catch((error: unknown) => logger.warn({ err: error }, "No se pudo revisar el resumen del día")); };
+  const revisarResumenes = () => {
+    void equipoGuion.revisarResumenes().catch((error: unknown) => logger.warn({ err: error }, "No se pudo revisar el resumen del día"));
+    void recordatorioRedes.revisar().catch((error: unknown) => logger.warn({ err: error }, "No se pudo revisar el recordatorio de redes"));
+  };
   const intervaloResumenes = setInterval(revisarResumenes, 10 * 60_000).unref();
   servidor.addHook("onReady", async () => { revisarResumenes(); });
   servidor.addHook("onClose", async () => { clearInterval(intervaloResumenes); });
@@ -770,7 +783,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
               registrarRutasAcuerdoAdmin(barberia, acuerdoAdminControlador);
               registrarRutasPagosAdmin(barberia, pagosAdminControlador);
               registrarRutasAdelantoDueno(barberia, adelantoAdminControlador);
-              registrarRutasFichaBot(barberia, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin);
+              registrarRutasFichaBot(barberia, administrarGuion, new URL(entorno.URL_PANEL_ADMIN).origin, recordatorioRedes);
             });
           });
         },

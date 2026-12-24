@@ -19,6 +19,8 @@ const idiomaPlantilla = z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/);
 const asignaciones = z.strictObject({
   idioma: idiomaPlantilla, confirmacion: nombrePlantilla, recordatorio: nombrePlantilla, cancelacion: nombrePlantilla,
   equipo: nombrePlantilla, cierreCaja: nombrePlantilla, sellos: nombrePlantilla,
+  // Opcional: los paneles abiertos antes del recordatorio de redes no la envían.
+  redes: nombrePlantilla.optional().default(null),
 });
 const ajustes = z.strictObject({
   chatbot: z.boolean(),

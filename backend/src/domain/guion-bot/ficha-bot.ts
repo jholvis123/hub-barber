@@ -56,13 +56,18 @@ export interface FichaBot {
   redes: { instagram: string | null; facebook: string | null; tiktok: string | null };
   /** Tras confirmar una cita, el bot invita al cliente a seguir las redes (como mucho una vez cada 30 días). */
   invitarRedes: boolean;
+  /**
+   * El día 1 de cada mes, recordatorio a los clientes que no reservaron el mes anterior. Es una plantilla de Marketing
+   * (Meta cobra cada envío): viene apagado y lo enciende el dueño.
+   */
+  recordatorioRedes: boolean;
   promociones: PromocionFicha[];
   preguntas: PreguntaPropia[];
 }
 
 export const FICHA_VACIA: FichaBot = {
   horario: null, feriados: [], pagos: null, adelanto: null, factura: null, toleranciaMin: null, sinCita: null, domicilio: null,
-  parqueo: null, redes: { instagram: null, facebook: null, tiktok: null }, invitarRedes: true, promociones: [], preguntas: [],
+  parqueo: null, redes: { instagram: null, facebook: null, tiktok: null }, invitarRedes: true, recordatorioRedes: false, promociones: [], preguntas: [],
 };
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -100,6 +105,7 @@ export function leerFicha(guardada: unknown): FichaBot {
     parqueo: texto(f.parqueo, 300),
     redes: { instagram: texto(r.instagram, 60), facebook: texto(r.facebook, 120), tiktok: texto(r.tiktok, 60) },
     invitarRedes: f.invitarRedes !== false,
+    recordatorioRedes: f.recordatorioRedes === true,
     promociones: lista(f.promociones).map(objeto).filter((x): x is Record<string, unknown> => !!x && !!texto(x.titulo, 80))
       .map((x) => ({ titulo: texto(x.titulo, 80)!, detalle: texto(x.detalle, 300) ?? "", hasta: FECHA.test(String(x.hasta)) ? String(x.hasta) : null }))
       .slice(0, 10),
