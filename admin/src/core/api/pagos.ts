@@ -1,4 +1,4 @@
-import type { DatosCerrarPeriodo, DatosDevolucion, DevolucionRegistrada, MetodoPagoBarbero, MisPagos, PagosEquipo } from "@bar/shared";
+import type { DatosCerrarPeriodo, DatosDevolucion, DevolucionRegistrada, MetodoPagoBarbero, MiTrabajo, MisPagos, PagosEquipo, RangoTrabajo } from "@bar/shared";
 import { pedirAdmin } from "./cliente";
 
 const base = (barberiaId: string) => `/barberias/${barberiaId}/pagos`;
@@ -10,6 +10,7 @@ export const pagosApi = {
   pagada: (barberiaId: string, liquidacionId: string, metodo: MetodoPagoBarbero) =>
     pedirAdmin<void>(`${base(barberiaId)}/${liquidacionId}/pagada`, { metodo: "POST", cuerpo: { metodo } }),
   misPagos: () => pedirAdmin<MisPagos>("/mis-pagos"),
+  miTrabajo: (rango: RangoTrabajo) => pedirAdmin<MiTrabajo>(`/mi-trabajo?rango=${rango}`),
   devolver: (barberiaId: string, reservaId: string, datos: DatosDevolucion) =>
     pedirAdmin<DevolucionRegistrada>(`/barberias/${barberiaId}/reservas/${reservaId}/devolucion`, { metodo: "POST", cuerpo: datos }),
 };

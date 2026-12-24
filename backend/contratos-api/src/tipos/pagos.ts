@@ -88,3 +88,50 @@ export interface DevolucionRegistrada {
   /** Salió de la caja abierta. */
   deCaja: boolean;
 }
+
+export type RangoTrabajo = "hoy" | "semana" | "periodo";
+
+export interface ServicioHecho {
+  id: string;
+  inicio: string;
+  servicio: string;
+  /** null en un registro rápido (cliente de paso). */
+  cliente: string | null;
+  rapida: boolean;
+  metodo: "EFECTIVO" | "QR";
+  precioTexto: string;
+  descuentoCentavos: number;
+  descuentoTexto: string;
+  cobradoTexto: string;
+  adelantoCentavos: number;
+  adelantoTexto: string;
+  porcentajeComision: number;
+  comisionCentavos: number;
+  comisionTexto: string;
+  perdidaCentavos: number;
+  perdidaTexto: string;
+}
+
+/** Lo que hizo el barbero: cada servicio, cuánto le toca de cada uno y el resumen por tipo de servicio. */
+export interface MiTrabajo {
+  rango: RangoTrabajo;
+  desde: string;
+  hasta: string;
+  etiqueta: string;
+  zonaHoraria: string;
+  acuerdoTexto: string;
+  resumen: {
+    servicios: number;
+    comisionTexto: string;
+    cobradoTexto: string;
+    efectivoTexto: string;
+    qrTexto: string;
+    conCita: number;
+    rapidas: number;
+    noVinieron: number;
+    porAtender: number;
+  };
+  porServicio: { servicio: string; cantidad: number; rapidas: number; comisionCentavos: number; comisionTexto: string; cobradoTexto: string }[];
+  hechos: ServicioHecho[];
+  porAtender: { id: string; inicio: string; servicio: string; cliente: string | null; precioTexto: string }[];
+}

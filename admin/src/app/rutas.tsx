@@ -45,6 +45,7 @@ const misCitas = pantalla(() => import("../paginas/barbero/PaginaMisCitas").then
 const reglas = pantalla(() => import("../paginas/barberia/PestanaReglas").then((m) => m.PestanaReglas));
 const caja = pantalla(() => import("../paginas/caja/PaginaCaja").then((m) => m.PaginaCaja));
 const pagos = pantalla(() => import("../paginas/pagos/PaginaPagos").then((m) => m.PaginaPagos));
+const miTrabajo = pantalla(() => import("../paginas/pagos/PaginaMiTrabajo").then((m) => m.PaginaMiTrabajo));
 const misPagos = pantalla(() => import("../paginas/pagos/PaginaMisPagos").then((m) => m.PaginaMisPagos));
 const usuarios = pantalla(() => import("../paginas/usuarios/PaginaUsuarios").then((m) => m.PaginaUsuarios));
 const cuenta = pantalla(() => import("../paginas/cuenta/PaginaCuenta").then((m) => m.PaginaCuenta));
@@ -61,6 +62,7 @@ const rutas: RouteObject[] = [
     element: <MarcoBarbero />,
     children: [
       { index: true, ...misCitas },
+      { path: "trabajo", ...miTrabajo },
       { path: "pagos", ...misPagos },
       { path: "cuenta", ...cuenta },
     ],

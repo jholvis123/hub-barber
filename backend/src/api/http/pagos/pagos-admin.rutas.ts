@@ -12,4 +12,5 @@ export function registrarRutasPagosAdmin(servidor: FastifyInstance, c: PagosAdmi
 /** "Mis pagos" del barbero (según el permiso "verGananciasPropias"). */
 export function registrarRutaMisPagos(servidor: FastifyInstance, c: PagosAdminControlador): void {
   servidor.get("/mis-pagos", { onRequest: requerirRol(["BARBERO"]) }, c.misPagos);
+  servidor.get("/mi-trabajo", { onRequest: requerirRol(["BARBERO"]) }, c.miTrabajo);
 }
