@@ -7,7 +7,7 @@ import type { ConsumoIa, LimitesIa, OrigenConsumoIa, RechazoCupoIa, TurnoIa } fr
 import type { ImpedimentoIa, MotivoReglasIa, ProteccionChatWhatsapp } from "../puertos/proteccion-chat-whatsapp.js";
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import type { ConversacionesWhatsapp } from "../puertos/conversaciones-whatsapp.js";
-import { ErrorProveedorIa, type AdaptadorInterpretacion, type EntradaInterpretacion, type InterpretadorConversacion, type ProveedorConversacion, type ResultadoInterpretacion, type TokensInterpretacion } from "../puertos/interpretador-conversacion.js";
+import { ErrorProveedorIa, type AdaptadorInterpretacion, type EntradaInterpretacion, type InterpretadorConversacion, type PedidoRedaccion, type ProveedorConversacion, type ResultadoInterpretacion, type TokensInterpretacion } from "../puertos/interpretador-conversacion.js";
 import { diaConsumoIa } from "./interpretar-con-limites.js";
 import { minimizarTexto, redactarCredenciales } from "../mensajes/lenguaje-conversacion.js";
 import { simularConversacionByok } from "./simular-conversacion-byok.js";
@@ -210,6 +210,44 @@ export class IaPorBarberia implements InterpretadorConversacion {
       fallback: this.fallback(r.error),
       ...(cfg.modelo && { modelo: cfg.modelo }),
     };
+  }
+
+  /**
+   * Texto breve con la IA que la barbería ya aprobó para WhatsApp (mismo cupo y mismas pausas).
+   * null si no hay IA disponible o falló: quien llama usa su texto fijo.
+   */
+  async redactar(barberiaId: string, pedido: PedidoRedaccion): Promise<string | null> {
+    const cfg = await this.repo.leer(barberiaId) ?? inicial;
+    if (this.impedimento(cfg) || !cfg.modelo || !modeloPermitido(cfg.proveedor, cfg.modelo)) return null;
+    if (cfg.proveedor === "reglas" || (cfg.proveedor === "ollama" && !this.baseOllama)) return null;
+    const clave = this.descifrar(barberiaId, cfg);
+    if (!clave) return null;
+    const { tono, personalidad, longitud, emojis } = cfg;
+    const preparada = this.fabrica(cfg.proveedor, clave, cfg.salidaMaxima, cfg.modelo, cfg.cuentaId).redactar?.({ ...pedido,
+      datos: { ...pedido.datos, estilo: { tono, personalidad: minimizarTexto(personalidad, LIMITES_ESTILO_IA.personalidad), longitud, emojis } } });
+    if (!preparada) return null;
+    const ahora = this.reloj.ahora();
+    const turno: TurnoIa = { barberiaId, proveedor: cfg.proveedor, modelo: cfg.modelo, origen: "whatsapp", dia: diaConsumoIa(ahora),
+      reservaTokens: preparada.tokensEstimados };
+    if (await this.consumo.reservarConMotivo(turno, {
+      solicitudes: cfg.solicitudesDia, tokens: cfg.tokensDia, mes: { solicitudes: cfg.solicitudesMes, tokens: cfg.tokensMes },
+    })) return null;
+    let tokens: TokensInterpretacion | null = null;
+    let error: MotivoReglasIa | undefined;
+    try {
+      const r = await preparada.ejecutar();
+      tokens = r.tokens;
+      error = r.texto ? undefined : r.motivoSalida ?? "respuesta-invalida";
+      return r.texto;
+    } catch (e) {
+      error = e instanceof ErrorProveedorIa ? e.codigo : "no-disponible";
+      return null;
+    } finally {
+      const tarifa = CATALOGO_IA[cfg.proveedor].modelos.find((m) => m.id === cfg.modelo)?.tarifa;
+      await this.consumo.cerrar(turno, { tokens, fallo: !!error, error,
+        costoMicrousd: tokens && tarifa && cfg.proveedor === "openai" ? Math.ceil(tokens.entrada * tarifa[0] + tokens.salida * tarifa[1]) : 0 })
+        .catch(() => {});
+    }
   }
 
   async simular(admin: ContextoAdmin, id: string, version: number) {

@@ -13,6 +13,8 @@ export interface FichaBot {
   domicilio: boolean | null;
   parqueo: string | null;
   redes: { instagram: string | null; facebook: string | null; tiktok: string | null };
+  /** Tras confirmar una cita, el bot invita al cliente a seguir las redes (una vez cada 30 días). */
+  invitarRedes: boolean;
   promociones: { titulo: string; detalle: string; hasta: string | null }[];
   preguntas: { pregunta: string; frases: string[]; respuesta: string }[];
 }

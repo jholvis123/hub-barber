@@ -14,7 +14,12 @@ export interface ResultadoAviso {
     | "sin-equipo"
     | "aviso-desactivado"
     | "esperando-adelanto"
-    | "error-envio";
+    | "error-envio"
+    | "reserva-no-confirmada"
+    | "invitacion-desactivada"
+    | "sin-redes"
+    | "fuera-de-ventana"
+    | "invitado-hace-poco";
   /** Error no fatal, por ejemplo si la imagen no se pudo generar. */
   detalle?: unknown;
   /** Avisos al equipo: qué pasó con cada destinatario (ej. el barbero sí, el dueño fuera de ventana). */

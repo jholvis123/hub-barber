@@ -207,6 +207,8 @@ import { TarjetaSellos } from "../../application/fidelidad/casos/tarjeta-sellos.
 import { RepositorioSellosPrisma } from "../../infrastructure/persistencia/fidelidad/repositorio-sellos-prisma.js";
 import { NotificadorSellosCola } from "../../infrastructure/mensajeria/notificador-sellos-cola.js";
 import { AvisarSello } from "../../application/bot-whatsapp/casos/avisar-sello.js";
+import { InvitarRedes } from "../../application/bot-whatsapp/casos/invitar-redes.js";
+import { InvitacionesRedesPrisma } from "../../infrastructure/persistencia/bot-whatsapp/invitaciones-redes-prisma.js";
 import { TarjetasClientesAdaptador } from "../../infrastructure/mensajeria/whatsapp/tarjetas-clientes-adaptador.js";
 import { SellosAdminControlador } from "../http/fidelidad/sellos-admin.controlador.js";
 import { registrarRutaTarjetaReserva, registrarRutasSellosCliente } from "../http/fidelidad/sellos-admin.rutas.js";
@@ -223,7 +225,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
   const reloj = new RelojSistema();
   const ids = new GeneradorUuid();
   const firmador = new FirmadorEnlacesJose(entorno.SECRETO_ENLACES);
-  const notificadorReservas = new NotificadorReservasCola(cola, logger);
+  const notificadorReservas = new NotificadorReservasCola(cola, logger, () => reloj.ahora());
   const archivos = new AlmacenArchivosDisco(CARPETA_ARCHIVOS_PUBLICOS, entorno.URL_ARCHIVOS);
 
   // ── barberias ──
@@ -595,6 +597,10 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
         enviador,
         reloj,
         config: configMensajeria,
+      }),
+      invitarRedes: new InvitarRedes({
+        directorio, reservas: reservasCliente, fichas: guionBot, invitaciones: new InvitacionesRedesPrisma(db),
+        registro: registroMensajes, enviador, reloj, redactor: ia.byok,
       }),
       equipoGuion,
       consultasEquipo,

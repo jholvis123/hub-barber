@@ -135,10 +135,18 @@ function FormularioFicha({ barberiaId, datos }: { barberiaId: string; datos: Non
           <legend className="mb-2 text-sm font-semibold">Redes sociales</legend>
           <Campo etiqueta="Instagram" maxLength={60} value={f.redes.instagram ?? ""} placeholder="@mibarberia"
             onChange={(e) => cambiar("redes", { ...f.redes, instagram: sinNulos(e.target.value) })} />
-          <Campo etiqueta="Facebook" maxLength={120} value={f.redes.facebook ?? ""}
+          <Campo etiqueta="Facebook" maxLength={120} value={f.redes.facebook ?? ""} placeholder="facebook.com/mibarberia"
             onChange={(e) => cambiar("redes", { ...f.redes, facebook: sinNulos(e.target.value) })} />
-          <Campo etiqueta="TikTok" maxLength={60} value={f.redes.tiktok ?? ""}
+          <Campo etiqueta="TikTok" maxLength={60} value={f.redes.tiktok ?? ""} placeholder="@mibarberia"
             onChange={(e) => cambiar("redes", { ...f.redes, tiktok: sinNulos(e.target.value) })} />
+          <div className="sm:col-span-3">
+            <Interruptor etiqueta="Invitar a seguir nuestras redes" activo={f.invitarRedes !== false}
+              deshabilitado={!f.redes.instagram && !f.redes.facebook && !f.redes.tiktok}
+              descripcion={!f.redes.instagram && !f.redes.facebook && !f.redes.tiktok
+                ? "Carga al menos una red para activarlo."
+                : "Cuando se confirma una cita, el bot le manda al cliente un mensaje con los enlaces a tus redes. Como mucho una vez cada 30 días por cliente."}
+              alCambiar={(on) => cambiar("invitarRedes", on)} />
+          </div>
         </fieldset>
 
         <Lista

@@ -260,3 +260,23 @@ it.each([
   expect(JSON.parse(cuerpo.contents[0].parts[0].text).estilo.guiaDeCortesia).toBe(guiaDeCortesia);
   expect(cuerpo).not.toHaveProperty("tools");
 });
+
+it("redacta texto libre: instrucción aparte de los datos y solo texto terminado", async () => {
+  const pedido = { instruccion: "Escribe una frase.", datos: { cliente: "Ana" } };
+  const mock = vi.fn<typeof fetch>()
+    .mockImplementationOnce(async () => Response.json({ choices: [{ finish_reason: "stop", message: { content: "  ¡Síguenos, Ana!  " } }],
+      usage: { prompt_tokens: 20, completion_tokens: 6 } }))
+    .mockImplementationOnce(async () => Response.json({ choices: [{ finish_reason: "length", message: { content: "¡Sígue" } }] }))
+    .mockImplementationOnce(async () => Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "Hola Ana" }],
+      usage: { input_tokens: 10, output_tokens: 3 } }));
+  vi.stubGlobal("fetch", mock);
+  const deepseek = new InterpretadorDeepSeek({ ...base, modelo: "deepseek-chat" });
+  expect(await deepseek.redactar(pedido)!.ejecutar()).toEqual({ texto: "¡Síguenos, Ana!", tokens: { entrada: 20, salida: 6 } });
+  const cuerpo = JSON.parse(String(mock.mock.calls[0]![1]?.body));
+  expect(cuerpo.messages).toEqual([{ role: "system", content: "Escribe una frase." }, { role: "user", content: "{\"cliente\":\"Ana\"}" }]);
+  expect(cuerpo.response_format).toBeUndefined();
+  expect(await deepseek.redactar(pedido)!.ejecutar()).toMatchObject({ texto: null, motivoSalida: "salida-truncada" });
+  const anthropic = new InterpretadorAnthropic({ ...base, modelo: "claude-haiku-5-5" });
+  expect((await anthropic.redactar(pedido)!.ejecutar()).texto).toBe("Hola Ana");
+  expect(new InterpretadorDeepSeek({ ...base, modelo: "deepseek-chat", maxEntrada: 50 }).redactar(pedido)).toBeNull();
+});
