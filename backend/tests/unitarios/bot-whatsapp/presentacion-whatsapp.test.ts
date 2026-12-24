@@ -10,7 +10,8 @@ import { AJUSTES_WHATSAPP, type AjustesWhatsapp } from "../../../src/application
 import type { BarberiaMensajeria } from "../../../src/application/bot-whatsapp/puertos/directorio-barberias.js";
 import type { RespuestaConversacion } from "../../../src/application/bot-whatsapp/puertos/conversaciones-whatsapp.js";
 import { CanalWhatsappCloud } from "../../../src/infrastructure/mensajeria/whatsapp/canal-whatsapp-cloud.js";
-import { imagenTarjetaSellos, MediosWhatsapp } from "../../../src/infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
+import { MediosWhatsapp } from "../../../src/infrastructure/mensajeria/whatsapp/medios-whatsapp.js";
+import { dibujarTarjetaSellos } from "../../../src/infrastructure/tarjetas/tarjeta-sellos.js";
 
 const PHONE_NUMBER_ID = "100000000000001";
 const PARA = "+12025550101";
@@ -91,7 +92,7 @@ describe("canal de Meta con listas y fotos del almacén", () => {
   });
 
   it("envía la tarjeta de sellos como PNG con un resumen legible separado", async () => {
-    const png = await imagenTarjetaSellos({ sellos: 4, meta: 6 }, "#228822");
+    const png = await dibujarTarjetaSellos({ barberia: "La Mafia", sellos: 4, meta: 6, premio: "Corte gratis", premioListo: false });
     expect((await sharp(png).metadata()).format).toBe("png");
     const pedir = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: "media-sellos" }))
       .mockResolvedValueOnce(Response.json({ messages: [{ id: "wamid.sellos" }] }));

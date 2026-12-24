@@ -35,6 +35,7 @@ import { esAgradecimiento, normalizarChat, redactarCredenciales } from "../mensa
 import type { MedicionChat } from "../puertos/medicion-chat.js";
 import type { ResultadoInterpretacion } from "../puertos/interpretador-conversacion.js";
 import { detalleSellos, filaSellos } from "../mensajes/textos-sellos.js";
+import type { DibujarTarjetaSellos } from "../../fidelidad/puertos/imagen-tarjeta-sellos.js";
 import type { TarjetaSellosDto } from "../../fidelidad/dto/tarjeta-sellos.dto.js";
 import type { AlmacenArchivos } from "../../compartido/puertos/almacen-archivos.js";
 import type { OptimizadorImagenes } from "../../barberos/puertos/optimizador-imagenes.js";
@@ -80,7 +81,7 @@ export interface DependenciasAtender {
   medicion?: MedicionChat;
   fotoServicio?: (barberiaId: string, servicioId: string) => Promise<ImagenAlmacen | undefined>;
   tarjetaSellos?: (barberiaId: string, telefono: string) => Promise<TarjetaSellosDto | null>;
-  imagenSellos?: (tarjeta: TarjetaSellosDto, color: string | null) => Promise<Uint8Array>;
+  imagenSellos?: DibujarTarjetaSellos;
   ultimasVisitas?: (barberiaId: string, telefono: string) => Promise<{ inicio: Date; servicio: { nombre: string }; barbero: { nombre: string } }[]>;
   /** Citas vigentes: por defecto las propias. El dueño puede elegir barbero o pedir toda la barbería con null. */
   agendaEquipo?: (barberia: BarberiaMensajeria, telefono: string, fecha?: string, barberoId?: string | null) =>
@@ -299,7 +300,8 @@ export class AtenderMensajeEntrante {
           const texto = tarjeta ? `Tu tarjeta: ${Math.min(tarjeta.sellos, tarjeta.meta)}/${tarjeta.meta} sellos\n${filaSellos(tarjeta)}\n${detalleSellos(tarjeta)}`
             : "La tarjeta de sellos no está habilitada en esta barbería.";
           const imagen = tarjeta && ajustes.presentacion?.imagenes !== "ninguna"
-            ? await this.d.imagenSellos?.(tarjeta, barberia.colorPrimario).catch(() => undefined) : undefined;
+            ? await this.d.imagenSellos?.({ barberia: barberia.nombre, sellos: tarjeta.sellos, meta: tarjeta.meta, premio: tarjeta.premio,
+              premioListo: tarjeta.premioListo }).catch(() => undefined) : undefined;
           return await responder(imagen ? { tipo: "imagen", cuerpo: texto, imagen } : { tipo: "texto", texto })
             ? "conversacion-atendida" : "atencion-humana";
         }

@@ -1,4 +1,4 @@
-import type { CajaPanel, CitaPorCobrar } from "@bar/shared";
+import type { CajaPanel, CitaPorCobrar, ResumenDiaCaja, SituacionCitaDia } from "@bar/shared";
 import { useState, type FormEvent } from "react";
 import { useAbrirCaja, useCaja, useReabrirCaja } from "../../core/consultas/caja";
 import { entradaACentavos, formatearDinero } from "../../core/utilidades/dinero";
@@ -21,7 +21,7 @@ export function PaginaCaja() {
 
   if (vista.isPending) return <Cargando />;
   if (vista.error) return <ErrorCarga error={vista.error} alReintentar={() => void vista.refetch()} />;
-  const { caja, porCobrar } = vista.data;
+  const { caja, porCobrar, hoy } = vista.data;
   const hora = (iso: string) => instanteALocal(iso, b.zonaHoraria).slice(11);
   const cobrar = (c: CitaPorCobrar) =>
     setCobrando({ reservaId: c.reservaId, cliente: c.cliente.nombre ?? "Cliente", servicio: c.servicio.nombre, hora: hora(c.inicio), precioCentavos: c.precioCentavos, barbero: c.barbero, adelantoCentavos: c.adelantoCentavos ?? 0 });
@@ -37,10 +37,20 @@ export function PaginaCaja() {
 
       <PagosPorVerificar barberiaId={b.id} />
 
-      {caja?.abierta ? <CajaAbierta caja={caja} /> : caja ? <CajaCerrada caja={caja} hora={hora} /> : null}
+      {caja?.abierta && <CajaAbierta caja={caja} />}
+      <ResumenHoy hoy={hoy} />
+      {!caja?.abierta && hoy.sinCaja.cobros > 0 && (
+        <p className="rounded-2xl border border-alerta/40 bg-alerta-suave/60 px-4 py-3 text-sm">
+          Hoy se {hoy.sinCaja.cobros === 1 ? "cobró 1 servicio" : `cobraron ${hoy.sinCaja.cobros} servicios`} ({hoy.sinCaja.texto}) sin caja abierta.{" "}
+          <b>Al abrir la caja, entran en ella.</b>
+        </p>
+      )}
+      {!caja?.abierta && caja && <CajaCerrada caja={caja} hora={hora} />}
       {!caja?.abierta && <AbrirCaja barberiaId={b.id} moneda={b.moneda} />}
 
       <ListaPorCobrar porCobrar={porCobrar} hora={hora} alCobrar={cobrar} />
+      {hoy.porBarbero.length > 0 && <PorBarbero hoy={hoy} />}
+      {hoy.agenda.length > 0 && <AgendaHoy hoy={hoy} hora={hora} />}
 
       {caja && caja.movimientos.length > 0 && <Movimientos caja={caja} />}
 
@@ -80,6 +90,132 @@ function CajaAbierta({ caja }: { caja: CajaPanel }) {
           </div>
         ))}
       </dl>
+    </section>
+  );
+}
+
+/** Todo lo de hoy, haya o no caja abierta. */
+function ResumenHoy({ hoy }: { hoy: ResumenDiaCaja }) {
+  const datos = [
+    ["Cobrado hoy", hoy.textos.cobrado, `${hoy.servicios} ${hoy.servicios === 1 ? "servicio" : "servicios"}`],
+    ["Por QR", hoy.textos.qr, "incluye adelantos usados"],
+    ["Adelantos recibidos", hoy.textos.adelantos, "aprobados hoy"],
+    ["Falta cobrar", hoy.textos.faltaCobrar, "de la agenda de hoy"],
+  ];
+  return (
+    <section aria-label="Resumen de hoy">
+      <dl className="grid grid-cols-2 gap-2.5">
+        {datos.map(([titulo, valor, nota]) => (
+          <div key={titulo} className="min-w-0 rounded-2xl border border-linea bg-tarjeta px-4 py-3">
+            <dt className="text-xs font-bold text-tinta-suave">{titulo}</dt>
+            <dd className="mt-0.5 font-cifra text-2xl">{valor}</dd>
+            <dd className="text-xs text-tinta-suave">{nota}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function PorBarbero({ hoy }: { hoy: ResumenDiaCaja }) {
+  const total = hoy.porBarbero.reduce((a, b) => ({ atendidos: a.atendidos + b.atendidos, pendientes: a.pendientes + b.pendientes }), { atendidos: 0, pendientes: 0 });
+  const celda = "border-b border-linea px-1.5 py-2.5 text-right tabular-nums whitespace-nowrap";
+  return (
+    <section className="rounded-2xl border border-linea bg-tarjeta px-4 py-3">
+      <h2 className="pb-2 text-base font-bold">Por barbero</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr className="text-xs text-tinta-suave">
+              <th scope="col" className="border-b border-linea px-1.5 py-2 text-left font-semibold">Barbero</th>
+              <th scope="col" className="border-b border-linea px-1.5 py-2 text-right font-semibold">Hechos</th>
+              <th scope="col" className="border-b border-linea px-1.5 py-2 text-right font-semibold">Faltan</th>
+              <th scope="col" className="border-b border-linea px-1.5 py-2 text-right font-semibold">Cobrado</th>
+              <th scope="col" className="border-b border-linea px-1.5 py-2 text-right font-semibold">Le toca</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hoy.porBarbero.map((f) => (
+              <tr key={f.barbero.id}>
+                <th scope="row" className="border-b border-linea px-1.5 py-2.5 text-left font-bold">{f.barbero.nombre}</th>
+                <td className={celda}>{f.atendidos}</td>
+                <td className={celda}>{f.pendientes}</td>
+                <td className={celda}>{f.textos.cobrado}</td>
+                <td className={celda}>{f.textos.comision}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="font-bold">
+              <th scope="row" className="px-1.5 pt-2.5 text-left">Total</th>
+              <td className="px-1.5 pt-2.5 text-right tabular-nums">{total.atendidos}</td>
+              <td className="px-1.5 pt-2.5 text-right tabular-nums">{total.pendientes}</td>
+              <td className="px-1.5 pt-2.5 text-right tabular-nums whitespace-nowrap">{hoy.textos.cobrado}</td>
+              <td className="px-1.5 pt-2.5" />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-tinta-suave">«Le toca» es la comisión que suma hoy a sus pagos según su acuerdo.</p>
+    </section>
+  );
+}
+
+const SITUACIONES: Record<SituacionCitaDia, { texto: string; clase: string }> = {
+  cobrada: { texto: "Cobrada", clase: "bg-exito-suave text-exito" },
+  rapida: { texto: "Registro rápido", clase: "bg-tinta/10 text-tinta" },
+  "por-cobrar": { texto: "Por cobrar", clase: "bg-alerta-suave text-alerta" },
+  "por-atender": { texto: "Por atender", clase: "bg-acento-suave text-acento-oscuro" },
+  "no-vino": { texto: "No vino", clase: "bg-peligro-suave text-peligro" },
+};
+const FILTROS = [
+  { id: "todas", texto: "Todas", incluye: () => true },
+  { id: "pendientes", texto: "Pendientes", incluye: (s: SituacionCitaDia) => s === "por-cobrar" || s === "por-atender" },
+  { id: "cobradas", texto: "Cobradas", incluye: (s: SituacionCitaDia) => s === "cobrada" || s === "rapida" },
+] as const;
+
+function AgendaHoy({ hoy, hora }: { hoy: ResumenDiaCaja; hora: (iso: string) => string }) {
+  const [filtro, setFiltro] = useState<(typeof FILTROS)[number]["id"]>("todas");
+  const elegido = FILTROS.find((f) => f.id === filtro)!;
+  const citas = hoy.agenda.filter((c) => elegido.incluye(c.situacion));
+  return (
+    <section className="rounded-2xl border border-linea bg-tarjeta px-4 py-3">
+      <h2 className="pb-2 text-base font-bold">Agenda de hoy</h2>
+      <div className="flex flex-wrap gap-2 pb-2" role="group" aria-label="Filtrar citas">
+        {FILTROS.map((f) => {
+          const n = hoy.agenda.filter((c) => f.incluye(c.situacion)).length;
+          return (
+            <button key={f.id} type="button" aria-pressed={f.id === filtro} onClick={() => setFiltro(f.id)}
+              className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold ${f.id === filtro ? "border-tinta bg-tinta text-papel" : "border-linea bg-papel"}`}>
+              {f.texto} ({n})
+            </button>
+          );
+        })}
+      </div>
+      {citas.length === 0 ? (
+        <p className="py-3 text-center text-sm text-tinta-suave">No hay citas en este filtro.</p>
+      ) : (
+        <ul>
+          {citas.map((c) => {
+            const s = SITUACIONES[c.situacion];
+            return (
+              <li key={c.reservaId} className="flex items-center gap-3 border-t border-linea py-2.5">
+                <span className="w-12 shrink-0 font-cifra text-sm font-bold">{hora(c.inicio)}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{c.cliente}</p>
+                  <p className="truncate text-xs text-tinta-suave">
+                    {c.servicio} · {c.barbero.nombre}{c.adelantoCentavos > 0 && c.situacion !== "cobrada" ? " · con adelanto" : ""}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-extrabold tabular-nums">{c.montoTexto}</p>
+                  <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${s.clase}`}>{s.texto}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
