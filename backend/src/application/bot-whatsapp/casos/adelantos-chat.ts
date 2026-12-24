@@ -40,6 +40,9 @@ const cuandoCita = (inicio: Date, zona: string) => `${fechaParaMensaje(inicio, z
 const horaLimite = (venceEn: Date, zona: string) => etiquetaHora(minutoLocal(venceEn, zona));
 
 /** El adelanto con QR en el chat: el QR al cliente, su comprobante al admin y lo que el admin decide, de vuelta al cliente. */
+
+/** Respuesta al comprobante: sin montos ni porcentajes, solo que se recibió y que lo revisa un administrador. */
+export const COMPROBANTE_RECIBIDO = "📩 ¡Gracias por tu reserva! Hemos recibido tu comprobante. Lo estoy enviando a un administrador para que lo revise y confirme tu cita.";
 export class AdelantosChat implements NotificadorAdelantos {
   constructor(private readonly d: DependenciasAdelantosChat) {}
 
@@ -56,7 +59,7 @@ export class AdelantosChat implements NotificadorAdelantos {
     const r = pago.reserva;
     const monto = dinero(pago.montoCentavos, pago.moneda);
     const cuerpo = pago.estado === "en_revision"
-      ? `📩 Ya recibí tu comprobante del adelanto de *${monto}*. El equipo de *${barberia.nombre}* lo está revisando y te aviso apenas lo confirme.`
+      ? COMPROBANTE_RECIBIDO
       : `${intro}💳 *Para confirmar tu cita* (${r.servicio} con ${r.barbero}, ${cuandoCita(r.inicio, barberia.zonaHoraria)}) `
         + `adelanta *${monto}* (${cuenta.ajustes.porcentaje} % de ${dinero(r.precioCentavos, pago.moneda)}) con este QR.\n\n`
         + `Luego envíame aquí la *foto del comprobante*. Te aparto el horario hasta las *${horaLimite(pago.venceEn, barberia.zonaHoraria)}*.\n\n`
@@ -83,7 +86,7 @@ export class AdelantosChat implements NotificadorAdelantos {
     if (!actualizado) return { tipo: "texto", texto: "Ese adelanto ya quedó resuelto. Escribe «mis citas» para ver cómo está tu cita." };
     return { tipo: "texto", texto: pago.estado === "en_revision"
       ? "📩 Recibí la nueva foto. Se la paso al equipo con la anterior para que lo revise."
-      : `📩 ¡Gracias! Recibí tu comprobante de *${dinero(pago.montoCentavos, pago.moneda)}*. El equipo de *${barberia.nombre}* lo revisa en su banco y te aviso apenas confirme tu cita.` };
+      : COMPROBANTE_RECIBIDO };
   }
 
   /** El dueño tocó «Pago recibido» o «No llegó» en el comprobante. null si no es un botón de adelanto. */

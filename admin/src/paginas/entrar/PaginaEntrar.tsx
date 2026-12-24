@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useEntrar, useSesion } from "../../core/consultas/use-sesion";
 import { Boton } from "../../ui/componentes/Boton";
-import { Campo } from "../../ui/componentes/Campo";
+import { Campo, CampoContrasena } from "../../ui/componentes/Campo";
 import { IconoPanel } from "../../app/EstructuraPanel";
 
 export function PaginaEntrar() {
@@ -39,10 +39,9 @@ export function PaginaEntrar() {
           <p className="mt-2 mb-7 text-sm text-tinta-suave">Usa el correo y la contraseña de tu cuenta.</p>
           <div className="flex flex-col gap-4">
             <Campo etiqueta="Correo" name="correo" type="email" autoComplete="username" required value={correo} onChange={(e) => setCorreo(e.target.value)} />
-            <Campo
+            <CampoContrasena
               etiqueta="Contraseña"
               name="contrasena"
-              type="password"
               autoComplete="current-password"
               required
               value={contrasena}
