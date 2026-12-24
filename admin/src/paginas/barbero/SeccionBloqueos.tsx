@@ -34,11 +34,13 @@ export function SeccionBloqueos({ barberiaId, barberoId, zona }: { barberiaId: s
 
   return (
     <Tarjeta titulo="Días libres y bloqueos" descripcion="En estos periodos no se podrá reservar con este barbero. Horas en la zona de la barbería.">
-      <form onSubmit={enviar} className="grid items-end gap-3 sm:grid-cols-[auto_auto_1fr_auto]">
+      <form onSubmit={enviar} className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         <Campo etiqueta="Desde" type="datetime-local" step={300} required value={inicio} onChange={(e) => setInicio(e.target.value)} />
         <Campo etiqueta="Hasta" type="datetime-local" step={300} required value={fin} min={inicio} onChange={(e) => setFin(e.target.value)} />
-        <Campo etiqueta="Motivo" maxLength={120} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Opcional: vacaciones, trámite…" />
-        <Boton type="submit" cargando={crear.isPending}>
+        <div className="sm:col-span-2">
+          <Campo etiqueta="Motivo" maxLength={120} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Opcional: vacaciones, trámite…" />
+        </div>
+        <Boton type="submit" cargando={crear.isPending} className="min-h-11 w-full px-5 sm:col-span-2 sm:w-auto sm:justify-self-end">
           Bloquear
         </Boton>
       </form>
