@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { registrarModulos } from "../../src/api/composicion/contenedor.js";
 import { crearServidor } from "../../src/api/http/compartido/servidor.js";
 import { AJUSTES_WHATSAPP } from "../../src/application/bot-whatsapp/puertos/conexiones-whatsapp.js";
+import { COMPROBANTE_RECIBIDO } from "../../src/application/bot-whatsapp/casos/adelantos-chat.js";
 import { fechaLocal, instanteDesdeHoraLocal, sumarDias } from "../../src/domain/compartido/zona-horaria.js";
 import { venceQr } from "../../src/domain/adelantos/adelanto.js";
 import { CARPETA_ARCHIVOS_PUBLICOS } from "../../src/infrastructure/archivos/carpetas.js";
@@ -93,7 +94,7 @@ it.skipIf(!urlPrueba)("adelanto por QR: el cliente manda el comprobante, el dueÃ
     const n0 = envios.length;
     expect((await entrante(cliente, { type: "image", image: { id: mediaId, mime_type: "image/jpeg" } })).statusCode).toBe(200);
     const trasFoto = envios.slice(n0);
-    expect(trasFoto.find((e) => e.to === cliente)?.texto).toContain("RecibÃ­ tu comprobante");
+    expect(trasFoto.find((e) => e.to === cliente)?.texto).toBe(COMPROBANTE_RECIBIDO);
     expect(trasFoto.find((e) => e.to === dueno)?.texto).toContain("Comprobante de adelanto");
     const enRevision = await db.pagoAdelanto.findUniqueOrThrow({ where: { id: pago.id } });
     expect(enRevision).toMatchObject({ estado: "en_revision" });

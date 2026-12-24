@@ -5,7 +5,7 @@ import { sesionApi } from "../../core/api/sesion";
 import { useSalir, useSesion } from "../../core/consultas/use-sesion";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
-import { Campo } from "../../ui/componentes/Campo";
+import { CampoContrasena } from "../../ui/componentes/Campo";
 import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
 import { Encabezado } from "../../ui/componentes/Encabezado";
 import { Tarjeta } from "../../ui/componentes/Tarjeta";
@@ -71,10 +71,9 @@ export function CambiarContrasena() {
   return (
     <Tarjeta titulo="Cambiar contraseña" descripcion="Al cambiarla se cierran tus sesiones en otros equipos.">
       <form onSubmit={enviar} className="grid max-w-md gap-4">
-        <Campo etiqueta="Contraseña actual" type="password" autoComplete="current-password" required value={actual} onChange={(e) => setActual(e.target.value)} />
-        <Campo
+        <CampoContrasena etiqueta="Contraseña actual" autoComplete="current-password" required value={actual} onChange={(e) => setActual(e.target.value)} />
+        <CampoContrasena
           etiqueta="Nueva contraseña"
-          type="password"
           autoComplete="new-password"
           required
           value={nueva}
@@ -82,9 +81,8 @@ export function CambiarContrasena() {
           error={corta ? "Mínimo 12 caracteres" : null}
           ayuda="Mínimo 12 caracteres. Una frase larga es más segura y fácil de recordar."
         />
-        <Campo
+        <CampoContrasena
           etiqueta="Repite la nueva contraseña"
-          type="password"
           autoComplete="new-password"
           required
           value={repetida}
