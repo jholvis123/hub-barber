@@ -65,6 +65,12 @@ export interface ServicioPublico {
   media: MediaServicio | null;
 }
 
+export interface RedPublica {
+  red: "instagram" | "tiktok" | "facebook";
+  nombre: string;
+  url: string;
+}
+
 export interface BarberiaPublica {
   id: string;
   slug: string;
@@ -82,6 +88,8 @@ export interface BarberiaPublica {
   moneda: string;
   tema: { id: string; marca: MarcaBarberia };
   pasosReserva: string[];
+  /** Redes de la barbería con su enlace (página «Síguenos»). Vacío si no cargó ninguna. */
+  redes: RedPublica[];
   estiloServicios: EstiloServicios;
   estiloBarberos: EstiloBarberos;
   barberos: BarberoPublico[];

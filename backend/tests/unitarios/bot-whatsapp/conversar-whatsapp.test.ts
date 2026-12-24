@@ -14,7 +14,7 @@ const inicio = `${fecha}T14:00:00.000Z`;
 const barberia: BarberiaPublicaDto = {
   id: "b1", slug: "demo", nombre: "Barbería de prueba", direccion: null, referencias: null, ubicacion: null, fotoEntradaUrl: null,
   whatsappNumero: null, zonaHoraria: "America/La_Paz", moneda: "BOB", tema: { id: "base", marca: {} },
-  pasosReserva: [], estiloServicios: "desplegable", estiloBarberos: "clasico",
+  pasosReserva: [], redes: [], estiloServicios: "desplegable", estiloBarberos: "clasico",
   servicios: [{ id: "s1", nombre: "Corte", descripcion: null, precioCentavos: 4000, precioTexto: "Bs 40", duracionMin: 30, media: null }],
   barberos: [{ id: "m1", nombre: "Barbero", especialidad: null, fotoUrl: null, fotoCuerpoUrl: null, servicioIds: ["s1"], trabajos: [] }],
 };

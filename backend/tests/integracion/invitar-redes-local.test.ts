@@ -21,7 +21,7 @@ it.skipIf(!urlPrueba)("al confirmar la cita, el bot invita a seguir las redes un
   const firma = "secreto-de-webhook-redes";
   const numero = "10000097001";
   const cliente = "59170000703";
-  const envios: { to: string; texto: string }[] = [];
+  const envios: { to: string; texto: string; datos: Record<string, any> }[] = [];
   const tareas: { nombre: string; datos: object; opciones?: { ejecutarEn?: Date; claveUnica?: string } }[] = [];
   const manejadores = new Map<string, (datos: never) => Promise<void>>();
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (recurso, opts) => {
@@ -29,7 +29,7 @@ it.skipIf(!urlPrueba)("al confirmar la cita, el bot invita a seguir las redes un
     if (u.pathname.endsWith("/media")) return Response.json({ id: `media-${randomUUID()}` });
     const datos = JSON.parse(String(opts?.body ?? "{}"));
     if (u.pathname.endsWith("/messages")) {
-      envios.push({ to: datos.to, texto: datos.text?.body ?? datos.interactive?.body?.text ?? datos.image?.caption ?? "" });
+      envios.push({ to: datos.to, texto: datos.text?.body ?? datos.interactive?.body?.text ?? datos.image?.caption ?? "", datos });
       return Response.json({ messages: [{ id: `wamid.redes.${randomUUID()}` }] });
     }
     throw new Error(`Petición de prueba inesperada: ${u.href}`);
@@ -89,9 +89,10 @@ it.skipIf(!urlPrueba)("al confirmar la cita, el bot invita a seguir las redes un
     expect(invitaciones).toHaveLength(1);
     expect(invitaciones[0]!.texto).toContain("Juan");
     expect(invitaciones[0]!.texto).toContain("Síguenos en nuestras redes sociales");
-    expect(invitaciones[0]!.texto).toContain("• Instagram: https://instagram.com/filo.redes");
-    expect(invitaciones[0]!.texto).toContain("• TikTok: https://www.tiktok.com/@filoredes");
-    expect(invitaciones[0]!.texto).not.toContain("Facebook");
+    // La tarjeta «Síguenos en redes» va como imagen, con un botón a la página de redes de la barbería.
+    const interactivo = invitaciones[0]!.datos.interactive;
+    expect(interactivo).toMatchObject({ type: "cta_url", header: { type: "image", image: { id: expect.stringMatching(/^media-/) } },
+      action: { name: "cta_url", parameters: { display_text: "Ver nuestras redes", url: `https://web.example.invalid/${barberia.slug}/redes` } } });
     expect((await db.cliente.findUniqueOrThrow({ where: { id: clienteFila.id } })).redesInvitadoEn).toBeInstanceOf(Date);
 
     // Segunda cita el mismo mes: se confirma, pero no se repite la invitación.

@@ -132,6 +132,7 @@ import { ReservaControlador } from "../http/reservas/reserva.controlador.js";
 import { registrarRutasReserva } from "../http/reservas/reserva.rutas.js";
 
 import { GenerarTarjetaReserva } from "../../application/tarjetas/casos/generar-tarjeta-reserva.js";
+import { RenderizadorTarjetaRedesSatori } from "../../infrastructure/tarjetas/tarjeta-redes.js";
 import { RenderizadorSatori } from "../../infrastructure/tarjetas/renderizador-satori.js";
 import { TarjetaControlador } from "../http/tarjetas/tarjeta.controlador.js";
 import { registrarRutasTarjeta } from "../http/tarjetas/tarjeta.rutas.js";
@@ -601,6 +602,7 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       invitarRedes: new InvitarRedes({
         directorio, reservas: reservasCliente, fichas: guionBot, invitaciones: new InvitacionesRedesPrisma(db),
         registro: registroMensajes, enviador, reloj, redactor: ia.byok,
+        tarjeta: new RenderizadorTarjetaRedesSatori(), urlFrontend: configMensajeria.urlFrontend,
       }),
       equipoGuion,
       consultasEquipo,

@@ -1,3 +1,4 @@
+import type { FichaBot } from "../../../domain/guion-bot/ficha-bot.js";
 import type { EstiloBarberos } from "../../../domain/barberos/estilo-barberos.js";
 import type { EstiloServicios, MediaGuardada } from "../../../domain/servicios/media-servicio.js";
 import type { Ubicacion } from "../../../domain/barberias/ubicacion.js";
@@ -40,6 +41,8 @@ export interface BarberiaPublicaLeida {
   temaId: string;
   marca: Record<string, unknown>;
   pasosReserva: string[];
+  /** Redes de la ficha del bot, tal como las cargó el dueño. */
+  redes: FichaBot["redes"];
   estiloServicios: EstiloServicios;
   estiloBarberos: EstiloBarberos;
   /** Solo barberos activos, ordenados. */

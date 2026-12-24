@@ -18,7 +18,8 @@ const reserva: ReservaParaAviso = {
 const redes = { instagram: "@la.esquina", tiktok: "laesquina", facebook: "https://www.facebook.com/laesquinabarber" };
 
 function armar(cambios: Partial<{ ficha: object; reserva: Partial<ReservaParaAviso>; ultimo: Date | null; reclamar: boolean;
-  redactar: (barberiaId: string, pedido: unknown) => Promise<string | null>; enviar: () => Promise<boolean> }> = {}) {
+  redactar: (barberiaId: string, pedido: unknown) => Promise<string | null>; enviar: () => Promise<boolean>;
+  tarjeta: DependenciasInvitarRedes["tarjeta"] }> = {}) {
   const enviados: MensajeSaliente[] = [];
   const reclamar = vi.fn(async () => cambios.reclamar ?? true);
   const liberar = vi.fn(async () => {});
@@ -36,6 +37,7 @@ function armar(cambios: Partial<{ ficha: object; reserva: Partial<ReservaParaAvi
     }) } as unknown as EnviadorMensajes,
     reloj: { ahora: () => AHORA },
     redactor: { redactar },
+    ...(cambios.tarjeta && { tarjeta: cambios.tarjeta, urlFrontend: "https://reservas.example/" }),
   };
   return { caso: new InvitarRedes(d), enviados, reclamar, liberar, redactar };
 }
@@ -137,5 +139,23 @@ describe("invitar a seguir las redes", () => {
     const { caso, liberar } = armar({ enviar: async () => { throw new Error("meta"); } });
     await expect(caso.ejecutar({ barberiaId: "b1", reservaId: "r1" })).rejects.toThrow("meta");
     expect(liberar).toHaveBeenCalledWith("b1", "+59170000000", AHORA);
+  });
+
+  it("con la tarjeta: envía la imagen con el diseño de la barbería y un botón a su página de redes", async () => {
+    const png = new Uint8Array([137, 80, 78, 71]);
+    const renderizarRedes = vi.fn(async () => png);
+    const { caso, enviados } = armar({ tarjeta: { renderizarRedes } });
+    expect((await caso.ejecutar({ barberiaId: "b1", reservaId: "r1" })).resultado).toBe("enviado");
+    expect(renderizarRedes).toHaveBeenCalledWith({ nombreBarberia: "La Esquina", colorPrimario: null, redes: ["instagram", "tiktok", "facebook"] });
+    expect(enviados).toEqual([{
+      tipo: "enlace", imagen: png, cuerpo: "¡Carlos, ya tienes tu Corte clásico! Síguenos y entérate de lo nuevo.",
+      textoBoton: "Ver nuestras redes", url: "https://reservas.example/la-esquina/redes",
+    }]);
+  });
+
+  it("si la tarjeta no se puede dibujar, manda los enlaces en texto", async () => {
+    const { caso, enviados } = armar({ tarjeta: { renderizarRedes: async () => { throw new Error("fuentes"); } } });
+    expect((await caso.ejecutar({ barberiaId: "b1", reservaId: "r1" })).resultado).toBe("enviado");
+    expect(texto(enviados[0])).toContain("• Instagram: https://instagram.com/la.esquina");
   });
 });

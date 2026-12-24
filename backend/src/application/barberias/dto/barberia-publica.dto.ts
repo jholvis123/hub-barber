@@ -50,6 +50,8 @@ export interface BarberiaPublicaDto {
   moneda: string;
   tema: { id: string; marca: Record<string, unknown> };
   pasosReserva: string[];
+  /** Redes de la barbería con su enlace, en el orden de la tarjeta «Síguenos». */
+  redes: { red: "instagram" | "tiktok" | "facebook"; nombre: string; url: string }[];
   /** Cómo se muestra la foto o el video de cada servicio. */
   estiloServicios: EstiloServicios;
   estiloBarberos: EstiloBarberos;
