@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { PaginaComoLlegar } from "../paginas/como-llegar/PaginaComoLlegar";
 import { PaginaNoEncontrado } from "../paginas/no-encontrado/PaginaNoEncontrado";
+import { PaginaRedes } from "../paginas/redes/PaginaRedes";
 import { PaginaReserva } from "../paginas/reserva/PaginaReserva";
 
 export const enrutador = createBrowserRouter([
@@ -13,5 +14,6 @@ export const enrutador = createBrowserRouter([
   })),
   { path: "/:slug", element: <PaginaReserva /> },
   { path: "/:slug/como-llegar", element: <PaginaComoLlegar /> },
+  { path: "/:slug/redes", element: <PaginaRedes /> },
   { path: "*", element: <PaginaNoEncontrado /> },
 ]);

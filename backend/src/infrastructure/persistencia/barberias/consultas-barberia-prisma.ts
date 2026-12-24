@@ -1,3 +1,4 @@
+import { leerFicha } from "../../../domain/guion-bot/ficha-bot.js";
 import { aEstiloBarberos } from "../../../domain/barberos/estilo-barberos.js";
 import { leerMedia } from "../servicios/repositorio-media-servicio-prisma.js";
 import { aEstiloServicios } from "../../../domain/servicios/media-servicio.js";
@@ -45,6 +46,7 @@ export class ConsultasBarberiaPrisma implements ConsultasBarberia {
       temaId: fila.temaId,
       marca: esObjeto(fila.marca) ? fila.marca : {},
       pasosReserva: fila.pasosReserva,
+      redes: leerFicha(fila.fichaBot).redes,
       estiloServicios: aEstiloServicios(fila.estiloServicios),
       estiloBarberos: aEstiloBarberos(fila.estiloBarberos),
       barberos: fila.barberos.map((b) => ({

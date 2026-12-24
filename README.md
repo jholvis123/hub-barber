@@ -68,6 +68,10 @@ unos 15 segundos después el bot le manda al cliente un segundo mensaje invitán
   servicio, en el tono configurado. Si no hay IA, falla o devuelve algo con enlaces, usuarios o cifras, se envía
   un texto fijo.
 - Los enlaces los arma siempre el sistema con los datos de la ficha, nunca la IA.
+- El mensaje lleva arriba la **tarjeta «Síguenos en redes»**: una imagen con el nombre y el color de marca de la
+  barbería y una columna con el ícono de cada red cargada (1 a 3). WhatsApp no deja tocar partes de una imagen, así
+  que debajo va el botón **Ver nuestras redes**, que abre `/<slug>/redes` en la web: la misma tarjeta, con cada
+  ícono abriendo su red. Si la imagen no se puede generar, se envían los enlaces en texto.
 - Como mucho una invitación cada 30 días por cliente y barbería (`clientes.redes_invitado_en`).
 - Solo se envía dentro de la ventana de 24 h de WhatsApp: no usa plantilla pagada.
 

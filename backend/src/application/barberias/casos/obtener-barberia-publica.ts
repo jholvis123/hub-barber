@@ -1,3 +1,4 @@
+import { enlacesRedes } from "../../../domain/guion-bot/ficha-bot.js";
 import { ErrorNoEncontrado } from "../../../domain/compartido/error-dominio.js";
 import { type AlmacenArchivos, urlOpcional } from "../../compartido/puertos/almacen-archivos.js";
 import { Dinero } from "../../../domain/compartido/dinero.js";
@@ -29,6 +30,7 @@ export class ObtenerBarberiaPublica {
       moneda: barberia.moneda,
       tema: { id: barberia.temaId, marca: barberia.marca },
       pasosReserva: barberia.pasosReserva,
+      redes: enlacesRedes(barberia.redes),
       estiloServicios: barberia.estiloServicios,
       estiloBarberos: barberia.estiloBarberos,
       barberos: barberia.barberos.map(({ fotoRetrato, fotoCuerpo, trabajos, ...b }) => ({
