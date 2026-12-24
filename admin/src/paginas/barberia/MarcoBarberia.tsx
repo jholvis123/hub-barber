@@ -1,7 +1,9 @@
 import type { BarberiaAdmin } from "@bar/shared";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Outlet, useOutletContext, useParams } from "react-router";
 import { useActualizarBarberia, useBarberia } from "../../core/consultas/barberias";
+import { useSesion } from "../../core/consultas/use-sesion";
+import { DialogoCitaRapida } from "./DialogoCitaRapida";
 import { avisar, avisarError } from "../../ui/avisos/avisos";
 import { Boton } from "../../ui/componentes/Boton";
 import { ConfirmarAccion } from "../../ui/componentes/ConfirmarAccion";
@@ -17,6 +19,8 @@ export function MarcoBarberia() {
   const { barberiaId = "" } = useParams();
   const { data: b, isPending, error, refetch } = useBarberia(barberiaId);
   const actualizar = useActualizarBarberia(barberiaId);
+  const rol = useSesion().data?.rol;
+  const [registrando, setRegistrando] = useState(false);
 
   if (isPending) return <Cargando />;
   if (error) return <ErrorCarga error={error} alReintentar={() => void refetch()} />;
@@ -44,6 +48,7 @@ export function MarcoBarberia() {
         }
         acciones={
           <>
+            {(rol === "SUPERADMIN" || rol === "DUENO") && <Boton onClick={() => setRegistrando(true)}>Registro rápido</Boton>}
             <Boton variante="secundario" onClick={() => void navigator.clipboard.writeText(b.urlReserva).then(() => avisar("Enlace copiado"))}>
               Copiar enlace
             </Boton>
@@ -98,6 +103,7 @@ export function MarcoBarberia() {
           <Outlet context={b} />
         </Suspense>
       </div>
+      <DialogoCitaRapida barberiaId={b.id} abierto={registrando} alCerrar={() => setRegistrando(false)} />
     </>
   );
 }

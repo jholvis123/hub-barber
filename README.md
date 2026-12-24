@@ -151,6 +151,18 @@ pnpm --dir backend admin:crear
 Una barbería nueva nace **inactiva** (no se ve en la web). Se activa cuando tiene al menos un barbero y un servicio.
 
 
+### Registro rápido (cliente sin cita)
+
+Para un cliente que llegó sin reserva y ya fue atendido. Solo el dueño (y el superadmin).
+
+- **Panel**: botón «Registro rápido» → servicio, cuánto pagó y con quién → Guardar.
+- **WhatsApp del dueño** (texto o audio): «registra un corte de 30 Bs de Diego». Si falta algo, el bot lo pregunta en
+  orden (servicio, monto, barbero) con listas para tocar, y guarda solo al tocar «Registrar».
+- Se guarda el monto que se dice, aunque no sea el precio de lista (sin descuento). La comisión sale del acuerdo del
+  barbero sobre ese monto y aparece en Pagos del equipo y en su «Mis pagos».
+- Va como «cliente de paso»: sin teléfono, no suma sellos, no recibe mensajes y no sale en Clientes.
+- No bloquea ni revisa horarios. Si la caja está cerrada, el cobro entra en la próxima que se abra.
+
 ### Eliminar
 
 Servicios, barberos, barberías, dueños y cuentas del panel tienen **Eliminar**, siempre con confirmación.

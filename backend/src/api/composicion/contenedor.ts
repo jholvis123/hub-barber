@@ -1,3 +1,4 @@
+import { ErrorNoAutorizado } from "../../domain/compartido/error-dominio.js";
 import { resolve } from "node:path";
 import fastifyCookie from "@fastify/cookie";
 import fastifyMultipart from "@fastify/multipart";
@@ -194,6 +195,9 @@ import { AdministrarCaja } from "../../application/caja/casos/administrar-caja.j
 import { CerrarCita } from "../../application/caja/casos/cerrar-cita.js";
 import { RepositorioCajaPrisma } from "../../infrastructure/persistencia/caja/repositorio-caja-prisma.js";
 import { RepositorioCobrosPrisma } from "../../infrastructure/persistencia/caja/repositorio-cobros-prisma.js";
+import { RepositorioCitaRapidaPrisma } from "../../infrastructure/persistencia/caja/repositorio-cita-rapida-prisma.js";
+import { RegistrarCitaRapida } from "../../application/caja/casos/registrar-cita-rapida.js";
+import { CitaRapidaChat } from "../../application/bot-whatsapp/casos/cita-rapida-chat.js";
 import { NotificadorCajaCola } from "../../infrastructure/mensajeria/notificador-caja-cola.js";
 import { AvisarCierreCaja } from "../../application/bot-whatsapp/casos/avisar-cierre-caja.js";
 import { ResumenesCajaAdaptador } from "../../infrastructure/mensajeria/whatsapp/resumenes-caja-adaptador.js";
@@ -505,6 +509,19 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
       reubicar: reubicarCitas,
       traspasar: traspasarCitas,
       adelantos: adelantosChat,
+      // El caso se compone más abajo (pagos y caja); solo se usa al llegar un mensaje.
+      citaRapida: new CitaRapidaChat({
+        casos: {
+          opciones: (barberiaId) => repositorioCitaRapida.opciones(barberiaId),
+          registrar: async (barberiaId, datos) => {
+            // Queda a nombre de la cuenta del dueño en el panel (auditoría y «registrado por»).
+            const dueno = await db.administrador.findFirst({ where: { barberiaId, rol: "DUENO", activo: true }, orderBy: { creadoEn: "asc" }, select: { id: true } });
+            if (!dueno) throw new ErrorNoAutorizado("Primero crea la cuenta del dueño en el panel");
+            return registrarCitaRapida.ejecutar({ administradorId: dueno.id, ip: null, rol: "DUENO" }, barberiaId, datos);
+          },
+        },
+        directorio, registro: registroMensajes, ids,
+      }),
        atencion: atencionWhatsapp, proteccion: { control: ia.proteccion, reloj }, medicion: ia.medicion,
        guion: { avisos: avisosGuion, datos: guionBot, fotos: { canal, archivos, optimizador: new OptimizadorImagenesSharp() },
          agenda: { consultas: agendaEquipo, acciones: accionesAgendaEquipo, equipo: equipoGuion } } }),
@@ -532,8 +549,13 @@ export async function registrarModulos(servidor: FastifyInstance, { db, cola, en
     auditoria,
     reloj,
   });
+  const repositorioCitaRapida = new RepositorioCitaRapidaPrisma(db);
+  const registrarCitaRapida = new RegistrarCitaRapida({
+    repositorio: repositorioCitaRapida, cobros: repositorioCobros, caja: repositorioCaja, acuerdos: repositorioAcuerdos, reglas, ids, auditoria, reloj,
+  });
   const cajaAdminControlador = new CajaAdminControlador({
     caja: administrarCaja,
+    citaRapida: registrarCitaRapida,
     cerrarCita: new CerrarCita({
       reservas: repositorioReservas,
       cobros: repositorioCobros,

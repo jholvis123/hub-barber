@@ -16,6 +16,12 @@ export const esquemaCerrarCita = z.strictObject({
   usarPremio: z.boolean().default(false),
 });
 
+export const esquemaCitaRapida = z.strictObject({
+  servicioId: z.uuid("Elige el servicio"),
+  barberoId: z.uuid("Elige quién atendió"),
+  montoCentavos: z.number().int().min(1, "Escribe cuánto pagó el cliente"),
+});
+
 export const esquemaAbrirCaja = z.strictObject({ inicialCentavos: centavos });
 
 export const esquemaSalida = z.strictObject({

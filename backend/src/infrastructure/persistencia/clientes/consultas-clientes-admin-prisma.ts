@@ -35,6 +35,8 @@ export class ConsultasClientesAdminPrisma implements ConsultasClientesAdmin {
     const filas = await this.db.cliente.findMany({
       where: {
         barberiaId,
+        // El cliente de paso de las citas rápidas no es una persona: no se lista.
+        dePaso: false,
         ...(filtro.buscar
           ? {
               OR: [

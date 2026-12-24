@@ -231,6 +231,8 @@ model Cliente {
   redesInvitadoEn DateTime? @map("redes_invitado_en")
   /// Tocó «No recibir más»: no se le vuelve a escribir sobre las redes (ni el recordatorio del mes ni la invitación).
   redesBajaEn   DateTime? @map("redes_baja_en")
+  /// «Cliente de paso» de las citas rápidas: uno por barbería, sin teléfono real; no recibe mensajes ni suma sellos.
+  dePaso        Boolean  @default(false) @map("de_paso")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
